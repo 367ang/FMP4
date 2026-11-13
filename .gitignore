@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Java / Maven
+target/
+*.class
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# 环境与密钥（不提交任何环境配置）
+.env*
+
+# Playwright
+playwright-report/
+test-results/

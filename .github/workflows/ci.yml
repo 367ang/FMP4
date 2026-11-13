@@ -1,0 +1,18 @@
+# CI 占位：按实施计划 P1-02 建立正式流水线时替换本文件。
+# 计划的流水线内容：后端 mvn verify、前端 lint / 类型检查 / 测试、镜像构建。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  placeholder:
+    name: 占位（P1-02 填充）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Placeholder
+        run: echo "工程文件尚未建立（P1-01）；正式流水线由 P1-02 填充，见 docs/plan/会计中台系统实施计划.md"

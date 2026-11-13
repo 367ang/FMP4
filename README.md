@@ -1,0 +1,85 @@
+# FMP4 · 会计中台
+
+以配置化方式完成「业务数据 → 目标数据 → 会计凭证 → 汇总账表 → 查询与对账」闭环的会计中台。
+
+## 技术栈
+
+| 层次 | 选型 |
+| --- | --- |
+| 前端 | React 19 · TypeScript · Vite · Ant Design 5 · TanStack Query · Vitest · Playwright |
+| 后端 | Java 21 · Spring Boot 3.x · Spring MVC · MyBatis · Flyway · ArchUnit |
+| 数据库 | PostgreSQL 16（JSONB · 部分唯一索引 · `SKIP LOCKED`） |
+| 对象存储 | MinIO（S3 API，凭证附件） |
+| 消息 | Kafka（KRaft 模式）：仅作上游接入的接收通道，账务主链路仍走同步 JDBC 强事务 |
+| 缓存/会话 | Redis：会话存储 + 幂等键/请求防重缓存；不用于账表缓存与账务锁 |
+| 交付 | Maven · Docker 多阶段构建 · Nginx · Docker Compose · GitHub Actions |
+
+## 目录结构
+
+```text
+FMP4/
+├── .github/workflows/     # CI（当前为占位，P1-02 填充正式流水线）
+├── docs/                  # 文档（按类别）：requirements 需求与产品设计 / design 设计 / plan 计划 / adr 决策记录
+├── GLOSSARY.md            # 领域术语表（数据引擎、会计引擎、目标表等精确定义）
+├── server/                # 后端：Java 21 + Spring Boot 模块化单体（单 Maven 工程，包级模块隔离）
+│   └── src/
+│       ├── main/java/com/fmp/accounting/   # 9 个业务模块 + shared 共享内核
+│       ├── main/resources/db/migration/    # Flyway 迁移（V<version>__<desc>.sql）
+│       ├── main/resources/mapper/          # MyBatis XML（按模块分目录）
+│       └── test/java/com/fmp/accounting/   # 镜像 main 包；arch/ 为 ArchUnit 模块边界测试
+├── web/                   # 前端：React SPA
+│   ├── public/
+│   ├── src/               # app / api / modules / components / styles / tests
+│   └── e2e/               # Playwright 端到端（ATS-1～ATS-5）
+├── deploy/                # nginx/ 反代与静态资源配置 · docker/ 构建上下文与 compose
+├── config/pay-order/      # PAY_ORDER 可重复导入演示配置包
+├── scripts/               # 本地开发辅助脚本（OpenAPI 类型生成、环境初始化等）
+└── .gitignore · .editorconfig · README.md
+```
+
+## 后端模块速查
+
+调用方向：配置与主数据被数据引擎和会计引擎引用；会计执行调用凭证投影；报表只读事实和投影；任务模块只编排应用服务。边界由 `server/src/test/.../arch/` 的 ArchUnit 测试固化。
+
+| 模块 | 职责 | 表所有权 |
+| --- | --- | --- |
+| `shared` | 横切契约：统一错误体、分页约定、全局配置、traceId/幂等支撑 | — |
+| `iam` | 登录、会话、基础权限、上游客户端认证 | `app_user` · `app_role` |
+| `masterdata` | 科目、值集、凭证表及引用约束 | `subject` · `value_set` 系列 · `voucher_template` 系列 |
+| `ingestion` | 接口定义、原始报文、防重、验证、目标层同步 | `interface_*` · `data_rule*` · `ingest_request` · `target_record` · `tgt_*` |
+| `rule` | 条件、映射、事件、分类、分录规则及发布快照 | `filter_*` · `mapping_*` · `rule_release` · `event_source` · `accounting_*` |
+| `accounting` | 事件选数、规则匹配、借贷校验、执行批次和状态机 | `batch_job` · `batch_item` · `accounting_attempt` |
+| `posting` | 凭证、手工复核、红冲、回滚、汇总投影、编号 | `voucher` · `entry_line` · 投影三表 · `voucher_sequence` |
+| `reporting` | 凭证、账表、对账、关账检查、导出（只读） | `close_check_*` |
+| `job` | 计划、认领、租约、并发限制、重试、运行日志 | `scheduled_job` · `job_run` |
+| `audit` | 操作日志、附件、原始数据清理留痕 | `audit_log` |
+
+## 前端模块速查
+
+| 模块 | 二级页面 |
+| --- | --- |
+| `masterdata` | 科目管理 · 值集字典 · 凭证表定义 |
+| `ingestion` | 接口定义 · 数据规则 · 条件组 · 数据映射 · 导入数据查看 |
+| `rules` | 事件来源 · 会计事件 · 会计分类与规则 · 映射维护 |
+| `accounting` | 事件账务 · 手工凭证 · 关账检查 |
+| `reports` | 凭证分录 · 科目明细账 · 科目余额表 · 业财对账 |
+| `jobs` | 计划任务与运行日志 |
+
+## 文档索引
+
+| 文档 | 定位 |
+| --- | --- |
+| [docs/requirements/财务中台BRD.md](docs/requirements/财务中台BRD.md) | 需求基线；第十章分期表为范围口径 |
+| [docs/requirements/会计中台PRD.md](docs/requirements/会计中台PRD.md) | 页面、字段、交互与领域细节补充 |
+| [docs/requirements/会计中台产品设计书.md](docs/requirements/会计中台产品设计书.md) | 产品设计基线：双引擎定位、目标表分界、规则模型，供研发/架构参考 |
+| [docs/design/会计中台系统概要设计.md](docs/design/会计中台系统概要设计.md) | 产品与技术基线：模块边界、数据模型、API、测试与验收 |
+| [docs/plan/会计中台系统实施计划.md](docs/plan/会计中台系统实施计划.md) | 18 周实施计划、质量门禁与需求追踪矩阵 |
+| [GLOSSARY.md](GLOSSARY.md) | 领域术语表 |
+| [docs/adr/](docs/adr/) | 决策记录：目标表强类型、Kafka 上游接入 |
+
+## 全局约定（摘要）
+
+- 金额一律 `BigDecimal` / `NUMERIC`，JSON 中以十进制字符串传输；禁止浮点参与账务计算。
+- 有效期统一 `[effective_from, effective_to)`；条件中的 `BETWEEN` 单独定义为包含两端。
+- 提交遵循 Conventional Commits；主分支保持可构建、可发布。
+- 完整约定见概要设计第 3、4、5、10 章。

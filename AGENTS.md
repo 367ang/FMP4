@@ -1,0 +1,161 @@
+# AGENTS.md
+
+面向在本仓库工作的 AI 编码代理与自动化工具。目标：让任何代理在不通读全部文档的前提下，快速找到权威依据、遵守账务正确性红线、不做超出范围的事。
+
+## 交流与产出语言
+
+- 对话、注释、提交信息、文档一律使用**简体中文**。
+- 代码标识符（类名、变量、JSON 键）与 CLI 命令保持英文原样，不翻译。
+
+## 项目是什么
+
+FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 → 会计凭证 → 汇总账表 → 查询与对账」闭环的会计中台。一期交付单组织、单账套的 P0 核算能力闭环，按 18 周实施计划推进（P0～P6 阶段，任务编号 `P<阶段>-<序号>`）。
+
+**双引擎定位**（产品能力域，非后端模块）：数据引擎与会计引擎以**目标表**为界——数据引擎止于目标表（上游接入 → 条件组/数据映射 → 目标层），会计引擎始于目标表（事件来源 → 会计事件 → 会计分类 → 会计规则 → 凭证生成），会计引擎止于凭证生成；凭证落库/投影/回滚/红冲/手工/关账归「账务处理」独立域。
+
+**当前仓库状态**：工程骨架阶段。目录结构、模块 README、文档基线已就绪，但 `server/pom.xml`、`web/package.json` 等构建工程文件尚未创建，CI 为占位（`.github/workflows/ci.yml`，P1-02 填充正式流水线）。大量目录以 `.gitkeep` 占位——这是刻意的目录预留约定，**不要清理它们**；开发到对应模块时以实际文件替换。
+
+## 权威文档与决策顺序
+
+| 优先级 | 文档 | 用途 |
+| --- | --- | --- |
+| 1 | [docs/design/会计中台系统概要设计.md](docs/design/会计中台系统概要设计.md) | 最高权威：双引擎定位、模块边界、数据模型、规则配置、API、测试与验收 |
+| 2 | [docs/requirements/财务中台BRD.md](docs/requirements/财务中台BRD.md) | 范围口径（第十章分期表）；需求编号 `BR-*` |
+| 3 | [docs/plan/会计中台系统实施计划.md](docs/plan/会计中台系统实施计划.md) | 任务拆分、DoR/DoD、质量门禁、需求追踪矩阵 |
+| 4 | [docs/requirements/会计中台PRD.md](docs/requirements/会计中台PRD.md) | 页面、字段、交互与领域细节补充 |
+
+规则：
+
+- 动手前先定位任务对应的 BR/ATS/NFR 编号与概要设计章节；文档间口径冲突时，以**概要设计**为最高权威，其次 BRD、再次实施计划、最后 PRD（概要设计 §1.5 列有已知文档差异口径）。
+- 修改核心数据模型或事务语义时，同步更新概要设计对应章节——文档是共同基线，不是事后补写的说明。
+- 需求、错误码、页面清单、追踪矩阵随代码变更同步更新（DoD 第 4 条）。
+
+## 技术栈
+
+| 层次 | 选型 |
+| --- | --- |
+| 前端 | React 19 · TypeScript · Vite · Ant Design 5 · TanStack Query · pnpm · ESLint/Prettier · Vitest · Playwright |
+| 后端 | Java 21 · Spring Boot 3.x · Spring MVC（同步 JDBC，非 WebFlux）· MyBatis · Flyway · ArchUnit |
+| 数据库 | PostgreSQL 16（JSONB · 部分唯一索引 · `SKIP LOCKED` · advisory lock） |
+| 对象存储 | MinIO（S3 API，凭证附件私有桶） |
+| 消息 | Kafka（KRaft 模式）：仅作上游接入的接收通道，账务主链路仍走同步 JDBC 强事务 |
+| 缓存/会话 | Redis：会话存储（替代 Spring Session JDBC）+ 幂等键/请求防重缓存；**不用于**账表缓存与账务锁 |
+| 交付 | Maven · Docker 多阶段构建 · Nginx · Docker Compose · GitHub Actions |
+
+一期**不引入**：Drools、Kubernetes、Service Mesh、独立调度服务。不要以"更先进"为由提议引入；Kafka/Redis 仅限上述用途，不得扩入账务强一致路径。
+
+## 仓库布局
+
+```text
+server/                                  # 后端模块化单体（单 Maven 工程，包级模块隔离）
+  src/main/java/com/fmp/accounting/      # 9 个业务模块 + shared，每模块内 api/service/domain/infra 四层
+  src/main/resources/db/migration/       # Flyway 迁移：V<version>__<desc>.sql
+  src/main/resources/mapper/<module>/    # MyBatis XML，按模块分目录
+  src/test/java/com/fmp/accounting/      # 镜像 main 包；arch/ 为 ArchUnit 模块边界测试
+web/
+  src/app/                               # 路由、会话、全局布局、QueryClient
+  src/api/                               # OpenAPI 生成类型与请求客户端（openapi-typescript）
+  src/modules/<module>/                  # masterdata / ingestion / rules / accounting / reports / jobs
+  src/components/ · src/styles/ · src/tests/
+  e2e/                                   # Playwright（ATS-1～ATS-5）
+docs/                                    # 按类别分目录：requirements（BRD/PRD + 原型图 assets/）/ design / plan
+deploy/nginx/ · deploy/docker/           # 反代配置 · 构建上下文与 compose
+config/pay-order/                        # PAY_ORDER 可重复导入演示配置包
+scripts/                                 # 本地开发辅助脚本（OpenAPI 类型生成、环境初始化等）
+```
+
+各模块职责、表所有权、建设阶段见其目录下 README（如 `server/.../posting/README.md`、`web/src/modules/rules/README.md`），**修改某模块前先读它的 README**。
+
+## 后端规则
+
+### 模块边界（ArchUnit 强制）
+
+| 模块 | 职责 | 不承担 |
+| --- | --- | --- |
+| `shared` | 横切契约：统一错误体、分页约定、全局配置、traceId/幂等支撑 | 任何业务逻辑、任何表所有权 |
+| `iam` | 登录、会话、基础权限、上游客户端认证 | 二期组织级授权 |
+| `masterdata` | 科目、值集、凭证表及引用约束 | 业务规则执行 |
+| `ingestion` | 接口定义、原始报文、防重、验证、目标层同步 | 凭证生成 |
+| `rule` | 条件、映射、事件、分类、分录规则及发布快照 | 任意脚本执行（无 SpEL/脚本引擎） |
+| `accounting` | 事件选数、规则匹配、借贷校验、执行批次和状态机 | ERP 入账；凭证落库归 posting |
+| `posting` | 凭证、手工复核、红冲、回滚、汇总投影、编号 | 上游接口协议；规则匹配 |
+| `reporting` | 凭证、账表、对账、关账检查、导出 | 修改账务事实（模块整体只读） |
+| `job` | 计划、认领、租约、并发限制、重试、运行日志 | 具体会计算法（只编排应用服务） |
+| `audit` | 操作日志（追加式）、附件、原始数据清理留痕 | 业务状态判断 |
+
+- 调用方向：配置与主数据被数据引擎和会计引擎引用；会计执行调用凭证投影；报表只读事实和投影。**禁止报表反向修改会计模块、禁止跨模块直接更新他方表**——每张表有唯一属主模块。
+- 每模块内分层：`api/`（端点）→ `service/`（用例编排）→ `domain/`（模型与算法）→ `infra/`（Mapper 等实现细节）。
+- 单一模块专用的类型不得放入 shared；出现第二个使用方之前留在所属模块内。
+
+### 账务正确性红线（违反即 S1 缺陷）
+
+1. **金额**：一律 `BigDecimal` / `NUMERIC`，JSON 中以十进制字符串传输；**禁止浮点参与任何账务计算**。普通凭证金额为正、红冲行允许为负，`NUMERIC(28,2)`。
+2. **三态分离**：`accounting_status`（目标记录）/ `review_status`（手工凭证复核）/ `effective_status`（是否进入有效账表）不得混用。未复核手工凭证、生成失败、已回滚数据不得进入有效明细、汇总和科目层。
+3. **同事务投影**：凭证事实与汇总投影在**同一本地事务**内写入；投影 `APPLY`/`REVERSE` 幂等，由 `projection_ledger` 唯一键兜底。一期不使用分布式事务。
+4. **版本固定**：执行批启动时固定 `release_id`；发布快照（`rule_release`）不可变且内联/固定依赖版本；运行时不得回查"当前最新"配置；重试沿用原版本；修正规则后必须新建执行批。
+5. **状态 CAS**：所有关键状态迁移使用带前置状态 + `row_version` 的条件更新；影响行数为 0 即停止，不得继续写凭证。禁止无前置条件的状态覆写。
+6. **红冲**：事实层保留原借贷方向、金额取相反数；经济方向只翻转一次；对向展示仅在查询层转换。同一原凭证仅一张有效红冲。财务回滚按原凭证投影反向冲减，不得按当前规则重算。
+7. **有效期**：统一 `[effective_from, effective_to)`；条件中的 `BETWEEN` 单独定义为包含两端；空值只由 `IS_NULL/NOT_NULL` 处理。
+8. **确定性**：规则中禁止 `now()`、随机数、读取当前汇率；日期由批次显式传入并固化，保证同输入、同版本结果可复现。
+9. **SQL 安全**：普通条件由后端解释结构化 AST；自定义 SQL 仅限事件来源——单条 `SELECT`、解析器校验、表白名单、只读账号、绑定变量、语句超时与扫描限制。禁止拼接 `ORDER BY`、表名或条件文本。
+10. **审计**：`audit_log` 只允许追加；敏感凭据不得进入日志。
+
+## 前端规则
+
+- 目录与状态约定：服务端筛选条件进 URL search params；仅会话、默认组织等真正全局状态进应用上下文；按路由懒加载。
+- 组件放置：优先提升至全局 `src/components/`（金额、状态、条件树、动态字段、穿透抽屉）；确属模块私有者在本模块下新增 `components/`，**不预建空壳**。
+- 交互统一约定（概要设计 §4.2）：列表默认当月、日期跨度最多 31 天；服务端分页；金额右对齐且仅做格式化展示（不用 `number` 运算）；危险动作（回滚、红冲、删除、冻结）二次确认并展示影响范围；异步动作返回批次号后轮询状态；错误展示完整 `remark`、规则路径和 `traceId`。
+- 导出由后端按当前查询条件和权限生成 `.xlsx`，前端不拼接全量数据。
+- API 类型由 `openapi-typescript` 从 OpenAPI 契约生成（`src/api/`），先契约后页面，不手写字段类型。
+
+## 数据库规则
+
+- 所有 DDL 和内置值集走 Flyway（`V<version>__<desc>.sql`），应用启动不自动改表。
+- 迁移 **expand-only、向后兼容**：发布期间不执行破坏性删除；历史数据不可被新版本覆盖解释。
+- 目标表模式：`target_record`（统一控制字段）+ `tgt_<business>`（强类型业务字段）+ `v_tgt_<business>` 逻辑视图（供规则选字段）。金额 `NUMERIC`、日期 `DATE`，不使用全字符串 `VALUEn` 列。
+- 关键唯一约束由数据库兜底：单记录防重（部分唯一索引）、红冲防重、借贷平衡、投影幂等、接口防重（`source_record_key`）。
+
+## API 契约
+
+- 内部前缀 `/api/v1`；上游通用接口 `POST /api/v1/ingestion/{interfaceCode}/records`（`Idempotency-Key` + HMAC-SHA256 签名）。
+- 通用约定：分页 `page/pageSize`；更新携带 `version`，冲突返回 `409`；命令携带 `requestId` 幂等；异步批次返回 `202 + batchId`；金额十进制字符串；会计日期 `yyyy-MM-dd`、时间戳 ISO 8601；错误体统一 `code`/`message`/`details`/`traceId`。
+- 破坏性契约变更必须协调前后端和测试，先改 OpenAPI 再改实现。
+
+## 构建与测试
+
+当前构建工程文件尚未创建（P1-01 范围），工程建立后以下命令为准：
+
+```bash
+# 后端（server/）
+mvn verify                      # 单元 + 集成 + ArchUnit 边界测试
+
+# 前端（web/，包管理器为 pnpm）
+pnpm lint                       # ESLint
+pnpm typecheck                  # 类型检查
+pnpm test                       # Vitest 组件测试
+pnpm e2e                        # Playwright（ATS-1～ATS-5）
+```
+
+测试要求（DoD 摘要）：
+
+- 新增或变更行为必须有单元、集成或端到端测试；**核心账务分支必须有针对性用例**。
+- 后端测试镜像 main 包结构；`test/.../arch/` 的 ArchUnit 测试固化模块边界，新增模块时同步维护。
+- 数据库集成测试用 Testcontainers（真实 PostgreSQL）。
+- 必补异常场景见概要设计 §13.3（并发创建/红冲/复核、回滚重试不重复冲减、失败隔离、超时重跑等）。
+- 缺陷分级：错账、重复入账、数据丢失、越权写账为 **S1 阻断**，立即停止相关合并。
+
+## 提交与分支
+
+- 提交信息遵循 **Conventional Commits**（`feat:`、`fix:`、`docs:`、`refactor:` 等），中文描述。
+- 主分支保持可构建、可发布；功能使用短生命周期分支 + Pull Request；核心账务 PR 至少由后端负责人评审。
+- 配置发布与代码发布分离：接口、事件和会计规则通过产品内版本冻结交付，不以直接改生产库代替。
+
+## 代码风格
+
+遵循 [.editorconfig](.editorconfig)：UTF-8、LF、文件末尾换行、去尾随空格（Markdown 除外）；Java 4 空格缩进；ts/tsx/js/json/yaml/css 2 空格缩进。匹配既有代码风格，不做无关重构。
+
+## 范围纪律
+
+- 一期不做：历史数据迁移、内部账户体系、多组织、多账套、ERP 实接、BI、审计日志查询页面、期间锁定。二期/远期需求不作为隐含任务混入。
+- 任务进入开发前核对 DoR（有关联 BR/ATS/NFR 编号、明确验收条件、无未完成硬依赖）；完成后核对 DoD（见实施计划 §6.2）。
+- 不确定会计口径时**停止并提问**，不在代码中临时创造业务口径——这类歧义必须由财务确认。

@@ -1,0 +1,18 @@
+# ingestion — 数据接入
+
+| 项 | 内容 |
+| --- | --- |
+| 职责 | 接口定义（头行、唯一键、发布）、上游接入（HTTPS 通用接口 + Kafka 消费通道 K1）、原始报文存储、请求与业务双重防重、接口验证（完整错误明细）、目标层同步与来源版本控制 |
+| 不承担 | 凭证生成 |
+| 表所有权 | `interface_def` · `interface_version` · `interface_field_def` · `data_rule` · `data_rule_field` · `ingest_request` · `interface_header` · `interface_line` · `target_record` · `tgt_*` · `v_tgt_*`（逻辑视图） |
+| 建设阶段 | P3（W7～W9，P3-01～P3-09） |
+
+## 分层
+
+`api/` 上游通用接口 `/api/v1/ingestion/{interfaceCode}/records`、批次查询、配置模板导入导出 · `service/` 验证、防重、数据规则执行、目标同步 · `domain/` 接口契约、验证结果、目标状态机（`NEW`/`NO_POSTING`/`GENERATED`/`GENERATED_ERROR`/`REV_GENERATED`…）· `infra/` 对应 Mapper。
+
+## 关键约束
+
+- 未发布接口拒绝接收；同一业务键同报文哈希重推返回原结果，不同报文仅 `NEW` 时显式更正递增 `source_version`；`GENERATED`/`REV_GENERATED` 不可覆盖。
+- 验证一次性返回完整不符合项（类型、必输、长度、枚举、唯一键），错误定位到记录和字段。
+- 历史补推按 `accounting_date` 归期；原始报文保留 12 个月（清理动作归 audit 模块留痕）。
