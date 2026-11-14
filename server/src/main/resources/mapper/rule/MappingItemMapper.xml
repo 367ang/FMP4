@@ -91,4 +91,11 @@
         WHERE mapping_id = #{mappingId}
     </delete>
 
+    <select id="selectMappingIdsByValueSetId" resultType="long">
+        SELECT DISTINCT mapping_id
+        FROM mapping_item
+        WHERE value_set_id = #{valueSetId}
+        ORDER BY mapping_id
+    </select>
+
 </mapper>

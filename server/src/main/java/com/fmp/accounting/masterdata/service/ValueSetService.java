@@ -189,8 +189,8 @@ public class ValueSetService {
     /**
      * 查询引用该值集的配置对象清单。
      *
-     * <p>P2 阶段值集尚无真实业务引用方，{@link ReferenceQueryService} 当前恒返回空列表；
-     * P3 数据规则/映射接入后返回真实引用（对象类型、编码、名称与版本）。
+     * <p>已接入真实引用：映射行（mapping_item）以 VALUESET 方式引用值集时在此返回
+     * 引用方（对象类型 MAPPING_DEF、映射编码）；无引用返回空列表。
      */
     @Transactional(readOnly = true)
     public List<ValueSetReferenceResponse> listReferences(Long valueSetId) {

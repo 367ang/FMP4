@@ -58,6 +58,32 @@ class ValueSetReferenceLocalIT {
     }
 
     @Test
+    void 被映射引用的值集删除被拒409() {
+        Long valueSetId = createValueSet();
+        String mappingCode = randomCode();
+        Long mappingId = jdbcTemplate.queryForObject(
+                "INSERT INTO mapping_def (code, name, status, effective_from) "
+                        + "VALUES (?, '引用测试映射', 'DRAFT', CURRENT_DATE) RETURNING id",
+                Long.class, mappingCode);
+        jdbcTemplate.update(
+                "INSERT INTO mapping_item (mapping_id, target_field, value_method, value_set_id, display_order) "
+                        + "VALUES (?, 'direction', 'VALUESET', ?, 0)",
+                mappingId, valueSetId);
+
+        // 引用查询应返回映射引用方
+        assertThat(valueSetService.listReferences(valueSetId))
+                .anySatisfy(ref -> {
+                    assertThat(ref.objectType()).isEqualTo("MAPPING_DEF");
+                    assertThat(ref.objectCode()).isEqualTo(mappingCode);
+                });
+
+        assertThatThrownBy(() -> valueSetService.delete(valueSetId))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VALUE_SET_REFERENCED");
+    }
+
+    @Test
     void 删除无引用值集成功并级联删除值项() {
         Long id = createValueSet();
         valueSetService.addItem(id, new ValueSetItemCreateRequest("IT_ITEM", "值项", null, null, null, null));

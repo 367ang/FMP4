@@ -55,4 +55,15 @@ public interface MappingItemMapper {
      * @return 影响行数
      */
     int deleteByMappingId(@Param("mappingId") Long mappingId);
+
+    /**
+     * 按值集查询引用它的映射定义 ID（去重、按 ID 升序）。
+     *
+     * <p>供主数据模块的 {@code ReferenceQueryService} 做值集删除前引用校验：
+     * 被映射行引用的值集不可物理删除（概要设计 §5.3「被引用的值集不可物理删除」）。
+     *
+     * @param valueSetId 值集 ID
+     * @return 引用该值集的映射定义 ID 列表
+     */
+    List<Long> selectMappingIdsByValueSetId(@Param("valueSetId") Long valueSetId);
 }
