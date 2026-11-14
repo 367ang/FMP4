@@ -1,0 +1,203 @@
+package com.fmp.accounting.rule.service;
+
+import com.fmp.accounting.masterdata.domain.ValueSet;
+import com.fmp.accounting.masterdata.infra.ValueSetMapper;
+import com.fmp.accounting.rule.api.MappingDefCreateRequest;
+import com.fmp.accounting.rule.api.MappingDefUpdateRequest;
+import com.fmp.accounting.rule.api.MappingItemCreateRequest;
+import com.fmp.accounting.rule.api.MappingItemUpdateRequest;
+import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.support.TestTags;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 映射定义头/行 CRUD + 取值方式联动校验集成测试（P2-12，直连本地真实 PG）。
+ *
+ * <p>运行模式：本机无 docker，直连本地 PG（{@code jdbc:postgresql://localhost:5432/fmp_dev}，
+ * 用户为当前 mac 用户、trust 无密码）。通过环境变量 {@code MAPPING_IT_LOCAL=true} 启用。
+ *
+ * <p>Flyway 保持 enabled：启动时对本地库补跑 V12__mapping_def.sql，
+ * 迁移可执行性与唯一约束由真实库兜底。
+ *
+ * <p>数据隔离：每个用例用随机编码前缀插入少量映射定义/值集，多次执行互不影响。
+ */
+@SpringBootTest
+@Tag(TestTags.LOCAL)
+@EnabledIf(value = "com.fmp.accounting.rule.service.MappingDefServiceLocalIT#isLocalPgEnabled",
+        disabledReason = "未设置 MAPPING_IT_LOCAL=true，跳过本地直连 PG 集成测试")
+class MappingDefServiceLocalIT {
+
+    static boolean isLocalPgEnabled() {
+        return "true".equalsIgnoreCase(System.getenv("MAPPING_IT_LOCAL"));
+    }
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) {
+        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
+        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("USER", "postgres"));
+        r.add("spring.datasource.password", () -> "");
+        // 保持 Flyway enabled：真实库补跑 V12，迁移可执行性由本测试兜底
+    }
+
+    @Autowired
+    private MappingDefService mappingDefService;
+
+    @Autowired
+    private ValueSetMapper valueSetMapper;
+
+    @Test
+    void 映射头创建读取更新删除() {
+        var created = mappingDefService.create(new MappingDefCreateRequest(
+                randomCode(), "付款单映射", null, LocalDate.of(2026, 1, 1), null));
+        assertThat(created.id()).isNotNull();
+        assertThat(created.status()).isEqualTo("DRAFT");
+        assertThat(created.rowVersion()).isEqualTo(0L);
+
+        var fetched = mappingDefService.get(created.id());
+        assertThat(fetched.code()).isEqualTo(created.code());
+        assertThat(fetched.name()).isEqualTo("付款单映射");
+
+        var updated = mappingDefService.update(created.id(), new MappingDefUpdateRequest(
+                created.code(), "付款单映射（改）", "DRAFT",
+                LocalDate.of(2026, 1, 1), null, 0L));
+        assertThat(updated.name()).isEqualTo("付款单映射（改）");
+        assertThat(updated.rowVersion()).isEqualTo(1L);
+
+        mappingDefService.delete(created.id());
+        assertThatThrownBy(() -> mappingDefService.get(created.id()))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_NOT_FOUND");
+    }
+
+    @Test
+    void 映射行增删改查全链路() {
+        Long mappingId = createMapping();
+
+        assertThat(mappingDefService.listItems(mappingId)).isEmpty();
+
+        var created = mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "amount", "SOURCE", "pay_amount", null, null, null, null, 10));
+        assertThat(created.id()).isNotNull();
+        assertThat(created.mappingId()).isEqualTo(mappingId);
+        assertThat(created.valueMethod()).isEqualTo("SOURCE");
+        assertThat(created.sourceField()).isEqualTo("pay_amount");
+        assertThat(created.constantValue()).isNull();
+        assertThat(created.displayOrder()).isEqualTo(10);
+        assertThat(created.rowVersion()).isEqualTo(0L);
+
+        assertThat(mappingDefService.listItems(mappingId)).hasSize(1);
+
+        var updated = mappingDefService.updateItem(mappingId, created.id(), new MappingItemUpdateRequest(
+                "amount", "CONSTANT", null, "100.00", null, null, null, 20, 0L));
+        assertThat(updated.valueMethod()).isEqualTo("CONSTANT");
+        assertThat(updated.constantValue()).isEqualTo("100.00");
+        assertThat(updated.sourceField()).isNull();
+        assertThat(updated.displayOrder()).isEqualTo(20);
+        assertThat(updated.rowVersion()).isEqualTo(1L);
+
+        mappingDefService.deleteItem(mappingId, created.id());
+        assertThat(mappingDefService.listItems(mappingId)).isEmpty();
+    }
+
+    @Test
+    void 取值方式与对应字段联动校验() {
+        Long mappingId = createMapping();
+
+        // SOURCE 缺 sourceField
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "amount", "SOURCE", null, null, null, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_ITEM_SOURCE_FIELD_REQUIRED");
+
+        // CONSTANT 缺 constantValue
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "currency", "CONSTANT", null, null, null, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_ITEM_CONSTANT_VALUE_REQUIRED");
+
+        // VALUESET 缺 valueSetId
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "direction", "VALUESET", null, null, null, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_ITEM_VALUE_SET_REQUIRED");
+
+        // CONCAT 缺 concatOrder
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "biz_no", "CONCAT", "prefix", null, null, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_ITEM_CONCAT_ORDER_REQUIRED");
+
+        // 非法取值方式
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "amount", "SCRIPT", "pay_amount", null, null, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_ITEM_INVALID_METHOD");
+    }
+
+    @Test
+    void valueSetId存在性校验() {
+        Long mappingId = createMapping();
+
+        // 不存在的值集 ID
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "direction", "VALUESET", null, null, 99999999L, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_VALUE_SET_NOT_FOUND");
+
+        // 真实值集：VALUESET 可保存
+        Long valueSetId = createValueSet();
+        var created = mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "direction", "VALUESET", null, null, valueSetId, null, null, null));
+        assertThat(created.valueSetId()).isEqualTo(valueSetId);
+        assertThat(created.sourceField()).isNull();
+        assertThat(created.constantValue()).isNull();
+    }
+
+    @Test
+    void 同一映射内目标字段唯一约束() {
+        Long mappingId = createMapping();
+        mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "amount", "SOURCE", "pay_amount", null, null, null, null, null));
+
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "amount", "SOURCE", "other_amount", null, null, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_ITEM_TARGET_FIELD_DUPLICATED");
+    }
+
+    private Long createMapping() {
+        return mappingDefService.create(new MappingDefCreateRequest(
+                randomCode(), "测试映射", null, LocalDate.of(2026, 1, 1), null)).id();
+    }
+
+    private Long createValueSet() {
+        String code = randomCode();
+        valueSetMapper.insert(new ValueSet(null, code, "测试值集", null, "FREE",
+                null, null, null, null, null, null));
+        return valueSetMapper.selectByCode(code).orElseThrow().id();
+    }
+
+    private static String randomCode() {
+        return "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+}
