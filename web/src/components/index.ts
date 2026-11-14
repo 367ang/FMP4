@@ -4,6 +4,7 @@
  */
 export * from './AmountText';
 export * from './BatchStatusPoller';
+export * from './ConditionTreeEditor';
 export * from './ConfirmDangerModal';
 export * from './ErrorAlert';
 export * from './QueryListPage';
