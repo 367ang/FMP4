@@ -58,7 +58,10 @@ jobs:
           cache: maven
 
       - name: Maven verify（单元 + 集成 + ArchUnit）
-        run: mvn -B --no-transfer-progress verify
+        run: mvn -B --no-transfer-progress verify \
+          -Dspring.datasource.url=jdbc:postgresql://localhost:5432/fmp_dev \
+          -Dspring.datasource.username=postgres \
+          -Dspring.datasource.password=fmp4_ci
 
   # --------------------------------------------------------------- frontend
   frontend:
