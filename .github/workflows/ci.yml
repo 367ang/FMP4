@@ -33,20 +33,24 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_DB: fmp_dev
-          POSTGRES_USER: postgres
+          POSTGRES_USER: fmp_ci
           POSTGRES_PASSWORD: fmp4_ci
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U fmp_ci"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
     env:
       # Spring Boot relaxed binding：自动映射到 spring.datasource.*，优先级高于 application.yml
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fmp_dev
-      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_USERNAME: fmp_ci
       SPRING_DATASOURCE_PASSWORD: fmp4_ci
+      # 测试 @DynamicPropertySource 读取（与上等价，供测试自建数据源路径使用）
+      DB_URL: jdbc:postgresql://localhost:5432/fmp_dev
+      DB_USERNAME: fmp_ci
+      DB_PASSWORD: fmp4_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
