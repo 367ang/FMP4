@@ -24,6 +24,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { ErrorResponse } from '@/api/client';
+import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 
 /**
  * 科目树节点（与后端 SubjectTreeNode 契约一致）。
@@ -105,6 +106,26 @@ function createSubject(payload: SubjectCreatePayload): Promise<SubjectTreeNode> 
 
 function updateSubject(id: number, payload: SubjectUpdatePayload): Promise<SubjectTreeNode> {
     return httpClient.put<SubjectTreeNode>(`/api/v1/subjects/${id}`, { body: payload });
+}
+
+interface SubjectStatusPayload {
+    rowVersion: number;
+}
+
+function freezeSubject(id: number, rowVersion: number): Promise<SubjectTreeNode> {
+    return httpClient.put<SubjectTreeNode>(`/api/v1/subjects/${id}/freeze`, {
+        body: { rowVersion } satisfies SubjectStatusPayload,
+    });
+}
+
+function unfreezeSubject(id: number, rowVersion: number): Promise<SubjectTreeNode> {
+    return httpClient.put<SubjectTreeNode>(`/api/v1/subjects/${id}/unfreeze`, {
+        body: { rowVersion } satisfies SubjectStatusPayload,
+    });
+}
+
+function deleteSubject(id: number): Promise<void> {
+    return httpClient.delete<void>(`/api/v1/subjects/${id}`);
 }
 
 /** 批量导入：multipart/form-data（httpClient 仅支持 JSON，这里用原生 fetch 组装 FormData） */
@@ -214,28 +235,44 @@ function findSubjectNode(nodes: SubjectTreeNode[], id: number): SubjectTreeNode 
     return null;
 }
 
-function toTreeData(nodes: SubjectTreeNode[], onEdit?: (node: SubjectTreeNode) => void): TreeDataNode[] {
+/** 科目展示名：编码 + 名称，空则占位 */
+function subjectLabel(node: SubjectTreeNode): string {
+    return `${node.code ?? ''} ${node.name ?? ''}`.trim() || '未命名科目';
+}
+
+interface SubjectNodeActions {
+    onEdit?: (node: SubjectTreeNode) => void;
+    onFreeze?: (node: SubjectTreeNode) => void;
+    onUnfreeze?: (node: SubjectTreeNode) => void;
+    onDelete?: (node: SubjectTreeNode) => void;
+}
+
+function toTreeData(nodes: SubjectTreeNode[], actions?: SubjectNodeActions): TreeDataNode[] {
+    const actionButton = (label: string, onClick: () => void) => (
+        <Button
+            type="link"
+            size="small"
+            style={{ paddingLeft: 8 }}
+            onClick={(event) => {
+                event.stopPropagation();
+                onClick();
+            }}
+        >
+            {label}
+        </Button>
+    );
     return nodes.map((node) => ({
         key: node.id ?? `${node.code ?? ''}-${node.name ?? ''}`,
         title: (
             <span>
                 {`${node.code ?? ''} ${node.name ?? ''}`.trim() || '未命名科目'}
-                {onEdit && (
-                    <Button
-                        type="link"
-                        size="small"
-                        style={{ paddingLeft: 8 }}
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            onEdit(node);
-                        }}
-                    >
-                        编辑
-                    </Button>
-                )}
+                {actions?.onEdit && actionButton('编辑', () => actions.onEdit?.(node))}
+                {actions?.onFreeze && node.status === 'DRAFT' && actionButton('冻结', () => actions.onFreeze?.(node))}
+                {actions?.onUnfreeze && node.status === 'FROZEN' && actionButton('解冻', () => actions.onUnfreeze?.(node))}
+                {actions?.onDelete && actionButton('删除', () => actions.onDelete?.(node))}
             </span>
         ),
-        children: toTreeData(node.children ?? [], onEdit),
+        children: toTreeData(node.children ?? [], actions),
     }));
 }
 
@@ -281,6 +318,10 @@ function SubjectListPage() {
     const [importFileList, setImportFileList] = useState<UploadFile[]>([]);
     const [importResult, setImportResult] = useState<SubjectImportResult | null>(null);
     const [subjectForm] = Form.useForm<SubjectFormValues>();
+    const [dangerAction, setDangerAction] = useState<{
+        type: 'freeze' | 'unfreeze' | 'delete';
+        node: SubjectTreeNode;
+    } | null>(null);
 
     const treeQuery = useQuery({
         queryKey: ['subjects', 'tree'],
@@ -292,7 +333,16 @@ function SubjectListPage() {
         () => filterTree(treeNodes, code, name),
         [treeNodes, code, name],
     );
-    const treeData = useMemo(() => toTreeData(filteredTree, openEdit), [filteredTree]);
+    const treeData = useMemo(
+        () =>
+            toTreeData(filteredTree, {
+                onEdit: openEdit,
+                onFreeze: requestFreeze,
+                onUnfreeze: requestUnfreeze,
+                onDelete: requestDelete,
+            }),
+        [filteredTree],
+    );
     const treeSelectData = useMemo(() => toTreeSelectData(treeNodes), [treeNodes]);
 
     const createMutation = useMutation({
@@ -320,6 +370,96 @@ function SubjectListPage() {
         onSuccess: (result) => setImportResult(result),
         onError: (error: Error) => messageApi.error(error.message),
     });
+
+    const freezeMutation = useMutation({
+        mutationFn: (node: SubjectTreeNode) => freezeSubject(node.id as number, node.rowVersion ?? 0),
+        onSuccess: () => {
+            messageApi.success('科目已冻结', 1);
+            setDangerAction(null);
+            queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
+        },
+        onError: (error: Error) => messageApi.error(error.message),
+    });
+
+    const unfreezeMutation = useMutation({
+        mutationFn: (node: SubjectTreeNode) => unfreezeSubject(node.id as number, node.rowVersion ?? 0),
+        onSuccess: () => {
+            messageApi.success('科目已解冻', 1);
+            setDangerAction(null);
+            queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
+        },
+        onError: (error: Error) => messageApi.error(error.message),
+    });
+
+    const deleteMutation = useMutation({
+        mutationFn: (node: SubjectTreeNode) => deleteSubject(node.id as number),
+        onSuccess: () => {
+            messageApi.success('科目已删除', 1);
+            setDangerAction(null);
+            queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
+        },
+        onError: (error: Error) => messageApi.error(error.message),
+    });
+
+    function requestFreeze(node: SubjectTreeNode) {
+        setDangerAction({ type: 'freeze', node });
+    }
+
+    function requestUnfreeze(node: SubjectTreeNode) {
+        setDangerAction({ type: 'unfreeze', node });
+    }
+
+    function requestDelete(node: SubjectTreeNode) {
+        setDangerAction({ type: 'delete', node });
+    }
+
+    /** 危险动作确认：await mutateAsync，错误已由各 mutation onError 统一提示 */
+    async function confirmDanger() {
+        if (!dangerAction) return;
+        const { type, node } = dangerAction;
+        try {
+            if (type === 'freeze') {
+                await freezeMutation.mutateAsync(node);
+            } else if (type === 'unfreeze') {
+                await unfreezeMutation.mutateAsync(node);
+            } else {
+                await deleteMutation.mutateAsync(node);
+            }
+        } catch {
+            // 错误已由 mutation onError 提示
+        }
+    }
+
+    function dangerTitle() {
+        if (!dangerAction) return '';
+        const label = subjectLabel(dangerAction.node);
+        if (dangerAction.type === 'freeze') return `确认冻结科目「${label}」？`;
+        if (dangerAction.type === 'unfreeze') return `确认解冻科目「${label}」？`;
+        return `确认删除科目「${label}」？`;
+    }
+
+    function dangerDescription() {
+        if (!dangerAction) return undefined;
+        const label = subjectLabel(dangerAction.node);
+        if (dangerAction.type === 'freeze') return `将对科目「${label}」执行冻结`;
+        if (dangerAction.type === 'unfreeze') return `将对科目「${label}」执行解冻`;
+        return `将对科目「${label}」执行删除`;
+    }
+
+    function dangerImpact() {
+        if (!dangerAction) return null;
+        if (dangerAction.type === 'freeze') {
+            return '冻结后科目内容不可变（不可编辑），需解冻后才能修改或删除；冻结状态不会被生产执行批次引用。';
+        }
+        if (dangerAction.type === 'unfreeze') {
+            return '解冻后科目恢复为草稿（DRAFT），可继续编辑。';
+        }
+        const childCount = dangerAction.node.children?.length ?? 0;
+        if (childCount > 0) {
+            return `该科目存在 ${childCount} 个直接下级科目，删除将被拒绝；请先删除或迁移子级科目。此外，被引用或冻结中的科目同样不可删除。`;
+        }
+        return '将物理删除该科目。若该科目已被其他配置引用，删除将被拒绝；冻结中的科目需先解冻。';
+    }
 
     function closeForm() {
         setFormOpen(false);
@@ -509,6 +649,16 @@ function SubjectListPage() {
                     )}
                 </Space>
             </Modal>
+
+            <ConfirmDangerModal
+                open={dangerAction !== null}
+                title={dangerTitle()}
+                description={dangerDescription()}
+                impact={dangerImpact()}
+                confirmText={dangerAction?.type === 'delete' ? '确认删除' : '确认执行'}
+                onCancel={() => setDangerAction(null)}
+                onConfirm={confirmDanger}
+            />
         </Card>
     );
 }

@@ -21,8 +21,11 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -182,6 +185,81 @@ class SubjectControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType("text/csv")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("parentCode,code,name")));
+    }
+
+    @Test
+    void 冻结科目返回200与冻结状态() throws Exception {
+        var frozen = new SubjectResponse(1L, null, "1001", "库存现金", null, 1,
+                "ASSET", "DEBIT", "CNY", "FROZEN",
+                LocalDate.of(2026, 1, 1), null, null, 1L,
+                OffsetDateTime.now(), OffsetDateTime.now());
+        when(subjectService.freeze(eq(1L), any())).thenReturn(frozen);
+
+        mockMvc.perform(put("/api/v1/subjects/1/freeze")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rowVersion\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FROZEN"))
+                .andExpect(jsonPath("$.rowVersion").value(1));
+    }
+
+    @Test
+    void 冻结缺rowVersion返回统一错误体() throws Exception {
+        mockMvc.perform(put("/api/v1/subjects/1/freeze")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
+                .andExpect(jsonPath("$.details.fields.rowVersion").isString());
+    }
+
+    @Test
+    void 解冻科目返回200与草稿状态() throws Exception {
+        var unfrozen = new SubjectResponse(1L, null, "1001", "库存现金", null, 1,
+                "ASSET", "DEBIT", "CNY", "DRAFT",
+                LocalDate.of(2026, 1, 1), null, null, 2L,
+                OffsetDateTime.now(), OffsetDateTime.now());
+        when(subjectService.unfreeze(eq(1L), any())).thenReturn(unfrozen);
+
+        mockMvc.perform(put("/api/v1/subjects/1/unfreeze")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rowVersion\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.rowVersion").value(2));
+    }
+
+    @Test
+    void 重复冻结返回409明确错误体() throws Exception {
+        when(subjectService.freeze(eq(1L), any()))
+                .thenThrow(BizException.conflict("MD_SUBJECT_INVALID_STATUS_TRANSITION",
+                        "冻结仅支持 DRAFT → FROZEN，当前状态：FROZEN"));
+
+        mockMvc.perform(put("/api/v1/subjects/1/freeze")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rowVersion\":1}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MD_SUBJECT_INVALID_STATUS_TRANSITION"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 删除无约束科目返回204() throws Exception {
+        doNothing().when(subjectService).delete(1L);
+
+        mockMvc.perform(delete("/api/v1/subjects/1"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void 删除有子级科目返回409明确错误体() throws Exception {
+        doThrow(BizException.conflict("MD_SUBJECT_HAS_CHILDREN",
+                "科目存在下级科目，不可删除（请先删除或迁移子级）：id=1"))
+                .when(subjectService).delete(1L);
+
+        mockMvc.perform(delete("/api/v1/subjects/1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MD_SUBJECT_HAS_CHILDREN"));
     }
 
     @Test

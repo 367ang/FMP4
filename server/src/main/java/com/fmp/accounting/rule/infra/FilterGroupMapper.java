@@ -56,6 +56,11 @@ public interface FilterGroupMapper {
     long countChildren(@Param("parentGroupId") Long parentGroupId);
 
     /**
+     * 按父条件组查询直接子组（按主键升序），供冻结时构建完整 AST 快照树。
+     */
+    List<FilterGroup> selectByParentGroupId(@Param("parentGroupId") Long parentGroupId);
+
+    /**
      * 乐观锁更新：{@code WHERE id = ? AND row_version = ?}，
      * 影响行数为 0 表示版本冲突（由 service 转 409）。
      *
@@ -69,4 +74,16 @@ public interface FilterGroupMapper {
      * @return 影响行数（0 或 1）
      */
     int deleteById(@Param("id") Long id);
+
+    /**
+     * 状态迁移 CAS（冻结/解冻）：{@code WHERE id = ? AND status = ? AND row_version = ?}，
+     * 成功则 {@code status = toStatus} 且 {@code row_version + 1}。
+     * 影响行数 0 表示前置状态或版本不匹配（账务红线第 5 条，由 service 转 409）。
+     *
+     * @return 影响行数（0 或 1）
+     */
+    int updateStatus(@Param("id") Long id,
+                     @Param("rowVersion") Long rowVersion,
+                     @Param("fromStatus") String fromStatus,
+                     @Param("toStatus") String toStatus);
 }
