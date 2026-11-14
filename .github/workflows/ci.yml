@@ -42,6 +42,16 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # Spring Session Redis 与 HMAC nonce 防重放依赖（application.yml 默认 127.0.0.1:6379）
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       # Spring Boot relaxed binding：自动映射到 spring.datasource.*，优先级高于 application.yml
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fmp_dev
