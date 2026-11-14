@@ -71,4 +71,58 @@
         </where>
     </select>
 
+    <!-- 主键由序列生成，插入后由 service 按编码重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.Subject">
+        INSERT INTO subject (
+            parent_id, code, name, name_en, level, attribute, balance_direction,
+            currency, status, effective_from, effective_to, remark
+        ) VALUES (
+            #{parentId,jdbcType=BIGINT},
+            #{code},
+            #{name},
+            #{nameEn,jdbcType=VARCHAR},
+            #{level},
+            #{attribute},
+            #{balanceDirection},
+            #{currency},
+            #{status},
+            #{effectiveFrom},
+            #{effectiveTo,jdbcType=DATE},
+            #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条）。
+         编码/级别/属性/余额方向/上级为不可改项，不出现在 SET 中。 -->
+    <update id="update" parameterType="com.fmp.accounting.masterdata.domain.Subject">
+        UPDATE subject
+        SET name           = #{name},
+            name_en        = #{nameEn,jdbcType=VARCHAR},
+            currency       = #{currency},
+            status         = #{status},
+            effective_from = #{effectiveFrom},
+            effective_to   = #{effectiveTo,jdbcType=DATE},
+            remark         = #{remark,jdbcType=VARCHAR},
+            row_version    = row_version + 1,
+            updated_at     = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <select id="selectByCode" resultMap="subjectMap">
+        SELECT <include refid="baseColumns"/>
+        FROM subject
+        WHERE code = #{code}
+    </select>
+
+    <select id="countByNameAndCurrency" resultType="long">
+        SELECT COUNT(*)
+        FROM subject
+        WHERE name = #{name}
+          AND currency = #{currency}
+        <if test="excludeId != null">
+          AND id != #{excludeId}
+        </if>
+    </select>
+
 </mapper>
