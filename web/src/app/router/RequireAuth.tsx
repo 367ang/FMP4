@@ -2,7 +2,7 @@ import { Spin } from 'antd';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
-import { useSession } from '@/app/session/SessionContext';
+import { useSession } from '@/app/session/session-context';
 
 /**
  * 路由守卫（P1-03-b/c 前端一侧）。
