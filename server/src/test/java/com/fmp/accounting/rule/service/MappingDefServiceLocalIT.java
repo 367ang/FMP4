@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -59,10 +60,13 @@ class MappingDefServiceLocalIT {
     @Autowired
     private ValueSetMapper valueSetMapper;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
     void 映射头创建读取更新删除() {
         var created = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "付款单映射", null, LocalDate.of(2026, 1, 1), null));
+                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null));
         assertThat(created.id()).isNotNull();
         assertThat(created.status()).isEqualTo("DRAFT");
         assertThat(created.rowVersion()).isEqualTo(0L);
@@ -72,7 +76,7 @@ class MappingDefServiceLocalIT {
         assertThat(fetched.name()).isEqualTo("付款单映射");
 
         var updated = mappingDefService.update(created.id(), new MappingDefUpdateRequest(
-                created.code(), "付款单映射（改）", "DRAFT",
+                created.code(), "付款单映射（改）",
                 LocalDate.of(2026, 1, 1), null, 0L));
         assertThat(updated.name()).isEqualTo("付款单映射（改）");
         assertThat(updated.rowVersion()).isEqualTo(1L);
@@ -213,9 +217,24 @@ class MappingDefServiceLocalIT {
                 .isEqualTo("RULE_MAPPING_ITEM_TARGET_FIELD_DUPLICATED");
     }
 
+    @Test
+    void 冻结后update被拒409() {
+        String code = randomCode();
+        Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
+                code, "测试映射", LocalDate.of(2026, 1, 1), null)).id();
+        // 映射冻结走 rule_release 专用端点，此处直置 FROZEN 模拟冻结态（内容不可变）
+        jdbcTemplate.update("UPDATE mapping_def SET status = 'FROZEN' WHERE id = ?", mappingId);
+
+        assertThatThrownBy(() -> mappingDefService.update(mappingId, new MappingDefUpdateRequest(
+                code, "冻结后改名", LocalDate.of(2026, 1, 1), null, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_FROZEN");
+    }
+
     private Long createMapping() {
         return mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "测试映射", null, LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "测试映射", LocalDate.of(2026, 1, 1), null)).id();
     }
 
     @SuppressWarnings("unchecked")

@@ -60,7 +60,7 @@ class VoucherTemplateServiceLocalIT {
         String code = randomCode();
         // 创建（status 缺省 DRAFT）
         var created = voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                code, "付款凭证", "付款业务记账凭证", null,
+                code, "付款凭证", "付款业务记账凭证",
                 LocalDate.of(2026, 1, 1), null));
         assertThat(created.id()).isNotNull();
         assertThat(created.status()).isEqualTo("DRAFT");
@@ -71,12 +71,12 @@ class VoucherTemplateServiceLocalIT {
         assertThat(fetched.code()).isEqualTo(code);
         assertThat(fetched.name()).isEqualTo("付款凭证");
 
-        // 更新（乐观锁 rowVersion=0）
+        // 更新（乐观锁 rowVersion=0）：状态不可经 update 变更，仍为 DRAFT
         var updated = voucherTemplateService.update(created.id(), new VoucherTemplateUpdateRequest(
-                code, "付款凭证（改）", "更新后的描述", "FROZEN",
+                code, "付款凭证（改）", "更新后的描述",
                 LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 1), 0L));
         assertThat(updated.name()).isEqualTo("付款凭证（改）");
-        assertThat(updated.status()).isEqualTo("FROZEN");
+        assertThat(updated.status()).isEqualTo("DRAFT");
         assertThat(updated.rowVersion()).isEqualTo(1L);
 
         // 删除
@@ -153,15 +153,31 @@ class VoucherTemplateServiceLocalIT {
     void 头乐观锁过期rowVersion返回409() {
         Long templateId = createTemplate();
         voucherTemplateService.update(templateId, new VoucherTemplateUpdateRequest(
-                "TMP_" + randomSuffix(), "第一次更新", null, "DRAFT",
+                "TMP_" + randomSuffix(), "第一次更新", null,
                 LocalDate.of(2026, 1, 1), null, 0L));
 
         assertThatThrownBy(() -> voucherTemplateService.update(templateId, new VoucherTemplateUpdateRequest(
-                "TMP_" + randomSuffix(), "过期更新", null, "DRAFT",
+                "TMP_" + randomSuffix(), "过期更新", null,
                 LocalDate.of(2026, 1, 1), null, 0L)))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_VERSION_CONFLICT");
+    }
+
+    @Test
+    void 冻结后update被拒409() {
+        Long templateId = createTemplate();
+        // 凭证表无冻结专用端点（status 仅冻结/解冻端点变更），此处直置 FROZEN 模拟冻结态
+        jdbcTemplate.update(
+                "UPDATE voucher_template SET status = 'FROZEN', row_version = row_version + 1 WHERE id = ?",
+                templateId);
+
+        assertThatThrownBy(() -> voucherTemplateService.update(templateId, new VoucherTemplateUpdateRequest(
+                "TMP_" + randomSuffix(), "冻结后改名", null,
+                LocalDate.of(2026, 1, 1), null, 1L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_FROZEN");
     }
 
     @Test
@@ -182,7 +198,7 @@ class VoucherTemplateServiceLocalIT {
     @Test
     void 有效期倒置返回400() {
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                randomCode(), "有效期倒置", null, null,
+                randomCode(), "有效期倒置", null,
                 LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1))))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
@@ -190,12 +206,13 @@ class VoucherTemplateServiceLocalIT {
     }
 
     @Test
-    void 非法状态返回400() {
+    void 有效期起始等于结束按空区间拒绝400() {
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                randomCode(), "非法状态", null, "ARCHIVED", LocalDate.of(2026, 1, 1), null)))
+                randomCode(), "空区间凭证表", null,
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1))))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_STATUS");
+                .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_PERIOD");
     }
 
     @Test
@@ -215,10 +232,10 @@ class VoucherTemplateServiceLocalIT {
     void 凭证表编码重复返回409() {
         String code = randomCode();
         voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                code, "首次", null, null, LocalDate.of(2026, 1, 1), null));
+                code, "首次", null, LocalDate.of(2026, 1, 1), null));
 
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                code, "重复编码", null, null, LocalDate.of(2026, 1, 1), null)))
+                code, "重复编码", null, LocalDate.of(2026, 1, 1), null)))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_CODE_DUPLICATED");
@@ -234,7 +251,7 @@ class VoucherTemplateServiceLocalIT {
 
     private Long createTemplate() {
         return voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                randomCode(), "字段行测试凭证表", null, null,
+                randomCode(), "字段行测试凭证表", null,
                 LocalDate.of(2026, 1, 1), null)).id();
     }
 

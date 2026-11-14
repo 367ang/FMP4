@@ -57,10 +57,6 @@ public record SubjectCreateRequest(
         @Size(max = 8, message = "currency 最长 8")
         String currency,
 
-        @Schema(description = "配置状态：DRAFT/FROZEN/DISABLED，缺省 DRAFT", example = "DRAFT")
-        @Pattern(regexp = "DRAFT|FROZEN|DISABLED", message = "status 须为 DRAFT/FROZEN/DISABLED 之一")
-        String status,
-
         @Schema(description = "生效日期（含当日，yyyy-MM-dd）", example = "2026-01-01", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "effectiveFrom 不能为空")
         LocalDate effectiveFrom,

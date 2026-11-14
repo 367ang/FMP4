@@ -93,7 +93,6 @@ interface SubjectUpdatePayload {
     attribute: string;
     balanceDirection: string;
     currency: string;
-    status: string;
     effectiveFrom: string;
     effectiveTo?: string;
     remark?: string;
@@ -179,12 +178,6 @@ const CURRENCY_OPTIONS = [
     { value: 'HKD', label: '港币（HKD）' },
     { value: 'EUR', label: '欧元（EUR）' },
     { value: 'JPY', label: '日元（JPY）' },
-];
-
-const STATUS_OPTIONS = [
-    { value: 'DRAFT', label: '草稿（DRAFT）' },
-    { value: 'FROZEN', label: '已冻结（FROZEN）' },
-    { value: 'DISABLED', label: '已停用（DISABLED）' },
 ];
 
 const LEVEL_OPTIONS = [
@@ -299,7 +292,6 @@ interface SubjectFormValues {
     attribute: string;
     balanceDirection: string;
     currency: string;
-    status?: string;
     effectiveFrom: Dayjs;
     effectiveTo?: Dayjs | null;
     remark?: string;
@@ -493,7 +485,6 @@ function SubjectListPage() {
                 attribute: editing.attribute ?? values.attribute,
                 balanceDirection: editing.balanceDirection ?? values.balanceDirection,
                 currency: values.currency,
-                status: values.status ?? editing.status ?? 'DRAFT',
                 effectiveFrom: values.effectiveFrom.format('YYYY-MM-DD'),
                 effectiveTo: values.effectiveTo ? values.effectiveTo.format('YYYY-MM-DD') : undefined,
                 remark: values.remark?.trim() || undefined,
@@ -689,7 +680,6 @@ function SubjectForm({
               attribute: editing.attribute,
               balanceDirection: editing.balanceDirection,
               currency: editing.currency,
-              status: editing.status ?? 'DRAFT',
               effectiveFrom: editing.effectiveFrom ? dayjs(editing.effectiveFrom) : undefined,
               effectiveTo: editing.effectiveTo ? dayjs(editing.effectiveTo) : null,
               remark: editing.remark ?? undefined,
@@ -757,11 +747,6 @@ function SubjectForm({
             <Form.Item label="币种" name="currency" rules={[{ required: true, message: '请选择币种' }]}>
                 <Select options={CURRENCY_OPTIONS} />
             </Form.Item>
-            {editing && (
-                <Form.Item label="配置状态" name="status" rules={[{ required: true }]}>
-                    <Select options={STATUS_OPTIONS} />
-                </Form.Item>
-            )}
             <Form.Item
                 label="生效日期"
                 name="effectiveFrom"

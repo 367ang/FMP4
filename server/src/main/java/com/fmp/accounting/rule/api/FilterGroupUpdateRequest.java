@@ -31,11 +31,6 @@ public record FilterGroupUpdateRequest(
         @Schema(description = "父条件组 ID（空表示顶层，支持组嵌套；不能指向自身）", example = "1", nullable = true)
         Long parentGroupId,
 
-        @Schema(description = "配置状态：DRAFT/FROZEN/DISABLED", example = "DRAFT", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotBlank(message = "status 不能为空")
-        @Pattern(regexp = "DRAFT|FROZEN|DISABLED", message = "status 须为 DRAFT/FROZEN/DISABLED 之一")
-        String status,
-
         @Schema(description = "生效日期（含当日，yyyy-MM-dd）", example = "2026-01-01", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "effectiveFrom 不能为空")
         LocalDate effectiveFrom,

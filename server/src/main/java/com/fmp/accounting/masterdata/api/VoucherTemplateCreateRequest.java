@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * 凭证表创建命令（P2-04）。{@code status} 缺省 DRAFT，显式提供时限定 ConfigStatus 三值。
+ * 凭证表创建命令（P2-04）。创建一律 DRAFT，状态由冻结/解冻专用端点变更（账务红线第 5 条）。
  */
 @Schema(description = "凭证表创建命令")
 public record VoucherTemplateCreateRequest(
@@ -26,10 +26,6 @@ public record VoucherTemplateCreateRequest(
         @Schema(description = "描述（补充性说明）", example = "付款业务记账凭证", nullable = true)
         @Size(max = 512, message = "description 最长 512")
         String description,
-
-        @Schema(description = "配置状态：DRAFT/FROZEN/DISABLED，缺省 DRAFT", example = "DRAFT")
-        @Pattern(regexp = "DRAFT|FROZEN|DISABLED", message = "status 须为 DRAFT/FROZEN/DISABLED 之一")
-        String status,
 
         @Schema(description = "生效日期（含当日，yyyy-MM-dd）", example = "2026-01-01", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "effectiveFrom 不能为空")

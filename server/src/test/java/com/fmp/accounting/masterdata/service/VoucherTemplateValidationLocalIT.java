@@ -160,7 +160,7 @@ class VoucherTemplateValidationLocalIT {
     @Test
     void 合法字段行与长期有效保存通过() {
         var created = voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                randomCode(), "长期有效凭证表", null, null,
+                randomCode(), "长期有效凭证表", null,
                 LocalDate.of(2026, 1, 1), null));
         assertThat(created.effectiveTo()).isNull();
 
@@ -171,17 +171,19 @@ class VoucherTemplateValidationLocalIT {
     }
 
     @Test
-    void 有效期起始等于结束按小于等于口径通过() {
-        var created = voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                randomCode(), "单日区间凭证表", null, null,
-                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1)));
-        assertThat(created.id()).isNotNull();
+    void 有效期起始等于结束按空区间拒绝400() {
+        assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                randomCode(), "单日区间凭证表", null,
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1))))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_PERIOD");
     }
 
     @Test
     void 有效期倒置返回400() {
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                randomCode(), "有效期倒置", null, null,
+                randomCode(), "有效期倒置", null,
                 LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1))))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
@@ -190,7 +192,7 @@ class VoucherTemplateValidationLocalIT {
 
     private Long createTemplate() {
         return voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                randomCode(), "校验测试凭证表", null, null,
+                randomCode(), "校验测试凭证表", null,
                 LocalDate.of(2026, 1, 1), null)).id();
     }
 

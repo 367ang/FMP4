@@ -99,7 +99,7 @@ class MappingDefControllerTest {
     void 更新缺rowVersion返回统一错误体() throws Exception {
         mockMvc.perform(put("/api/v1/mappings/1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"PAY_ORDER_MAPPING\",\"name\":\"付款单映射\",\"status\":\"DRAFT\",\"effectiveFrom\":\"2026-01-01\"}"))
+                        .content("{\"code\":\"PAY_ORDER_MAPPING\",\"name\":\"付款单映射\",\"effectiveFrom\":\"2026-01-01\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
                 .andExpect(jsonPath("$.details.fields.rowVersion").isString());

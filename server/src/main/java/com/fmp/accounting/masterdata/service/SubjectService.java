@@ -99,7 +99,7 @@ public class SubjectService {
     public SubjectResponse create(SubjectCreateRequest request) {
         Subject subject = validateAndBuildNew(request.parentId(), request.code(), request.name(),
                 request.nameEn(), request.level(), request.attribute(), request.balanceDirection(),
-                request.currency(), request.status(), request.effectiveFrom(), request.effectiveTo(),
+                request.currency(), DEFAULT_STATUS, request.effectiveFrom(), request.effectiveTo(),
                 request.remark());
         try {
             subjectMapper.insert(subject);
@@ -118,13 +118,13 @@ public class SubjectService {
     @Transactional
     public SubjectResponse update(Long id, SubjectUpdateRequest request) {
         Subject existing = requireExists(id);
+        requireDraftForUpdate(existing.status(), "MD_SUBJECT_FROZEN", "科目");
         requireUnchanged("编码", existing.code(), request.code());
         requireUnchanged("级别", existing.level(), request.level());
         requireUnchanged("属性", existing.attribute(), request.attribute());
         requireUnchanged("余额方向", existing.balanceDirection(), request.balanceDirection());
 
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
-        String status = requireStatus(request.status());
         requireBalanceDirection(request.balanceDirection());
 
         if (subjectMapper.countByNameAndCurrency(request.name(), request.currency(), id) > 0) {
@@ -134,7 +134,7 @@ public class SubjectService {
 
         var updated = new Subject(id, existing.parentId(), existing.code(), request.name(),
                 request.nameEn(), existing.level(), existing.attribute(), existing.balanceDirection(),
-                request.currency(), status, request.effectiveFrom(), request.effectiveTo(),
+                request.currency(), existing.status(), request.effectiveFrom(), request.effectiveTo(),
                 request.remark(), request.rowVersion(), null, null);
         int rows = subjectMapper.update(updated);
         if (rows == 0) {
@@ -410,6 +410,17 @@ public class SubjectService {
                     "status 须为 DRAFT/FROZEN/DISABLED 之一：" + resolved);
         }
         return resolved;
+    }
+
+    /**
+     * 通用更新前置检查（账务红线第 5 条 + 概要设计 §5.2）：仅 DRAFT 可编辑，
+     * FROZEN/DISABLED 内容不可变，一律 409。
+     */
+    private static void requireDraftForUpdate(String status, String code, String label) {
+        if (!DEFAULT_STATUS.equals(status)) {
+            throw BizException.conflict(code,
+                    label + "仅 DRAFT 状态可更新（FROZEN 内容不可变），当前状态：" + status);
+        }
     }
 
     private static void validatePeriod(LocalDate effectiveFrom, LocalDate effectiveTo) {

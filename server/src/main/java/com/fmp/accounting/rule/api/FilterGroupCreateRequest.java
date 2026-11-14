@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * 条件组创建命令（P2-05）。{@code logic} 缺省 AND；{@code status} 缺省 DRAFT；
+ * 条件组创建命令（P2-05）。{@code logic} 缺省 AND；创建一律 DRAFT，状态由冻结/解冻专用端点变更（账务红线第 5 条）；
  * {@code parentGroupId} 为空表示顶层（组嵌套由 service 校验父组存在）。
  */
 @Schema(description = "条件组创建命令")
@@ -30,10 +30,6 @@ public record FilterGroupCreateRequest(
 
         @Schema(description = "父条件组 ID（空表示顶层，支持组嵌套）", example = "1", nullable = true)
         Long parentGroupId,
-
-        @Schema(description = "配置状态：DRAFT/FROZEN/DISABLED，缺省 DRAFT", example = "DRAFT")
-        @Pattern(regexp = "DRAFT|FROZEN|DISABLED", message = "status 须为 DRAFT/FROZEN/DISABLED 之一")
-        String status,
 
         @Schema(description = "生效日期（含当日，yyyy-MM-dd）", example = "2026-01-01", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "effectiveFrom 不能为空")
