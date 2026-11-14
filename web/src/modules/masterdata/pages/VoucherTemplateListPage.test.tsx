@@ -129,6 +129,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
 
     fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'VALUE2' } });
     fireEvent.change(screen.getByLabelText('字段名称'), { target: { value: '币种' } });
+    fireEvent.change(screen.getByLabelText('长度'), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: '添 加' }));
 
     await waitFor(() => {
@@ -142,5 +143,126 @@ describe('VoucherTemplateListPage 凭证表页', () => {
       expect(body.fieldCode).toBe('VALUE2');
       expect(body.fieldType).toBe('CHAR');
     });
+  }, 30000);
+
+  it('字段行编辑抽屉内联校验：DECIMAL 未填精度时提示且不发请求', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/voucher-templates/1/fields') && method === 'GET') {
+        return jsonResponse(fieldsPayload);
+      }
+      if (url.includes('/api/v1/voucher-templates')) {
+        return jsonResponse(voucherTemplatePage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    expect((await screen.findAllByText('金额')).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'VALUE2' } });
+    fireEvent.change(screen.getByLabelText('字段名称'), { target: { value: '币种' } });
+
+    // 值类型改为 DECIMAL，不填精度，提交应被内联校验拦截
+    const typeSelect = (screen.getByLabelText('值类型') as HTMLElement).closest('.ant-select') as HTMLElement;
+    fireEvent.mouseDown(typeSelect.querySelector('.ant-select-selector') as HTMLElement);
+    fireEvent.click(await screen.findByText('金额（DECIMAL）'));
+    // 等待选中生效（selector 显示所选值），再提交，避免 rules 联动竞态
+    await waitFor(() => {
+      expect(typeSelect.querySelector('.ant-select-selection-item')?.textContent).toBe('金额（DECIMAL）');
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+
+    expect(await screen.findByText('DECIMAL 类型须配置精度')).toBeInTheDocument();
+    const postCalls = fetchMock.mock.calls.filter(
+      ([input, init]) =>
+        String(input).includes('/api/v1/voucher-templates/1/fields') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
+  }, 30000);
+
+  it('头编辑弹窗有效期：编辑回显生效区间并随提交携带', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/voucher-templates') && method === 'GET') {
+        return jsonResponse(voucherTemplatePage);
+      }
+      if (url.includes('/api/v1/voucher-templates/1') && method === 'PUT') {
+        return jsonResponse({
+          id: 1,
+          code: 'PAY_VOUCHER',
+          name: '付款凭证（改）',
+          status: 'DRAFT',
+          effectiveFrom: '2026-01-01',
+          effectiveTo: null,
+          rowVersion: 1,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /编\s*辑/ }));
+
+    // 编辑回显生效区间（effectiveFrom 已回填）
+    const start = screen.getByPlaceholderText('Start date') as HTMLInputElement;
+    expect(start.value).toBe('2026-01-01');
+
+    fireEvent.change(screen.getByLabelText('凭证表名称'), { target: { value: '付款凭证（改）' } });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      const putCalls = fetchMock.mock.calls.filter(
+        ([input, init]) =>
+          String(input).includes('/api/v1/voucher-templates/1') &&
+          (init?.method ?? 'GET').toUpperCase() === 'PUT',
+      );
+      expect(putCalls.length).toBeGreaterThanOrEqual(1);
+      const body = JSON.parse(String(putCalls[0][1]?.body)) as {
+        effectiveFrom: string;
+        effectiveTo?: string;
+      };
+      expect(body.effectiveFrom).toBe('2026-01-01');
+      expect(body.effectiveTo).toBeUndefined();
+    });
+  }, 15000);
+
+  it('头编辑弹窗有效期：未选择生效日期提交被就地拦截', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/voucher-templates') && method === 'GET') {
+        return jsonResponse(voucherTemplatePage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '新建凭证表' }));
+
+    fireEvent.change(screen.getByLabelText('凭证表编码'), { target: { value: 'NEW_VOUCHER' } });
+    fireEvent.change(screen.getByLabelText('凭证表名称'), { target: { value: '新建凭证' } });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    expect(await screen.findByText('请选择生效日期')).toBeInTheDocument();
+    const postCalls = fetchMock.mock.calls.filter(
+      ([input, init]) =>
+        String(input).includes('/api/v1/voucher-templates') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
   }, 15000);
 });

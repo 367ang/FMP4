@@ -201,8 +201,9 @@ class VoucherTemplateServiceLocalIT {
     @Test
     void 字段行缺省值保存() {
         Long templateId = createTemplate();
+        // DATE 忽略长度/精度（P2-09 保存校验），可全空值验证缺省值
         var created = voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
-                "VALUE1", "说明", "CHAR", null, null, null, null, null, null));
+                "VALUE1", "说明", "DATE", null, null, null, null, null, null));
 
         assertThat(created.required()).isFalse();
         assertThat(created.reversalFlag()).isFalse();

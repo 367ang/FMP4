@@ -18,11 +18,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * 凭证表用例（P2-04）：头 CRUD + 字段行 CRUD。
+ * 凭证表用例（P2-04 头 CRUD + 字段行 CRUD；P2-09 保存校验与有效期）。
  *
  * <p>凭证表定义一张凭证所包含的字段项目及属性（类型、必输、长度、精度、汇总方式、反冲标识），
  * 是下游会计引擎配置的基础（概要设计 §7.3 / PRD §4.1）。
@@ -35,6 +37,12 @@ public class VoucherTemplateService {
 
     /** 配置状态三值（与 rule 模块 ConfigStatus 一致） */
     private static final Set<String> STATUSES = Set.of("DRAFT", "FROZEN", "DISABLED");
+
+    /** 字段值类型五值（概要设计 §7.3：CHAR/NUMBER/DECIMAL/DATE/BOOLEAN） */
+    private static final Set<String> FIELD_TYPES = Set.of("CHAR", "NUMBER", "DECIMAL", "DATE", "BOOLEAN");
+
+    /** 汇总方式枚举：SUM（累加）/ NONE（分组/不汇总） */
+    private static final Set<String> SUMMARY_METHODS = Set.of("SUM", "NONE");
 
     private static final String DEFAULT_STATUS = "DRAFT";
 
@@ -150,6 +158,8 @@ public class VoucherTemplateService {
     @Transactional
     public VoucherTemplateFieldResponse addField(Long templateId, VoucherTemplateFieldCreateRequest request) {
         requireTemplateExists(templateId);
+        validateField(request.fieldCode(), request.fieldName(), request.fieldType(),
+                request.required(), request.length(), request.precision(), request.summaryMethod());
 
         if (voucherTemplateFieldMapper.selectByTemplateIdAndFieldCode(templateId, request.fieldCode()).isPresent()) {
             throw BizException.conflict("MD_VOUCHER_TEMPLATE_FIELD_CODE_DUPLICATED",
@@ -179,6 +189,8 @@ public class VoucherTemplateService {
                                                     VoucherTemplateFieldUpdateRequest request) {
         requireTemplateExists(templateId);
         var existing = requireFieldExists(templateId, fieldId);
+        validateField(request.fieldCode(), request.fieldName(), request.fieldType(),
+                request.required(), request.length(), request.precision(), request.summaryMethod());
 
         if (!existing.fieldCode().equals(request.fieldCode())) {
             var byCode = voucherTemplateFieldMapper
@@ -228,10 +240,94 @@ public class VoucherTemplateService {
     }
 
     private static void validatePeriod(LocalDate effectiveFrom, LocalDate effectiveTo) {
-        if (effectiveFrom != null && effectiveTo != null && !effectiveFrom.isBefore(effectiveTo)) {
+        if (effectiveFrom != null && effectiveTo != null && effectiveFrom.isAfter(effectiveTo)) {
             throw BizException.badRequest("MD_VOUCHER_TEMPLATE_INVALID_PERIOD",
-                    "有效期须满足 effectiveFrom < effectiveTo");
+                    "有效期须满足 effectiveFrom <= effectiveTo");
         }
+    }
+
+    /**
+     * 字段行保存校验（P2-09，概要设计 §5.3「字段类型、长度和精度相容」）：
+     * 汇总全部错误明细（字段行 fieldCode + 规则码 + 描述），
+     * 由 {@link BizException#unprocessable} 携带进统一错误体 {@code details.errors}。
+     */
+    private static void validateField(String fieldCode, String fieldName, String fieldType,
+                                      Boolean required, Integer length, Integer precision,
+                                      String summaryMethod) {
+        List<Map<String, String>> errors = new ArrayList<>();
+
+        // 必输字段定义完整：required=true 时 fieldCode/fieldName 不能为空
+        if (Boolean.TRUE.equals(required) && (isBlank(fieldCode) || isBlank(fieldName))) {
+            errors.add(fieldError(fieldCode, "REQUIRED_FIELD_INCOMPLETE",
+                    "必输字段定义不完整：fieldCode/fieldName 不能为空"));
+        }
+
+        // 值类型五值兜底（Controller 层 @Pattern 已拦，此处覆盖 service 直连）
+        if (fieldType == null || !FIELD_TYPES.contains(fieldType)) {
+            errors.add(fieldError(fieldCode, "FIELD_TYPE_INVALID",
+                    "fieldType 须为 CHAR/NUMBER/DECIMAL/DATE/BOOLEAN 之一：" + fieldType));
+        } else {
+            switch (fieldType) {
+                case "DECIMAL" -> {
+                    if (precision == null) {
+                        errors.add(fieldError(fieldCode, "DECIMAL_PRECISION_REQUIRED",
+                                "DECIMAL 类型字段须配置精度 precision"));
+                    }
+                }
+                case "NUMBER" -> {
+                    if (length == null || length <= 0) {
+                        errors.add(fieldError(fieldCode, "NUMBER_LENGTH_REQUIRED",
+                                "NUMBER 类型字段长度 length 须大于 0"));
+                    }
+                }
+                case "CHAR" -> {
+                    if (length == null || length <= 0) {
+                        errors.add(fieldError(fieldCode, "CHAR_LENGTH_REQUIRED",
+                                "CHAR 类型字段长度 length 须大于 0"));
+                    }
+                }
+                // DATE/BOOLEAN 忽略长度精度（概要设计 §5.3）
+                default -> {
+                }
+            }
+        }
+
+        // 汇总方式枚举合法（SUM/NONE）
+        if (summaryMethod != null && !SUMMARY_METHODS.contains(summaryMethod)) {
+            errors.add(fieldError(fieldCode, "SUMMARY_METHOD_INVALID",
+                    "summaryMethod 须为 SUM/NONE 之一：" + summaryMethod));
+        }
+
+        if (!errors.isEmpty()) {
+            throw BizException.unprocessable("MD_VOUCHER_TEMPLATE_FIELD_INVALID",
+                    "凭证表字段行校验失败", Map.of("errors", errors));
+        }
+    }
+
+    private static Map<String, String> fieldError(String fieldCode, String rule, String message) {
+        return Map.of("fieldCode", fieldCode == null ? "" : fieldCode,
+                "rule", rule, "message", message);
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    /**
+     * 判断两个半开区间 {@code [from1,to1)} 与 {@code [from2,to2)} 是否有交集
+     * （空失效日视为正无穷，长期有效；{@code from} 为空的区间不参与判定）。
+     *
+     * <p>P2-09 单表模型（同 code 仅一行当前版本，历史由 rule_release 快照承载）下
+     * 不接入业务路径，作为防御逻辑留用：未来若出现同配置线多版本场景（P3/P4），
+     * 直接复用以判定有效期冲突。
+     */
+    static boolean isPeriodOverlap(LocalDate from1, LocalDate to1, LocalDate from2, LocalDate to2) {
+        if (from1 == null || from2 == null) {
+            return false;
+        }
+        LocalDate end1 = to1 == null ? LocalDate.MAX : to1;
+        LocalDate end2 = to2 == null ? LocalDate.MAX : to2;
+        return from1.isBefore(end2) && from2.isBefore(end1);
     }
 
     private static VoucherTemplateResponse toResponse(VoucherTemplate template) {

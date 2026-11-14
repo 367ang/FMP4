@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -175,5 +176,38 @@ class VoucherTemplateControllerTest {
         mockMvc.perform(delete("/api/v1/voucher-templates/1/fields/10"))
                 .andExpect(status().isNoContent());
         verify(voucherTemplateService).deleteField(1L, 10L);
+    }
+
+    @Test
+    void 字段行校验失败返回422统一错误体与完整明细() throws Exception {
+        when(voucherTemplateService.addField(eq(1L), any()))
+                .thenThrow(BizException.unprocessable("MD_VOUCHER_TEMPLATE_FIELD_INVALID",
+                        "凭证表字段行校验失败",
+                        Map.of("errors", List.of(Map.of(
+                                "fieldCode", "VALUE1",
+                                "rule", "DECIMAL_PRECISION_REQUIRED",
+                                "message", "DECIMAL 类型字段须配置精度 precision")))));
+
+        mockMvc.perform(post("/api/v1/voucher-templates/1/fields")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fieldCode\":\"VALUE1\",\"fieldName\":\"金额\",\"fieldType\":\"DECIMAL\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("MD_VOUCHER_TEMPLATE_FIELD_INVALID"))
+                .andExpect(jsonPath("$.details.errors[0].fieldCode").value("VALUE1"))
+                .andExpect(jsonPath("$.details.errors[0].rule").value("DECIMAL_PRECISION_REQUIRED"));
+    }
+
+    @Test
+    void 创建有效期倒置返回400统一错误体() throws Exception {
+        when(voucherTemplateService.create(any()))
+                .thenThrow(BizException.badRequest("MD_VOUCHER_TEMPLATE_INVALID_PERIOD",
+                        "有效期须满足 effectiveFrom <= effectiveTo"));
+
+        mockMvc.perform(post("/api/v1/voucher-templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\","
+                                + "\"effectiveFrom\":\"2027-01-01\",\"effectiveTo\":\"2026-01-01\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MD_VOUCHER_TEMPLATE_INVALID_PERIOD"));
     }
 }
