@@ -33,7 +33,8 @@ import java.util.Set;
  *
  * <p>不可改项（编码/级别/属性/余额方向）在编辑时与库中值比对，不一致拒绝（PRD §4.2）；
  * 名称+币种重复校验（PRD §4.2「该科目已存在，无需增加」）；编码按「父级编码 + 本级段」生成；
- * 导入逐行校验、失败行不中断其余行，返回行级明细。
+ * 导入整批在同一事务内执行：行级校验失败记录行级错误、不中断其余行，但任一行数据库写入失败
+ * （如编码重复触发唯一索引）会使事务中止，整批回滚、不部分落库。
  *
  * <p>冻结/解冻为状态迁移 CAS（账务红线第 5 条）：带前置状态 + {@code row_version} 条件更新，
  * 影响行数 0 即停止并返回 409；删除前校验子级/冻结/引用/凭证约束（概要设计 §5.3 + PRD §4.2）。
@@ -236,10 +237,11 @@ public class SubjectService {
     }
 
     /**
-     * 批量导入科目（P2-06）：解析 CSV，逐行校验并写入；失败行记录行级错误、不中断其余行。
+     * 批量导入科目（P2-06）：解析 CSV，逐行校验并写入。
      *
-     * <p>整批在单个事务内执行：成功行已写入即保留，任一行校验失败仅跳过该行；
-     * 若出现未预期数据库异常则整体回滚并返回 500。
+     * <p>整批在同一事务内执行：行级校验失败记录行级错误、不中断其余行；但任一行数据库写入失败
+     * （如编码重复触发唯一索引）会使 PG 事务中止，整批回滚、不部分落库——
+     * 同一事务内先捕获再统一抛出的失败不会部分落库。
      */
     @Transactional
     public SubjectImportResult importSubjects(MultipartFile file) {
@@ -281,7 +283,7 @@ public class SubjectService {
         return new SubjectImportResult(total, successCount, failedCount, rows);
     }
 
-    /** 解析并校验单个数据行，成功写入返回成功明细，失败返回错误明细（不抛出） */
+    /** 解析并校验单个数据行：校验失败返回错误明细（不抛出），数据库写入失败（如编码重复）会使事务中止 */
     private SubjectImportResult.Row importRow(int lineNo, List<String> cells) {
         if (cells.size() < 8) {
             return fail(lineNo, "列数不足：至少需要 parentCode/code/name/nameEn/level/attribute/balanceDirection/currency 八列");

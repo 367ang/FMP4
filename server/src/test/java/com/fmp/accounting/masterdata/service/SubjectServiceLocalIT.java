@@ -163,6 +163,8 @@ class SubjectServiceLocalIT {
         String prefix = "IMP" + random();
         String rootCode = prefix + "R";
         String name = "导入科目" + prefix;
+        // 本用例失败行为仅覆盖行级校验失败（不中断其余行）；
+        // 数据库写入失败（如编码重复）在同一事务内会使整批回滚，不在本用例造数验证
         String csv = "parentCode,code,name,nameEn,level,attribute,balanceDirection,currency,status,effectiveFrom,effectiveTo,remark\n"
                 + "," + rootCode + "," + name + ",,1,ASSET,DEBIT,CNY,,2026-01-01,,\n"
                 + rootCode + ",01," + name + "-人民币,,2,ASSET,DEBIT,CNY,,2026-01-01,,\n"

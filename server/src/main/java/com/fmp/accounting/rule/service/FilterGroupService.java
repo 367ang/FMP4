@@ -172,10 +172,12 @@ public class FilterGroupService {
 
     /**
      * 新增条件叶子：字段名须在元数据白名单内、操作符合法、按操作符校验 value 格式。
+     * 父条件组非 DRAFT（FROZEN 内容不可变）时拒绝 409（账务红线第 5 条）。
      */
     @Transactional
     public FilterConditionResponse addCondition(Long groupId, FilterConditionCreateRequest request) {
-        requireGroupExists(groupId);
+        var group = requireGroupExists(groupId);
+        requireDraftForUpdate(group.status(), "RULE_FILTER_GROUP_FROZEN", "条件组");
         String value = validateCondition(request.fieldName(), request.operator(), request.value());
         var condition = new FilterCondition(null, groupId, request.fieldName(), request.operator(),
                 value, request.displayOrder() == null ? 0 : request.displayOrder(), null, null, null);
@@ -184,11 +186,13 @@ public class FilterGroupService {
 
     /**
      * 更新条件叶子：乐观锁 {@code rowVersion} 条件更新（冲突 409）；字段/操作符/value 同创建校验。
+     * 父条件组非 DRAFT（FROZEN 内容不可变）时拒绝 409（账务红线第 5 条）。
      */
     @Transactional
     public FilterConditionResponse updateCondition(Long groupId, Long conditionId,
                                                    FilterConditionUpdateRequest request) {
-        requireGroupExists(groupId);
+        var group = requireGroupExists(groupId);
+        requireDraftForUpdate(group.status(), "RULE_FILTER_GROUP_FROZEN", "条件组");
         var existing = requireConditionExists(groupId, conditionId);
         String value = validateCondition(request.fieldName(), request.operator(), request.value());
         var updated = new FilterCondition(conditionId, groupId, request.fieldName(), request.operator(),
@@ -204,7 +208,8 @@ public class FilterGroupService {
 
     @Transactional
     public void deleteCondition(Long groupId, Long conditionId) {
-        requireGroupExists(groupId);
+        var group = requireGroupExists(groupId);
+        requireDraftForUpdate(group.status(), "RULE_FILTER_GROUP_FROZEN", "条件组");
         requireConditionExists(groupId, conditionId);
         filterConditionMapper.deleteById(conditionId);
     }

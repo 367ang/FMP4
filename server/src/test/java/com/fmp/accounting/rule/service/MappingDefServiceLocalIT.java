@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -230,6 +231,78 @@ class MappingDefServiceLocalIT {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("RULE_MAPPING_FROZEN");
+    }
+
+    @Test
+    void 冻结后子资源映射行增删改被拒409() {
+        Long mappingId = createMapping();
+        var item = mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "amount", "SOURCE", "pay_amount", null, null, null, null, 10));
+        // 映射冻结走 rule_release 专用端点，此处直置 FROZEN 模拟冻结态（内容不可变）
+        jdbcTemplate.update("UPDATE mapping_def SET status = 'FROZEN' WHERE id = ?", mappingId);
+
+        // 子资源操作前校验父对象 DRAFT：FROZEN 后新增/更新/删除映射行一律 409
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "currency", "CONSTANT", null, "CNY", null, null, null, 20)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_FROZEN");
+        assertThatThrownBy(() -> mappingDefService.updateItem(mappingId, item.id(),
+                new MappingItemUpdateRequest("amount", "CONSTANT", null, "100.00", null, null, null, 20, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_FROZEN");
+        assertThatThrownBy(() -> mappingDefService.deleteItem(mappingId, item.id()))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_MAPPING_FROZEN");
+    }
+
+    @Test
+    void VALUESET引用停用值集被拒且有效值集通过() {
+        Long mappingId = createMapping();
+
+        // 停用值集：effective_to = 今天（[from,to) 语义下当日已失效）
+        String expiredCode = randomCode();
+        valueSetMapper.insert(new ValueSet(null, expiredCode, "今日停用值集", null, "FREE",
+                LocalDate.of(2026, 1, 1), LocalDate.now(), null, null, null, null));
+        Long expiredId = valueSetMapper.selectByCode(expiredCode).orElseThrow().id();
+
+        // 新增路径拒绝停用值集
+        assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "direction", "VALUESET", null, null, expiredId, null, null, null)))
+                .isInstanceOf(BizException.class)
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err -> {
+                        assertThat(err.targetField()).isEqualTo("direction");
+                        assertThat(err.rule()).isEqualTo("VALUE_SET_EXPIRED");
+                    });
+                });
+
+        // 更新路径同样拒绝停用值集
+        var sourceItem = mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "amount", "SOURCE", "pay_amount", null, null, null, null, null));
+        assertThatThrownBy(() -> mappingDefService.updateItem(mappingId, sourceItem.id(),
+                new MappingItemUpdateRequest("amount", "VALUESET", null, null, expiredId, null, null, null, 0L)))
+                .isInstanceOf(BizException.class)
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("VALUE_SET_EXPIRED"));
+                });
+
+        // 有效值集：effective_to = 明天（> 今天）允许引用
+        String validCode = randomCode();
+        valueSetMapper.insert(new ValueSet(null, validCode, "明日到期值集", null, "FREE",
+                LocalDate.of(2026, 1, 1), LocalDate.now().plusDays(1), null, null, null, null));
+        Long validId = valueSetMapper.selectByCode(validCode).orElseThrow().id();
+        var created = mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
+                "currency", "VALUESET", null, null, validId, null, null, null));
+        assertThat(created.valueSetId()).isEqualTo(validId);
     }
 
     private Long createMapping() {

@@ -47,7 +47,7 @@ import java.util.stream.Collectors;
  *       白名单、操作符/value 格式合法且与字段类型相容、条件所属组存在（FK 兜底的防御检查）；</li>
  *   <li>mapping_def：非空（至少一行映射）、映射行取值方式字段齐全/重复目标列/有效期
  *       （复用 {@link MappingDefService#validate}）、引用的 {@code value_set_id} 均存在且未过期
- *       （{@code effective_to} 为空或 &gt;= 今天）。</li>
+ *       （{@code effective_to} 为空或 &gt; 今天）。</li>
  * </ul>
  *
  * <p>{@code /releases/validate} 端点直接返回本结果（200）；{@link RuleReleaseService#freeze}
@@ -292,7 +292,7 @@ public class ConfigValidateService {
             errors.add(convertMappingError(mappingError, items));
         }
 
-        // 引用的值集均须存在且未过期（effective_to 为空或 >= 今天）
+        // 引用的值集均须存在且未过期（effective_to 为空或 > 今天，[from,to) 语义下当日已失效）
         Set<Long> valueSetIds = items.stream()
                 .map(MappingItem::valueSetId)
                 .filter(Objects::nonNull)
@@ -308,7 +308,7 @@ public class ConfigValidateService {
             }
             ValueSet valueSet = valueSetById.get(item.valueSetId());
             if (valueSet != null && valueSet.effectiveTo() != null
-                    && valueSet.effectiveTo().isBefore(LocalDate.now())) {
+                    && !valueSet.effectiveTo().isAfter(LocalDate.now())) {
                 errors.add(error("mapping_item[" + i + "].valueSetId", "RULE_VALIDATE_VALUE_SET_EXPIRED",
                         "值集已过期：id=" + item.valueSetId() + "（effectiveTo=" + valueSet.effectiveTo() + "）"));
             }
