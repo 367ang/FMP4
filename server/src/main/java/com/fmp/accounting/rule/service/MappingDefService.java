@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.service;
 
+import com.fmp.accounting.masterdata.domain.ValueSet;
 import com.fmp.accounting.masterdata.infra.ValueSetMapper;
 import com.fmp.accounting.rule.api.MappingDefCreateRequest;
 import com.fmp.accounting.rule.api.MappingDefResponse;
@@ -37,7 +38,8 @@ import java.util.Set;
  * <ul>
  *   <li>SOURCE：{@code sourceField} 必填；</li>
  *   <li>CONSTANT：{@code constantValue} 必填；</li>
- *   <li>VALUESET：{@code valueSetId} 必填且 {@code value_set(id)} 存在；</li>
+ *   <li>VALUESET：{@code valueSetId} 必填且 {@code value_set(id)} 存在且未过期
+ *       （{@code effective_to} 为空或 &gt; 今天，账务红线第 7 条）；</li>
  *   <li>CONCAT：{@code sourceField}、{@code concatOrder} 必填。</li>
  * </ul>
  * 非当前取值方式使用的字段统一落 NULL，保持数据库内容干净。
@@ -158,10 +160,12 @@ public class MappingDefService {
     /**
      * 新增映射行：取值方式与对应字段联动校验（命中 422 明细）；{@code targetField} 同一映射内
      * 服务层先查重给出友好 422（数据库唯一索引兜底并发，冲突 409）。
+     * 父映射定义非 DRAFT（FROZEN 内容不可变）时拒绝 409（账务红线第 5 条）。
      */
     @Transactional
     public MappingItemResponse addItem(Long mappingId, MappingItemCreateRequest request) {
-        requireDefExists(mappingId);
+        var def = requireDefExists(mappingId);
+        requireDraftForUpdate(def.status(), "RULE_MAPPING_FROZEN", "映射定义");
         var fields = validateItem(null, request.targetField(), request.valueMethod(), request.sourceField(),
                 request.constantValue(), request.valueSetId(), request.symbol(), request.concatOrder());
         ensureTargetFieldUnique(mappingId, null, request.targetField().trim());
@@ -180,11 +184,12 @@ public class MappingDefService {
 
     /**
      * 更新映射行：乐观锁 {@code rowVersion} 条件更新（冲突 409）；取值方式联动校验同创建，
-     * 目标字段查重排除自身。
+     * 目标字段查重排除自身。父映射定义非 DRAFT（FROZEN 内容不可变）时拒绝 409（账务红线第 5 条）。
      */
     @Transactional
     public MappingItemResponse updateItem(Long mappingId, Long itemId, MappingItemUpdateRequest request) {
-        requireDefExists(mappingId);
+        var def = requireDefExists(mappingId);
+        requireDraftForUpdate(def.status(), "RULE_MAPPING_FROZEN", "映射定义");
         var existing = requireItemExists(mappingId, itemId);
         var fields = validateItem(itemId, request.targetField(), request.valueMethod(), request.sourceField(),
                 request.constantValue(), request.valueSetId(), request.symbol(), request.concatOrder());
@@ -209,7 +214,8 @@ public class MappingDefService {
 
     @Transactional
     public void deleteItem(Long mappingId, Long itemId) {
-        requireDefExists(mappingId);
+        var def = requireDefExists(mappingId);
+        requireDraftForUpdate(def.status(), "RULE_MAPPING_FROZEN", "映射定义");
         requireItemExists(mappingId, itemId);
         mappingItemMapper.deleteById(itemId);
     }
@@ -258,9 +264,17 @@ public class MappingDefService {
         String source = trimToNull(sourceField);
         String constant = trimToNull(constantValue);
         String sym = trimToNull(symbol);
-        boolean valueSetExists = valueSetId != null && valueSetMapper.selectById(valueSetId).isPresent();
+        ValueSet valueSet = valueSetId == null ? null : valueSetMapper.selectById(valueSetId).orElse(null);
         List<MappingValidationError> errors = collectItemErrors(itemId, targetField, valueMethod,
-                source, constant, valueSetId, valueSetExists, concatOrder);
+                source, constant, valueSetId, valueSet != null, concatOrder);
+        // VALUESET 引用须存在且未过期（账务红线第 7 条 [from,to)）：effective_to 为空或 > 今天，
+        // 停用（effective_to=今天）及更早失效的值集一律拒绝引用
+        if ("VALUESET".equals(valueMethod) && valueSet != null && valueSet.effectiveTo() != null
+                && !valueSet.effectiveTo().isAfter(LocalDate.now())) {
+            errors.add(new MappingValidationError(itemId, targetField == null ? "" : targetField.trim(),
+                    "VALUE_SET_EXPIRED",
+                    "值集已过期：id=" + valueSetId + "（effectiveTo=" + valueSet.effectiveTo() + "）"));
+        }
         if (!errors.isEmpty()) {
             throw BizException.unprocessable("RULE_MAPPING_ITEM_INVALID", "映射行校验失败",
                     Map.of("errors", errors));
