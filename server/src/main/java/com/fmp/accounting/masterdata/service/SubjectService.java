@@ -1,26 +1,53 @@
 package com.fmp.accounting.masterdata.service;
 
+import com.fmp.accounting.masterdata.api.SubjectCreateRequest;
+import com.fmp.accounting.masterdata.api.SubjectImportResult;
 import com.fmp.accounting.masterdata.api.SubjectResponse;
 import com.fmp.accounting.masterdata.api.SubjectTreeNode;
+import com.fmp.accounting.masterdata.api.SubjectUpdateRequest;
 import com.fmp.accounting.masterdata.domain.Subject;
 import com.fmp.accounting.masterdata.infra.SubjectMapper;
+import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.shared.api.PageResponse;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * 科目查询用例（P2-02）：分页平铺列表 + 三级科目树组装。
+ * 科目用例（P2-02 查询 + P2-06 新增/编辑/初始化导入）。
  *
- * <p>本票只读，不提供增删改；树组装在内存中完成（科目数量有限，按编码升序保证输出稳定）。
+ * <p>不可改项（编码/级别/属性/余额方向）在编辑时与库中值比对，不一致拒绝（PRD §4.2）；
+ * 名称+币种重复校验（PRD §4.2「该科目已存在，无需增加」）；编码按「父级编码 + 本级段」生成；
+ * 导入逐行校验、失败行不中断其余行，返回行级明细。
  */
 @Service
 public class SubjectService {
+
+    /** 配置状态三值（与 rule 模块 ConfigStatus 一致） */
+    private static final Set<String> STATUSES = Set.of("DRAFT", "FROZEN", "DISABLED");
+
+    /** 余额方向二值（V8 列注释 + PRD §4.2） */
+    private static final Set<String> BALANCE_DIRECTIONS = Set.of("DEBIT", "CREDIT");
+
+    private static final String DEFAULT_STATUS = "DRAFT";
+
+    /** 导入模板表头（与解析列一一对应） */
+    private static final String IMPORT_HEADER = "parentCode,code,name,nameEn,level,attribute,balanceDirection,"
+            + "currency,status,effectiveFrom,effectiveTo,remark";
 
     private final SubjectMapper subjectMapper;
 
@@ -53,6 +80,315 @@ public class SubjectService {
     @Transactional(readOnly = true)
     public List<SubjectTreeNode> tree() {
         return buildTree(subjectMapper.selectAll());
+    }
+
+    /**
+     * 新增科目（P2-06）：{@code code} 为本级段，有上级时完整编码 = 父级编码 + 本级段；
+     * 无上级（一级科目）时完整编码即 {@code code}。
+     *
+     * <p>校验：有效期、状态、余额方向、级别与上级一致性、编码唯一、名称+币种唯一
+     * （数据库唯一索引兜底并发）。
+     */
+    @Transactional
+    public SubjectResponse create(SubjectCreateRequest request) {
+        Subject subject = validateAndBuildNew(request.parentId(), request.code(), request.name(),
+                request.nameEn(), request.level(), request.attribute(), request.balanceDirection(),
+                request.currency(), request.status(), request.effectiveFrom(), request.effectiveTo(),
+                request.remark());
+        try {
+            subjectMapper.insert(subject);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引冲突时事务已中止，仅向上抛出语义化冲突，不再访问数据库
+            throw BizException.conflict("MD_SUBJECT_CODE_DUPLICATED",
+                    "科目编码已存在：" + subject.code());
+        }
+        return toResponse(requireByCode(subject.code()));
+    }
+
+    /**
+     * 更新科目（P2-06）：编码/级别/属性/余额方向与库中值比对，不一致拒绝（PRD §4.2）；
+     * 乐观锁 {@code rowVersion} 条件更新，冲突 409；名称+币种重复校验排除自身。
+     */
+    @Transactional
+    public SubjectResponse update(Long id, SubjectUpdateRequest request) {
+        Subject existing = requireExists(id);
+        requireUnchanged("编码", existing.code(), request.code());
+        requireUnchanged("级别", existing.level(), request.level());
+        requireUnchanged("属性", existing.attribute(), request.attribute());
+        requireUnchanged("余额方向", existing.balanceDirection(), request.balanceDirection());
+
+        validatePeriod(request.effectiveFrom(), request.effectiveTo());
+        String status = requireStatus(request.status());
+        requireBalanceDirection(request.balanceDirection());
+
+        if (subjectMapper.countByNameAndCurrency(request.name(), request.currency(), id) > 0) {
+            throw BizException.conflict("MD_SUBJECT_NAME_CURRENCY_DUPLICATED",
+                    "该科目已存在，无需增加（名称+币种重复）：" + request.name() + "/" + request.currency());
+        }
+
+        var updated = new Subject(id, existing.parentId(), existing.code(), request.name(),
+                request.nameEn(), existing.level(), existing.attribute(), existing.balanceDirection(),
+                request.currency(), status, request.effectiveFrom(), request.effectiveTo(),
+                request.remark(), request.rowVersion(), null, null);
+        int rows = subjectMapper.update(updated);
+        if (rows == 0) {
+            throw BizException.conflict("MD_SUBJECT_VERSION_CONFLICT",
+                    "科目已被其他操作更新，请刷新后重试");
+        }
+        return toResponse(requireExists(id));
+    }
+
+    /**
+     * 科目初始化导入模板：CSV 文本（UTF-8），{@code #} 开头行为列说明（解析时忽略），
+     * 其后为表头行与数据行。
+     */
+    @Transactional(readOnly = true)
+    public String importTemplate() {
+        return "# 科目初始化导入模板（# 开头为说明行，导入时忽略）\n"
+                + "# parentCode 为空表示一级科目；code 为本级段（有上级时最终编码=父级编码+本级段）\n"
+                + "# level 与上级对应：一级=1、二级=2、三级=3；balanceDirection 取值 DEBIT/CREDIT\n"
+                + "# status 可留空（缺省 DRAFT），取值 DRAFT/FROZEN/DISABLED；日期格式 yyyy-MM-dd\n"
+                + IMPORT_HEADER + "\n";
+    }
+
+    /**
+     * 批量导入科目（P2-06）：解析 CSV，逐行校验并写入；失败行记录行级错误、不中断其余行。
+     *
+     * <p>整批在单个事务内执行：成功行已写入即保留，任一行校验失败仅跳过该行；
+     * 若出现未预期数据库异常则整体回滚并返回 500。
+     */
+    @Transactional
+    public SubjectImportResult importSubjects(MultipartFile file) {
+        List<String> lines;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+            lines = reader.lines().toList();
+        } catch (IOException e) {
+            throw BizException.badRequest("MD_SUBJECT_IMPORT_READ_FAILED", "导入文件读取失败：" + e.getMessage());
+        }
+
+        List<SubjectImportResult.Row> rows = new ArrayList<>();
+        int successCount = 0;
+        int failedCount = 0;
+        int total = 0;
+
+        for (int i = 0; i < lines.size(); i++) {
+            int lineNo = i + 1;
+            String raw = lines.get(i);
+            String trimmed = raw == null ? "" : raw.trim();
+            // 空行与 # 说明行忽略
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            List<String> cells = parseCsvLine(raw);
+            if (total == 0 && !cells.isEmpty() && "parentcode".equalsIgnoreCase(cells.get(0).trim())) {
+                // 表头行不计入数据
+                continue;
+            }
+            total++;
+            SubjectImportResult.Row row = importRow(lineNo, cells);
+            rows.add(row);
+            if (row.success()) {
+                successCount++;
+            } else {
+                failedCount++;
+            }
+        }
+        return new SubjectImportResult(total, successCount, failedCount, rows);
+    }
+
+    /** 解析并校验单个数据行，成功写入返回成功明细，失败返回错误明细（不抛出） */
+    private SubjectImportResult.Row importRow(int lineNo, List<String> cells) {
+        if (cells.size() < 8) {
+            return fail(lineNo, "列数不足：至少需要 parentCode/code/name/nameEn/level/attribute/balanceDirection/currency 八列");
+        }
+        String parentCode = trimToNull(cells.get(0));
+        String segment = trimToNull(cells.get(1));
+        String name = trimToNull(cells.get(2));
+        String nameEn = trimToNull(cells.get(3));
+        String levelText = trimToNull(cells.get(4));
+        String attribute = trimToNull(cells.get(5));
+        String balanceDirection = trimToNull(cells.get(6));
+        String currency = trimToNull(cells.get(7));
+        String status = trimToNull(cells.size() > 8 ? cells.get(8) : null);
+        String effectiveFromText = trimToNull(cells.size() > 9 ? cells.get(9) : null);
+        String effectiveToText = trimToNull(cells.size() > 10 ? cells.get(10) : null);
+        String remark = trimToNull(cells.size() > 11 ? cells.get(11) : null);
+
+        Integer level;
+        try {
+            level = levelText == null ? null : Integer.valueOf(levelText);
+        } catch (NumberFormatException e) {
+            return fail(lineNo, "level 须为 1/2/3 的整数：" + levelText);
+        }
+        LocalDate effectiveFrom;
+        try {
+            effectiveFrom = effectiveFromText == null ? null : LocalDate.parse(effectiveFromText);
+        } catch (DateTimeParseException e) {
+            return fail(lineNo, "effectiveFrom 须为 yyyy-MM-dd：" + effectiveFromText);
+        }
+        LocalDate effectiveTo = null;
+        if (effectiveToText != null) {
+            try {
+                effectiveTo = LocalDate.parse(effectiveToText);
+            } catch (DateTimeParseException e) {
+                return fail(lineNo, "effectiveTo 须为 yyyy-MM-dd：" + effectiveToText);
+            }
+        }
+
+        // 上级科目：parentCode 为空表示一级；有值则按编码查库（含本批已写入的上级行）
+        Long parentId = null;
+        if (parentCode != null) {
+            var parent = subjectMapper.selectByCode(parentCode);
+            if (parent.isEmpty()) {
+                return fail(lineNo, "上级科目编码不存在：" + parentCode);
+            }
+            parentId = parent.get().id();
+        }
+
+        try {
+            Subject subject = validateAndBuildNew(parentId, segment, name, nameEn, level, attribute,
+                    balanceDirection, currency, status, effectiveFrom, effectiveTo, remark);
+            subjectMapper.insert(subject);
+            Subject persisted = requireByCode(subject.code());
+            return new SubjectImportResult.Row(lineNo, true, persisted.code(), persisted.id(), null);
+        } catch (DuplicateKeyException e) {
+            return fail(lineNo, "科目编码已存在：" + segment);
+        } catch (BizException e) {
+            return fail(lineNo, e.getMessage());
+        }
+    }
+
+    /**
+     * 校验并构造待插入的 {@link Subject}（创建与导入共用）：
+     * 有效期、状态、余额方向、级别与上级一致性、编码唯一、名称+币种唯一。
+     *
+     * @return 待插入科目（{@code id/rowVersion/createdAt/updatedAt} 为 null，完整编码已生成）
+     */
+    private Subject validateAndBuildNew(Long parentId, String segment, String name, String nameEn,
+                                        Integer level, String attribute, String balanceDirection,
+                                        String currency, String status, LocalDate effectiveFrom,
+                                        LocalDate effectiveTo, String remark) {
+        validatePeriod(effectiveFrom, effectiveTo);
+        String resolvedStatus = requireStatus(status);
+        requireBalanceDirection(balanceDirection);
+
+        String fullCode;
+        if (parentId == null) {
+            if (level == null || level != 1) {
+                throw BizException.badRequest("MD_SUBJECT_INVALID_LEVEL", "一级科目（无上级）level 须为 1");
+            }
+            fullCode = segment;
+        } else {
+            Subject parent = requireExists(parentId);
+            int expectedLevel = parent.level() + 1;
+            if (level == null || level != expectedLevel) {
+                throw BizException.badRequest("MD_SUBJECT_INVALID_LEVEL",
+                        "级别须为上级级别 + 1：" + expectedLevel);
+            }
+            fullCode = parent.code() + segment;
+        }
+        if (segment == null || segment.isBlank()) {
+            throw BizException.badRequest("MD_SUBJECT_INVALID_CODE", "code 不能为空");
+        }
+        if (name == null || name.isBlank()) {
+            throw BizException.badRequest("MD_SUBJECT_INVALID_NAME", "name 不能为空");
+        }
+
+        if (subjectMapper.selectByCode(fullCode).isPresent()) {
+            throw BizException.conflict("MD_SUBJECT_CODE_DUPLICATED", "科目编码已存在：" + fullCode);
+        }
+        if (subjectMapper.countByNameAndCurrency(name, currency, null) > 0) {
+            throw BizException.conflict("MD_SUBJECT_NAME_CURRENCY_DUPLICATED",
+                    "该科目已存在，无需增加（名称+币种重复）：" + name + "/" + currency);
+        }
+        return new Subject(null, parentId, fullCode, name, nameEn, level, attribute, balanceDirection,
+                currency, resolvedStatus, effectiveFrom, effectiveTo, remark, null, null, null);
+    }
+
+    private static void requireUnchanged(String field, Object expected, Object actual) {
+        if (!java.util.Objects.equals(expected, actual)) {
+            throw BizException.badRequest("MD_SUBJECT_IMMUTABLE_FIELD", "科目" + field + "不可修改");
+        }
+    }
+
+    private static void requireBalanceDirection(String balanceDirection) {
+        if (balanceDirection == null || !BALANCE_DIRECTIONS.contains(balanceDirection)) {
+            throw BizException.badRequest("MD_SUBJECT_INVALID_BALANCE_DIRECTION",
+                    "balanceDirection 须为 DEBIT/CREDIT 之一：" + balanceDirection);
+        }
+    }
+
+    private static String requireStatus(String status) {
+        String resolved = status == null || status.isBlank() ? DEFAULT_STATUS : status;
+        if (!STATUSES.contains(resolved)) {
+            throw BizException.badRequest("MD_SUBJECT_INVALID_STATUS",
+                    "status 须为 DRAFT/FROZEN/DISABLED 之一：" + resolved);
+        }
+        return resolved;
+    }
+
+    private static void validatePeriod(LocalDate effectiveFrom, LocalDate effectiveTo) {
+        if (effectiveFrom == null) {
+            throw BizException.badRequest("MD_SUBJECT_INVALID_PERIOD", "effectiveFrom 不能为空");
+        }
+        if (effectiveTo != null && !effectiveFrom.isBefore(effectiveTo)) {
+            throw BizException.badRequest("MD_SUBJECT_INVALID_PERIOD",
+                    "有效期须满足 effectiveFrom < effectiveTo");
+        }
+    }
+
+    private Subject requireExists(Long id) {
+        return subjectMapper.selectById(id)
+                .orElseThrow(() -> BizException.notFound("MD_SUBJECT_NOT_FOUND", "科目不存在：id=" + id));
+    }
+
+    private Subject requireByCode(String code) {
+        return subjectMapper.selectByCode(code)
+                .orElseThrow(() -> BizException.notFound("MD_SUBJECT_NOT_FOUND", "科目不存在：code=" + code));
+    }
+
+    /** 极简 CSV 行解析：支持双引号包裹字段与转义双引号（RFC 4180 子集），不处理字段内换行 */
+    private static List<String> parseCsvLine(String line) {
+        List<String> cells = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quoted) {
+                if (c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        current.append('"');
+                        i++;
+                    } else {
+                        quoted = false;
+                    }
+                } else {
+                    current.append(c);
+                }
+            } else if (c == '"') {
+                quoted = true;
+            } else if (c == ',') {
+                cells.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(c);
+            }
+        }
+        cells.add(current.toString());
+        return cells;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static SubjectImportResult.Row fail(int lineNo, String message) {
+        return new SubjectImportResult.Row(lineNo, false, null, null, message);
     }
 
     private static List<SubjectTreeNode> buildTree(List<Subject> subjects) {

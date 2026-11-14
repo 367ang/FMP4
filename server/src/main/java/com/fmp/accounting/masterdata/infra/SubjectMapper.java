@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * subject Mapper（属主：masterdata）。本票只读查询，不提供写方法。
+ * subject Mapper（属主：masterdata）。P2-02 只读查询 + P2-06 新增/编辑写方法。
  */
 @Mapper
 public interface SubjectMapper {
@@ -17,6 +17,32 @@ public interface SubjectMapper {
      * 查询全部科目（只读），按编码升序，供服务层组装科目树。
      */
     List<Subject> selectAll();
+
+    /**
+     * 新增科目：主键由序列生成，插入后由 service 按编码重查，不回填。
+     */
+    int insert(Subject subject);
+
+    /**
+     * 乐观锁 CAS 更新（账务红线第 5 条）：{@code row_version} 前置匹配，
+     * 成功则 {@code row_version + 1}；仅更新可改字段（名称/英文名/币种/状态/有效期/说明），
+     * 编码/级别/属性/余额方向/上级不可改，不在 SET 中。
+     */
+    int update(Subject subject);
+
+    /**
+     * 按完整编码查询科目（只读，编码全局唯一）。
+     */
+    Optional<Subject> selectByCode(@Param("code") String code);
+
+    /**
+     * 名称+币种重复校验（PRD §4.2「名称+币种」重复不允许添加）：统计同名同币种科目数。
+     *
+     * @param excludeId 排除自身（更新时传当前主键，创建/导入时传 {@code null}）
+     */
+    long countByNameAndCurrency(@Param("name") String name,
+                                @Param("currency") String currency,
+                                @Param("excludeId") Long excludeId);
 
     /**
      * 按主键查询科目（只读）。
