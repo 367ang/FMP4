@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 条件组 AST 建模 + CRUD API
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 树形编辑器支持 AND/OR 嵌套与操作符选择
 - [ ] 字段名来自元数据选择；操作符按类型过滤

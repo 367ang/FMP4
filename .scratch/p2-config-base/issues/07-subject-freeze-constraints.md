@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 科目新增/编辑/初始化导入
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 冻结/解冻 API（状态迁移 CAS，影响行数 0 即停止）
 - [ ] 被引用/已生成凭证的科目删除被拒绝

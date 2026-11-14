@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 统一配置版本模型 + rule_release 表
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `value_set` 扩展三种定义类型；`value_set_item` 增删改查与显示/停用
 - [ ] 值集与值项维护 API（分页、版本字段遵循 01 约定）

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 科目表 + 列表/树查询 + 科目页；03 值集三类型 + 值项维护 + 值集页；04 凭证表头行结构维护 + 页面；05 条件组 AST 建模 + CRUD API；12 映射定义 CRUD + 页面
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 冻结 API 生成不可变快照，内联依赖版本 + `content_hash`
 - [ ] 解冻 API 复制新草稿，切换 `current_release_id`；旧版本保留可读

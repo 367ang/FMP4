@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 统一配置版本模型 + rule_release 表
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `filter_group`/`filter_condition` 迁移承载结构化 AST（§7.3）
 - [ ] 条件组 CRUD API；字段名经元数据校验，拒绝非白名单列名

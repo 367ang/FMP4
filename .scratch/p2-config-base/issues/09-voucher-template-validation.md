@@ -6,7 +6,7 @@
 
 **Blocked by:** 04 凭证表头行结构维护 + 页面
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 字段必输/类型/长度/精度校验 API，返回完整错误明细
 - [ ] 有效期合法性校验：effective_from <= effective_to，空 effective_to=长期有效

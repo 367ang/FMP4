@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 值集三类型 + 值项维护 + 值集页
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 值集引用查询 API（列出引用方对象与版本）
 - [ ] 被引用值集删除被拒绝；停用行为明确

@@ -4,7 +4,7 @@
 
 **Blocked by:** 12 映射定义 CRUD + 页面
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 校验 API 返回缺失来源/重复目标列/有效期冲突明细
 - [ ] 前端错误就地展示

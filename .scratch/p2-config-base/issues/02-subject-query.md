@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 统一配置版本模型 + rule_release 表
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `subject` 表迁移：三级树、六类属性、余额方向、有效期；编码/属性/级别唯一约束与索引（§7.3）
 - [ ] 科目树/列表查询 API 返回级别与父子结构
