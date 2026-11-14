@@ -83,7 +83,7 @@ class ValueSetServiceIntegrationTest {
     void 同一requestId重放返回首次创建结果() {
         String requestId = "it-" + UUID.randomUUID();
         String code = "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
-        var request = new ValueSetCreateRequest(code, "集成测试值集", null, null, null, requestId);
+        var request = new ValueSetCreateRequest(code, "集成测试值集", null, "FREE", null, null, requestId);
 
         var first = valueSetService.create(request);
         var replayed = valueSetService.create(request);
@@ -96,10 +96,10 @@ class ValueSetServiceIntegrationTest {
     @Test
     void requestId不同而code重复返回409冲突() {
         String code = "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
-        valueSetService.create(new ValueSetCreateRequest(code, "首次", null, null, null, "it-" + UUID.randomUUID()));
+        valueSetService.create(new ValueSetCreateRequest(code, "首次", null, "FREE", null, null, "it-" + UUID.randomUUID()));
 
         assertThatThrownBy(() -> valueSetService.create(
-                new ValueSetCreateRequest(code, "重复编码", null, null, null, "it-" + UUID.randomUUID())))
+                new ValueSetCreateRequest(code, "重复编码", null, "FREE", null, null, "it-" + UUID.randomUUID())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VALUE_SET_CODE_DUPLICATED");
@@ -108,7 +108,7 @@ class ValueSetServiceIntegrationTest {
     @Test
     void 分页查询返回包裹结构() {
         String code = "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
-        valueSetService.create(new ValueSetCreateRequest(code, "分页验证", null, null, null, "it-" + UUID.randomUUID()));
+        valueSetService.create(new ValueSetCreateRequest(code, "分页验证", null, "FREE", null, null, "it-" + UUID.randomUUID()));
 
         var pageRequest = new PageRequest();
         pageRequest.setPage(1);
@@ -124,7 +124,7 @@ class ValueSetServiceIntegrationTest {
     @Test
     void 有效期倒置返回400() {
         var request = new ValueSetCreateRequest(
-                "IT_BAD_PERIOD", "有效期倒置", null,
+                "IT_BAD_PERIOD", "有效期倒置", null, "FREE",
                 java.time.LocalDate.of(2027, 1, 1), java.time.LocalDate.of(2026, 1, 1),
                 "it-" + UUID.randomUUID());
         assertThatThrownBy(() -> valueSetService.create(request))

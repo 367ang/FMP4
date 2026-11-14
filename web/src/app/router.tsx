@@ -10,8 +10,13 @@ import { RequireAuth } from '@/app/router/RequireAuth';
 
 // 按路由懒加载：六个业务模块的占位页面
 const MasterdataPage = lazy(() => import('@/modules/masterdata/pages/MasterdataPage'));
+const SubjectListPage = lazy(() => import('@/modules/masterdata/pages/SubjectListPage'));
+const ValueSetListPage = lazy(() => import('@/modules/masterdata/pages/ValueSetListPage'));
+const VoucherTemplateListPage = lazy(() => import('@/modules/masterdata/pages/VoucherTemplateListPage'));
 const IngestionPage = lazy(() => import('@/modules/ingestion/pages/IngestionPage'));
 const RulesPage = lazy(() => import('@/modules/rules/pages/RulesPage'));
+const MappingDefListPage = lazy(() => import('@/modules/rules/pages/MappingDefListPage'));
+const FilterGroupListPage = lazy(() => import('@/modules/rules/pages/FilterGroupListPage'));
 const AccountingPage = lazy(() => import('@/modules/accounting/pages/AccountingPage'));
 const ReportsPage = lazy(() => import('@/modules/reports/pages/ReportsPage'));
 const JobsPage = lazy(() => import('@/modules/jobs/pages/JobsPage'));
@@ -46,8 +51,13 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <HomePage /> },
           { path: 'masterdata', element: <MasterdataPage /> },
+          { path: 'masterdata/subjects', element: <SubjectListPage /> },
+          { path: 'masterdata/value-sets', element: <ValueSetListPage /> },
+          { path: 'masterdata/voucher-templates', element: <VoucherTemplateListPage /> },
           { path: 'ingestion', element: <IngestionPage /> },
           { path: 'rules', element: <RulesPage /> },
+          { path: 'rules/mappings', element: <MappingDefListPage /> },
+          { path: 'rules/filter-groups', element: <FilterGroupListPage /> },
           { path: 'accounting', element: <AccountingPage /> },
           { path: 'reports', element: <ReportsPage /> },
           { path: 'jobs', element: <JobsPage /> },

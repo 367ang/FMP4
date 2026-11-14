@@ -4,7 +4,7 @@
 
 **Blocked by:** 14 冻结生成快照 + 解冻复制草稿
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 版本历史查询 API（版本号、哈希、操作人、时间）
 - [ ] 前端版本只读视图

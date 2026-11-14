@@ -66,6 +66,19 @@ scripts/                                 # 本地开发辅助脚本（OpenAPI �
 
 各模块职责、表所有权、建设阶段见其目录下 README（如 `server/.../posting/README.md`、`web/src/modules/rules/README.md`），**修改某模块前先读它的 README**。
 
+## 项目技能（.agents/skills）
+
+项目级技能由 `npx skills` 管理，锁文件为 `skills-lock.json`；新增、升级或移除技能后，同步提交 `.agents/skills/` 与锁文件。
+
+- `frontend-design`：用于登录页、品牌页、原型等视觉表达场景；核心业务页面以 Ant Design 5 与概要设计 §4.2 为准。
+- `vercel-composition-patterns`：仅当组件存在真实复用/第二使用方时参考，不为一次性代码提前抽象。
+- `web-design-guidelines`：用于 UI 可访问性、间距与交互审查；业务交互规则优先。
+- `supabase-postgres-best-practices`：只参考通用 PostgreSQL 规则，忽略 RLS、Supabase 客户端与连接池章节；数据库规则以本文件「数据库规则」和 Flyway expand-only 约定为准。
+- `ui-ux-pro-max`：仅作 UX 规则参考；视觉、配色与组件规范以 Ant Design 5 为准，不采纳其非 Ant Design 风格建议。
+- `skill-creator`：用于创建/迭代项目专属技能，不作为业务功能依赖。
+- Claude Code 不读取 `.agents/skills`；如需在 Claude Code 中使用，由用户自行处理 `.claude/skills` 的链接或副本。
+- 以下技能带 `disable-model-invocation: true`，只能由用户显式调用，模型不得自动触发：`ask-matt`、`grill-me`、`grill-with-docs`、`handoff`、`implement`、`implement-spec`、`improve-codebase-architecture`、`retro`、`setup-matt-pocock-skills`、`teach`、`to-questionnaire`、`to-spec`、`to-tickets`、`triage`、`wait-what`、`wayfinder`。
+
 ## 后端规则
 
 ### 模块边界（ArchUnit 强制）

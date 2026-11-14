@@ -7,6 +7,13 @@ import { defineConfig, devices } from '@playwright/test';
  * Vite dev server（复用已有 5173 端口，未启动则拉起）；CI 上同源部署时
  * 可用环境变量 {@code E2E_BASE_URL} 指向被测地址并跳过本地 dev server。
  */
+
+// 浏览器通道：默认 'chrome'（本地复用系统 Chrome，避免下载 chromium 网络阻塞）；
+// 环境变量 PLAYWRIGHT_CHANNEL 设为 'chromium' 或空字符串时不传 channel，
+// 回退 Playwright 内置 chromium（CI 已安装内置浏览器时使用）
+const channel = process.env.PLAYWRIGHT_CHANNEL ?? 'chrome';
+const useChannel = channel !== 'chromium' && channel !== '';
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
@@ -16,9 +23,7 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   projects: [
-    // 本地复用系统 Chrome（channel: 'chrome'），避免下载 chromium 网络阻塞；
-    // CI 有 chromium 时可将 channel 移除，回退 Playwright 内置浏览器
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], ...(useChannel ? { channel } : {}) } },
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined

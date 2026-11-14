@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 统一配置版本模型 + rule_release 表
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `voucher_template`/`voucher_template_field` 迁移（字段类型、必输、长度、精度、汇总方式、反冲标识）
 - [ ] 头行结构 CRUD API

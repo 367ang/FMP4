@@ -12,7 +12,7 @@ import { Button, Layout, Menu, Space, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
-import { useSession } from '@/app/session/SessionContext';
+import { useSession } from '@/app/session/session-context';
 
 const { Sider, Header, Content } = Layout;
 

@@ -10,6 +10,7 @@
             <arg column="code" javaType="java.lang.String"/>
             <arg column="name" javaType="java.lang.String"/>
             <arg column="description" javaType="java.lang.String"/>
+            <arg column="definition_type" javaType="java.lang.String"/>
             <arg column="effective_from" javaType="java.time.LocalDate"/>
             <arg column="effective_to" javaType="java.time.LocalDate"/>
             <arg column="request_id" javaType="java.lang.String"/>
@@ -20,7 +21,7 @@
     </resultMap>
 
     <sql id="baseColumns">
-        id, code, name, description, effective_from, effective_to,
+        id, code, name, description, definition_type, effective_from, effective_to,
         request_id, version, created_at, updated_at
     </sql>
 
@@ -49,11 +50,12 @@
     <!-- ValueSet 为 record，无 setter，主键由序列生成且插入后由 service 按 code 重查，不回填 -->
     <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.ValueSet">
         INSERT INTO value_set (
-            code, name, description, effective_from, effective_to, request_id
+            code, name, description, definition_type, effective_from, effective_to, request_id
         ) VALUES (
             #{code},
             #{name},
             #{description,jdbcType=VARCHAR},
+            #{definitionType},
             #{effectiveFrom,jdbcType=DATE},
             #{effectiveTo,jdbcType=DATE},
             #{requestId}
@@ -71,5 +73,38 @@
         FROM value_set
         WHERE code = #{code}
     </select>
+
+    <select id="selectById" resultMap="valueSetMap">
+        SELECT <include refid="baseColumns"/>
+        FROM value_set
+        WHERE id = #{id}
+    </select>
+
+    <!-- 停用 CAS：前置 effective_to IS NULL，成功后 version + 1（PRD §4.4 截止日期=停用，账务红线第 5 条） -->
+    <update id="disable">
+        UPDATE value_set
+        SET effective_to = #{disableDate},
+            version      = version + 1,
+            updated_at   = now()
+        WHERE id = #{id}
+          AND version = #{version}
+          AND effective_to IS NULL
+    </update>
+
+    <!-- 启用 CAS：前置 effective_to IS NOT NULL，成功后 version + 1 -->
+    <update id="enable">
+        UPDATE value_set
+        SET effective_to = NULL,
+            version      = version + 1,
+            updated_at   = now()
+        WHERE id = #{id}
+          AND version = #{version}
+          AND effective_to IS NOT NULL
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM value_set
+        WHERE id = #{id}
+    </delete>
 
 </mapper>

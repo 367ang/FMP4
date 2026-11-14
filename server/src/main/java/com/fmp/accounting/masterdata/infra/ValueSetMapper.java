@@ -4,6 +4,7 @@ import com.fmp.accounting.masterdata.domain.ValueSet;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,4 +48,31 @@ public interface ValueSetMapper {
      * 按编码查询（唯一）。
      */
     Optional<ValueSet> selectByCode(@Param("code") String code);
+
+    /**
+     * 按主键查询值集（值项维护前置校验）。
+     */
+    Optional<ValueSet> selectById(@Param("id") Long id);
+
+    /**
+     * 停用 CAS（P2-08）：{@code WHERE id = ? AND version = ? AND effective_to IS NULL}，
+     * 将 {@code effective_to} 置为当日并 {@code version + 1}。
+     * 影响行数 0 表示已停用或版本冲突（由 service 转 409）。
+     */
+    int disable(@Param("id") Long id,
+                @Param("version") Integer version,
+                @Param("disableDate") LocalDate disableDate);
+
+    /**
+     * 启用 CAS（P2-08）：{@code WHERE id = ? AND version = ? AND effective_to IS NOT NULL}，
+     * 清空 {@code effective_to} 并 {@code version + 1}。
+     * 影响行数 0 表示未停用或版本冲突（由 service 转 409）。
+     */
+    int enable(@Param("id") Long id,
+               @Param("version") Integer version);
+
+    /**
+     * 物理删除（service 层先校验无引用再调用）。
+     */
+    int deleteById(@Param("id") Long id);
 }

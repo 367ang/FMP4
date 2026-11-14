@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 值集三类型 + 值项维护 + 值集页；05 条件组 AST 建模 + CRUD API
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `mapping_def`/`mapping_item` 迁移 + CRUD API（§7.3）
 - [ ] 前端映射表格行编辑器（目标字段、取值方式、来源字段、常数、映射、符号、拼接顺序）

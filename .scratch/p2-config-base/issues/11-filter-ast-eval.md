@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 条件组 AST 建模 + CRUD API
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] AST 求值引擎支持全部操作符（§4.3 操作符清单）
 - [ ] 类型检查（数字/日期/字符串）

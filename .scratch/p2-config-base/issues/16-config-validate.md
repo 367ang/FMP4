@@ -4,7 +4,7 @@
 
 **Blocked by:** 14 冻结生成快照 + 解冻复制草稿；11 条件 AST 求值与类型检查
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `/validate` 端点返回校验结果明细（规则路径 + 字段）
 - [ ] 覆盖 §5.3 全部校验规则

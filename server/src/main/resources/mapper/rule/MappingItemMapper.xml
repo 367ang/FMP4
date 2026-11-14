@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.rule.infra.MappingItemMapper">
+
+    <!-- MappingItem 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="mappingItemMap" type="com.fmp.accounting.rule.domain.MappingItem">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="mapping_id" javaType="java.lang.Long"/>
+            <arg column="target_field" javaType="java.lang.String"/>
+            <arg column="value_method" javaType="java.lang.String"/>
+            <arg column="source_field" javaType="java.lang.String"/>
+            <arg column="constant_value" javaType="java.lang.String"/>
+            <arg column="value_set_id" javaType="java.lang.Long"/>
+            <arg column="symbol" javaType="java.lang.String"/>
+            <arg column="concat_order" javaType="java.lang.Integer"/>
+            <arg column="display_order" javaType="java.lang.Integer"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, mapping_id, target_field, value_method, source_field, constant_value,
+        value_set_id, symbol, concat_order, display_order, row_version, created_at, updated_at
+    </sql>
+
+    <select id="selectByMappingId" resultMap="mappingItemMap">
+        SELECT <include refid="baseColumns"/>
+        FROM mapping_item
+        WHERE mapping_id = #{mappingId}
+        ORDER BY display_order, id
+    </select>
+
+    <select id="selectById" resultMap="mappingItemMap">
+        SELECT <include refid="baseColumns"/>
+        FROM mapping_item
+        WHERE id = #{id}
+    </select>
+
+    <!--
+      MappingItem 为 record（无 setter）：useGeneratedKeys 无法回填主键，又无自然业务键可重查，
+      故用 PostgreSQL INSERT ... RETURNING 一次取回完整行（含数据库生成的 id/row_version/时间戳）。
+    -->
+    <select id="insert" resultMap="mappingItemMap"
+            parameterType="com.fmp.accounting.rule.domain.MappingItem">
+        INSERT INTO mapping_item (
+            mapping_id, target_field, value_method, source_field, constant_value,
+            value_set_id, symbol, concat_order, display_order
+        ) VALUES (
+            #{mappingId},
+            #{targetField},
+            #{valueMethod},
+            #{sourceField,jdbcType=VARCHAR},
+            #{constantValue,jdbcType=VARCHAR},
+            #{valueSetId,jdbcType=BIGINT},
+            #{symbol,jdbcType=VARCHAR},
+            #{concatOrder,jdbcType=INTEGER},
+            #{displayOrder}
+        )
+        RETURNING <include refid="baseColumns"/>
+    </select>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条） -->
+    <update id="update" parameterType="com.fmp.accounting.rule.domain.MappingItem">
+        UPDATE mapping_item
+        SET target_field   = #{targetField},
+            value_method   = #{valueMethod},
+            source_field   = #{sourceField,jdbcType=VARCHAR},
+            constant_value = #{constantValue,jdbcType=VARCHAR},
+            value_set_id   = #{valueSetId,jdbcType=BIGINT},
+            symbol         = #{symbol,jdbcType=VARCHAR},
+            concat_order   = #{concatOrder,jdbcType=INTEGER},
+            display_order  = #{displayOrder},
+            row_version    = row_version + 1,
+            updated_at     = now()
+        WHERE id = #{id}
+          AND mapping_id = #{mappingId}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM mapping_item
+        WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteByMappingId">
+        DELETE FROM mapping_item
+        WHERE mapping_id = #{mappingId}
+    </delete>
+
+    <select id="selectMappingIdsByValueSetId" resultType="long">
+        SELECT DISTINCT mapping_id
+        FROM mapping_item
+        WHERE value_set_id = #{valueSetId}
+        ORDER BY mapping_id
+    </select>
+
+</mapper>

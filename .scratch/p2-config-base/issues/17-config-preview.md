@@ -4,7 +4,7 @@
 
 **Blocked by:** 16 冻结前完整性校验 + /validate
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `/preview` 端点返回命中路径与候选结果
 - [ ] 预览在只读事务执行，不写正式账
