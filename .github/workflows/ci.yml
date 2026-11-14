@@ -8,6 +8,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # 同一 PR 重复推送时取消在途运行，节省额度
 concurrency:
