@@ -1,0 +1,32 @@
+package com.fmp.accounting.rule.infra;
+
+import com.fmp.accounting.rule.domain.Release;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+/**
+ * rule_release Mapper（属主：rule）。
+ */
+@Mapper
+public interface ReleaseMapper {
+
+    /**
+     * 插入一条发布快照。
+     *
+     * @param release 快照（releaseId/createdAt 由数据库生成）
+     * @return 影响行数（恒为 1）
+     */
+    int insert(Release release);
+
+    /**
+     * 按配置线查询快照列表（只读），按版本号倒序（最新在前）。
+     *
+     * @param configType 配置类型
+     * @param configId   配置对象业务主键
+     * @return 该配置线的全部快照（可为空列表）
+     */
+    List<Release> selectByConfig(@Param("configType") String configType,
+                                 @Param("configId") Long configId);
+}
