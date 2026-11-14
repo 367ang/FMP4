@@ -1,0 +1,247 @@
+package com.fmp.accounting.masterdata.service;
+
+import com.fmp.accounting.masterdata.api.VoucherTemplateCreateRequest;
+import com.fmp.accounting.masterdata.api.VoucherTemplateFieldCreateRequest;
+import com.fmp.accounting.masterdata.api.VoucherTemplateFieldUpdateRequest;
+import com.fmp.accounting.masterdata.api.VoucherTemplateResponse;
+import com.fmp.accounting.masterdata.api.VoucherTemplateUpdateRequest;
+import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.support.TestTags;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 凭证表头行结构集成测试（P2-04，直连本地真实 PG）。
+ *
+ * <p>运行模式：本机无 docker，直连本地 PG（{@code jdbc:postgresql://localhost:5432/fmp_dev}，
+ * 用户为当前 mac 用户、trust 无密码）。通过环境变量 {@code VOUCHER_TEMPLATE_IT_LOCAL=true} 启用。
+ *
+ * <p>Flyway 保持 enabled：启动时对本地库补跑 V10__voucher_template.sql，
+ * 迁移可执行性与 (template_id, field_code) 唯一约束由真实库兜底。
+ */
+@SpringBootTest
+@Tag(TestTags.LOCAL)
+@EnabledIf(value = "com.fmp.accounting.masterdata.service.VoucherTemplateServiceLocalIT#isLocalPgEnabled",
+        disabledReason = "未设置 VOUCHER_TEMPLATE_IT_LOCAL=true，跳过本地直连 PG 集成测试")
+class VoucherTemplateServiceLocalIT {
+
+    static boolean isLocalPgEnabled() {
+        return "true".equalsIgnoreCase(System.getenv("VOUCHER_TEMPLATE_IT_LOCAL"));
+    }
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) {
+        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
+        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("USER", "postgres"));
+        r.add("spring.datasource.password", () -> "");
+        // 保持 Flyway enabled：真实库补跑 V10，迁移可执行性由本测试兜底
+    }
+
+    @Autowired
+    private VoucherTemplateService voucherTemplateService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void 头CRUD全链路() {
+        String code = randomCode();
+        // 创建（status 缺省 DRAFT）
+        var created = voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                code, "付款凭证", "付款业务记账凭证", null,
+                LocalDate.of(2026, 1, 1), null));
+        assertThat(created.id()).isNotNull();
+        assertThat(created.status()).isEqualTo("DRAFT");
+        assertThat(created.rowVersion()).isEqualTo(0L);
+
+        // 查询详情
+        var fetched = voucherTemplateService.get(created.id());
+        assertThat(fetched.code()).isEqualTo(code);
+        assertThat(fetched.name()).isEqualTo("付款凭证");
+
+        // 更新（乐观锁 rowVersion=0）
+        var updated = voucherTemplateService.update(created.id(), new VoucherTemplateUpdateRequest(
+                code, "付款凭证（改）", "更新后的描述", "FROZEN",
+                LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 1), 0L));
+        assertThat(updated.name()).isEqualTo("付款凭证（改）");
+        assertThat(updated.status()).isEqualTo("FROZEN");
+        assertThat(updated.rowVersion()).isEqualTo(1L);
+
+        // 删除
+        voucherTemplateService.delete(created.id());
+        assertThatThrownBy(() -> voucherTemplateService.get(created.id()))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_NOT_FOUND");
+    }
+
+    @Test
+    void 字段行CRUD全链路() {
+        Long templateId = createTemplate();
+
+        // 初始为空
+        assertThat(voucherTemplateService.listFields(templateId)).isEmpty();
+
+        // 新增
+        var created = voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "VALUE1", "金额", "DECIMAL", true, null, 2, "SUM", true, 10));
+        assertThat(created.templateId()).isEqualTo(templateId);
+        assertThat(created.fieldCode()).isEqualTo("VALUE1");
+        assertThat(created.fieldName()).isEqualTo("金额");
+        assertThat(created.fieldType()).isEqualTo("DECIMAL");
+        assertThat(created.required()).isTrue();
+        assertThat(created.precision()).isEqualTo(2);
+        assertThat(created.summaryMethod()).isEqualTo("SUM");
+        assertThat(created.reversalFlag()).isTrue();
+        assertThat(created.displayOrder()).isEqualTo(10);
+        assertThat(created.rowVersion()).isEqualTo(0L);
+
+        // 查询
+        assertThat(voucherTemplateService.listFields(templateId)).hasSize(1);
+
+        // 更新（乐观锁 rowVersion=0）
+        var updated = voucherTemplateService.updateField(templateId, created.id(),
+                new VoucherTemplateFieldUpdateRequest(
+                        "VALUE1", "金额（本位币）", "DECIMAL", true, null, 2, "SUM", false, 20, 0L));
+        assertThat(updated.fieldName()).isEqualTo("金额（本位币）");
+        assertThat(updated.reversalFlag()).isFalse();
+        assertThat(updated.displayOrder()).isEqualTo(20);
+        assertThat(updated.rowVersion()).isEqualTo(1L);
+
+        // 删除
+        voucherTemplateService.deleteField(templateId, created.id());
+        assertThat(voucherTemplateService.listFields(templateId)).isEmpty();
+    }
+
+    @Test
+    void 同凭证表重复字段编码返回409且数据库唯一索引兜底() {
+        Long templateId = createTemplate();
+        voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "DUP", "首次", "CHAR", false, 150, null, null, false, null));
+
+        assertThatThrownBy(() -> voucherTemplateService.addField(templateId,
+                new VoucherTemplateFieldCreateRequest("DUP", "重复", "CHAR", false, 150, null, null, false, null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_FIELD_CODE_DUPLICATED");
+
+        // 数据库唯一索引已生效：直接以 SQL 读回列值，并确认唯一索引存在
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM voucher_template_field WHERE template_id = ? AND field_code = 'DUP'",
+                Integer.class, templateId);
+        assertThat(count).isEqualTo(1);
+        Integer indexCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'voucher_template_field' "
+                        + "AND indexname = 'uk_voucher_template_field_code'",
+                Integer.class);
+        assertThat(indexCount).isEqualTo(1);
+    }
+
+    @Test
+    void 头乐观锁过期rowVersion返回409() {
+        Long templateId = createTemplate();
+        voucherTemplateService.update(templateId, new VoucherTemplateUpdateRequest(
+                "TMP_" + randomSuffix(), "第一次更新", null, "DRAFT",
+                LocalDate.of(2026, 1, 1), null, 0L));
+
+        assertThatThrownBy(() -> voucherTemplateService.update(templateId, new VoucherTemplateUpdateRequest(
+                "TMP_" + randomSuffix(), "过期更新", null, "DRAFT",
+                LocalDate.of(2026, 1, 1), null, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_VERSION_CONFLICT");
+    }
+
+    @Test
+    void 字段行乐观锁过期rowVersion返回409() {
+        Long templateId = createTemplate();
+        var field = voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "CAS", "版本", "CHAR", false, 64, null, null, false, null));
+        voucherTemplateService.updateField(templateId, field.id(), new VoucherTemplateFieldUpdateRequest(
+                "CAS", "第一次更新", "CHAR", false, 64, null, null, false, null, 0L));
+
+        assertThatThrownBy(() -> voucherTemplateService.updateField(templateId, field.id(),
+                new VoucherTemplateFieldUpdateRequest("CAS", "过期更新", "CHAR", false, 64, null, null, false, null, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_FIELD_VERSION_CONFLICT");
+    }
+
+    @Test
+    void 有效期倒置返回400() {
+        assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                randomCode(), "有效期倒置", null, null,
+                LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1))))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_PERIOD");
+    }
+
+    @Test
+    void 非法状态返回400() {
+        assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                randomCode(), "非法状态", null, "ARCHIVED", LocalDate.of(2026, 1, 1), null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_STATUS");
+    }
+
+    @Test
+    void 字段行缺省值保存() {
+        Long templateId = createTemplate();
+        var created = voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "VALUE1", "说明", "CHAR", null, null, null, null, null, null));
+
+        assertThat(created.required()).isFalse();
+        assertThat(created.reversalFlag()).isFalse();
+        assertThat(created.displayOrder()).isEqualTo(0);
+        assertThat(created.summaryMethod()).isNull();
+    }
+
+    @Test
+    void 凭证表编码重复返回409() {
+        String code = randomCode();
+        voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                code, "首次", null, null, LocalDate.of(2026, 1, 1), null));
+
+        assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                code, "重复编码", null, null, LocalDate.of(2026, 1, 1), null)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_CODE_DUPLICATED");
+    }
+
+    @Test
+    void 凭证表不存在时字段行操作返回404() {
+        assertThatThrownBy(() -> voucherTemplateService.listFields(-1L))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_NOT_FOUND");
+    }
+
+    private Long createTemplate() {
+        return voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                randomCode(), "字段行测试凭证表", null, null,
+                LocalDate.of(2026, 1, 1), null)).id();
+    }
+
+    private static String randomCode() {
+        return "IT_" + randomSuffix();
+    }
+
+    private static String randomSuffix() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+}

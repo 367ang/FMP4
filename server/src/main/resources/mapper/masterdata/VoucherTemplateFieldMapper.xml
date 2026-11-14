@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.masterdata.infra.VoucherTemplateFieldMapper">
+
+    <!-- VoucherTemplateField 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="voucherTemplateFieldMap" type="com.fmp.accounting.masterdata.domain.VoucherTemplateField">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="template_id" javaType="java.lang.Long"/>
+            <arg column="field_code" javaType="java.lang.String"/>
+            <arg column="field_name" javaType="java.lang.String"/>
+            <arg column="field_type" javaType="java.lang.String"/>
+            <arg column="required" javaType="java.lang.Boolean"/>
+            <arg column="length" javaType="java.lang.Integer"/>
+            <arg column="precision" javaType="java.lang.Integer"/>
+            <arg column="summary_method" javaType="java.lang.String"/>
+            <arg column="reversal_flag" javaType="java.lang.Boolean"/>
+            <arg column="display_order" javaType="java.lang.Integer"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, template_id, field_code, field_name, field_type, required, length, precision,
+        summary_method, reversal_flag, display_order, row_version, created_at, updated_at
+    </sql>
+
+    <select id="selectByTemplateId" resultMap="voucherTemplateFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher_template_field
+        WHERE template_id = #{templateId}
+        ORDER BY display_order, field_code
+    </select>
+
+    <select id="selectById" resultMap="voucherTemplateFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher_template_field
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByTemplateIdAndFieldCode" resultMap="voucherTemplateFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher_template_field
+        WHERE template_id = #{templateId}
+          AND field_code = #{fieldCode}
+    </select>
+
+    <!-- 主键由序列生成，插入后由 service 按凭证表+编码重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.VoucherTemplateField">
+        INSERT INTO voucher_template_field (
+            template_id, field_code, field_name, field_type, required, length, precision,
+            summary_method, reversal_flag, display_order
+        ) VALUES (
+            #{templateId},
+            #{fieldCode},
+            #{fieldName},
+            #{fieldType},
+            #{required},
+            #{length,jdbcType=INTEGER},
+            #{precision,jdbcType=INTEGER},
+            #{summaryMethod,jdbcType=VARCHAR},
+            #{reversalFlag},
+            #{displayOrder}
+        )
+    </insert>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条） -->
+    <update id="update" parameterType="com.fmp.accounting.masterdata.domain.VoucherTemplateField">
+        UPDATE voucher_template_field
+        SET field_code     = #{fieldCode},
+            field_name     = #{fieldName},
+            field_type     = #{fieldType},
+            required       = #{required},
+            length         = #{length,jdbcType=INTEGER},
+            precision      = #{precision,jdbcType=INTEGER},
+            summary_method = #{summaryMethod,jdbcType=VARCHAR},
+            reversal_flag  = #{reversalFlag},
+            display_order  = #{displayOrder},
+            row_version    = row_version + 1,
+            updated_at     = now()
+        WHERE id = #{id}
+          AND template_id = #{templateId}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM voucher_template_field
+        WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteByTemplateId">
+        DELETE FROM voucher_template_field
+        WHERE template_id = #{templateId}
+    </delete>
+
+</mapper>

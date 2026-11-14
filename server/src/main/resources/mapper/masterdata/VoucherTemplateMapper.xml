@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.masterdata.infra.VoucherTemplateMapper">
+
+    <!-- VoucherTemplate 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="voucherTemplateMap" type="com.fmp.accounting.masterdata.domain.VoucherTemplate">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="description" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="effective_from" javaType="java.time.LocalDate"/>
+            <arg column="effective_to" javaType="java.time.LocalDate"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, code, name, description, status, effective_from, effective_to,
+        row_version, created_at, updated_at
+    </sql>
+
+    <select id="selectPage" resultMap="voucherTemplateMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher_template
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                AND code LIKE '%' || #{codeLike} || '%'
+            </if>
+            <if test="nameLike != null and nameLike != ''">
+                AND name LIKE '%' || #{nameLike} || '%'
+            </if>
+        </where>
+        ORDER BY code
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM voucher_template
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                AND code LIKE '%' || #{codeLike} || '%'
+            </if>
+            <if test="nameLike != null and nameLike != ''">
+                AND name LIKE '%' || #{nameLike} || '%'
+            </if>
+        </where>
+    </select>
+
+    <!-- 主键由序列生成，插入后由 service 按 code 重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.VoucherTemplate">
+        INSERT INTO voucher_template (
+            code, name, description, status, effective_from, effective_to
+        ) VALUES (
+            #{code},
+            #{name},
+            #{description,jdbcType=VARCHAR},
+            #{status},
+            #{effectiveFrom},
+            #{effectiveTo,jdbcType=DATE}
+        )
+    </insert>
+
+    <select id="selectById" resultMap="voucherTemplateMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher_template
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByCode" resultMap="voucherTemplateMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher_template
+        WHERE code = #{code}
+    </select>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条） -->
+    <update id="update" parameterType="com.fmp.accounting.masterdata.domain.VoucherTemplate">
+        UPDATE voucher_template
+        SET code           = #{code},
+            name           = #{name},
+            description    = #{description,jdbcType=VARCHAR},
+            status         = #{status},
+            effective_from = #{effectiveFrom},
+            effective_to   = #{effectiveTo,jdbcType=DATE},
+            row_version    = row_version + 1,
+            updated_at     = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM voucher_template
+        WHERE id = #{id}
+    </delete>
+
+</mapper>

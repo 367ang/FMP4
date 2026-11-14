@@ -1,0 +1,146 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import VoucherTemplateListPage from './VoucherTemplateListPage';
+
+// jsdom 未实现带伪元素参数的 getComputedStyle，而 rc-table 会用
+// getComputedStyle(elt, '::-webkit-scrollbar') 探测滚动条宽度；此处忽略伪元素参数规避
+const originalGetComputedStyle = window.getComputedStyle.bind(window);
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+const voucherTemplatePage = {
+  total: 1,
+  page: 1,
+  pageSize: 20,
+  list: [
+    {
+      id: 1,
+      code: 'PAY_VOUCHER',
+      name: '付款凭证',
+      description: '付款业务记账凭证',
+      status: 'DRAFT',
+      effectiveFrom: '2026-01-01',
+      effectiveTo: null,
+      rowVersion: 0,
+      createdAt: '2026-11-14T00:30:01+08:00',
+      updatedAt: '2026-11-14T00:30:01+08:00',
+    },
+  ],
+};
+
+const fieldsPayload = [
+  {
+    id: 10,
+    templateId: 1,
+    fieldCode: 'VALUE1',
+    fieldName: '金额',
+    fieldType: 'DECIMAL',
+    required: true,
+    length: null,
+    precision: 2,
+    summaryMethod: 'SUM',
+    reversalFlag: true,
+    displayOrder: 10,
+    rowVersion: 0,
+  },
+];
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/masterdata/voucher-templates']}>
+        <Routes>
+          <Route path="/masterdata/voucher-templates" element={<VoucherTemplateListPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('VoucherTemplateListPage 凭证表页', () => {
+  beforeEach(() => {
+    window.getComputedStyle = ((elt: Element) => originalGetComputedStyle(elt)) as typeof window.getComputedStyle;
+  });
+
+  afterEach(() => {
+    window.getComputedStyle = originalGetComputedStyle;
+    vi.unstubAllGlobals();
+  });
+
+  it('凭证表列表渲染：展示编码、名称与状态', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(voucherTemplatePage)));
+
+    renderPage();
+
+    expect(screen.getByRole('heading', { name: '凭证表定义' })).toBeInTheDocument();
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    expect(screen.getByText('付款凭证')).toBeInTheDocument();
+    expect(screen.getByText('草稿')).toBeInTheDocument();
+  });
+
+  it('字段行维护交互：打开抽屉查看字段行并调用新增接口', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/voucher-templates/1/fields') && method === 'GET') {
+        return jsonResponse(fieldsPayload);
+      }
+      if (url.includes('/api/v1/voucher-templates/1/fields') && method === 'POST') {
+        return jsonResponse({
+          id: 11,
+          templateId: 1,
+          fieldCode: 'VALUE2',
+          fieldName: '币种',
+          fieldType: 'CHAR',
+          required: false,
+          length: 8,
+          precision: null,
+          summaryMethod: null,
+          reversalFlag: false,
+          displayOrder: 20,
+          rowVersion: 0,
+        });
+      }
+      if (url.includes('/api/v1/voucher-templates')) {
+        return jsonResponse(voucherTemplatePage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    // 先等待列表行渲染完成，再操作行内按钮
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    // 抽屉内表格带横向滚动，rc-table 会渲染测量行导致同一单元格文本出现两次
+    expect((await screen.findAllByText('金额')).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'VALUE2' } });
+    fireEvent.change(screen.getByLabelText('字段名称'), { target: { value: '币种' } });
+    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+
+    await waitFor(() => {
+      const postCalls = fetchMock.mock.calls.filter(
+        ([input, init]) =>
+          String(input).includes('/api/v1/voucher-templates/1/fields') &&
+          (init?.method ?? 'GET').toUpperCase() === 'POST',
+      );
+      expect(postCalls.length).toBeGreaterThanOrEqual(1);
+      const body = JSON.parse(String(postCalls[0][1]?.body)) as { fieldCode: string; fieldType: string };
+      expect(body.fieldCode).toBe('VALUE2');
+      expect(body.fieldType).toBe('CHAR');
+    });
+  }, 15000);
+});

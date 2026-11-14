@@ -1,0 +1,67 @@
+package com.fmp.accounting.masterdata.infra;
+
+import com.fmp.accounting.masterdata.domain.VoucherTemplate;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * voucher_template Mapper（属主：masterdata）。
+ */
+@Mapper
+public interface VoucherTemplateMapper {
+
+    /**
+     * 分页查询（按编码/名称模糊，可选）。
+     *
+     * @param codeLike 编码模糊条件，{@code null} 表示不过滤
+     * @param nameLike 名称模糊条件，{@code null} 表示不过滤
+     * @param limit    每页条数
+     * @param offset   偏移量
+     * @return 当前页列表（按编码升序）
+     */
+    List<VoucherTemplate> selectPage(@Param("codeLike") String codeLike,
+                                     @Param("nameLike") String nameLike,
+                                     @Param("limit") int limit,
+                                     @Param("offset") int offset);
+
+    /**
+     * 统计总数（与 {@link #selectPage} 同条件）。
+     */
+    long count(@Param("codeLike") String codeLike, @Param("nameLike") String nameLike);
+
+    /**
+     * 插入凭证表。
+     *
+     * @param template 凭证表（id/rowVersion/createdAt/updatedAt 由数据库生成）
+     * @return 影响行数（恒为 1）
+     */
+    int insert(VoucherTemplate template);
+
+    /**
+     * 按主键查询凭证表。
+     */
+    Optional<VoucherTemplate> selectById(@Param("id") Long id);
+
+    /**
+     * 按编码查询（唯一，创建冲突判定）。
+     */
+    Optional<VoucherTemplate> selectByCode(@Param("code") String code);
+
+    /**
+     * 乐观锁更新：{@code WHERE id = ? AND row_version = ?}，
+     * 影响行数为 0 表示版本冲突（由 service 转 409）。
+     *
+     * @return 影响行数（0 或 1）
+     */
+    int update(VoucherTemplate template);
+
+    /**
+     * 物理删除（service 层先删字段行再删头，引用约束在 P2 后续补齐）。
+     *
+     * @return 影响行数（0 或 1）
+     */
+    int deleteById(@Param("id") Long id);
+}
