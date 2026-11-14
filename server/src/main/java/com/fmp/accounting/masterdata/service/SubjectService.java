@@ -3,6 +3,7 @@ package com.fmp.accounting.masterdata.service;
 import com.fmp.accounting.masterdata.api.SubjectCreateRequest;
 import com.fmp.accounting.masterdata.api.SubjectImportResult;
 import com.fmp.accounting.masterdata.api.SubjectResponse;
+import com.fmp.accounting.masterdata.api.SubjectStatusRequest;
 import com.fmp.accounting.masterdata.api.SubjectTreeNode;
 import com.fmp.accounting.masterdata.api.SubjectUpdateRequest;
 import com.fmp.accounting.masterdata.domain.Subject;
@@ -28,11 +29,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 科目用例（P2-02 查询 + P2-06 新增/编辑/初始化导入）。
+ * 科目用例（P2-02 查询 + P2-06 新增/编辑/初始化导入 + P2-07 冻结/解冻与删除约束）。
  *
  * <p>不可改项（编码/级别/属性/余额方向）在编辑时与库中值比对，不一致拒绝（PRD §4.2）；
  * 名称+币种重复校验（PRD §4.2「该科目已存在，无需增加」）；编码按「父级编码 + 本级段」生成；
  * 导入逐行校验、失败行不中断其余行，返回行级明细。
+ *
+ * <p>冻结/解冻为状态迁移 CAS（账务红线第 5 条）：带前置状态 + {@code row_version} 条件更新，
+ * 影响行数 0 即停止并返回 409；删除前校验子级/冻结/引用/凭证约束（概要设计 §5.3 + PRD §4.2）。
  */
 @Service
 public class SubjectService {
@@ -50,9 +54,11 @@ public class SubjectService {
             + "currency,status,effectiveFrom,effectiveTo,remark";
 
     private final SubjectMapper subjectMapper;
+    private final ReferenceQueryService referenceQueryService;
 
-    public SubjectService(SubjectMapper subjectMapper) {
+    public SubjectService(SubjectMapper subjectMapper, ReferenceQueryService referenceQueryService) {
         this.subjectMapper = subjectMapper;
+        this.referenceQueryService = referenceQueryService;
     }
 
     /**
@@ -136,6 +142,84 @@ public class SubjectService {
                     "科目已被其他操作更新，请刷新后重试");
         }
         return toResponse(requireExists(id));
+    }
+
+    // ===== P2-07 冻结/解冻与删除约束 =====
+
+    /**
+     * 冻结科目（P2-07，概要设计 §5.2：FROZEN 内容不可变）。
+     *
+     * <p>状态迁移 CAS（账务红线第 5 条）：前置 DRAFT + {@code row_version} 条件更新，
+     * 成功后 FROZEN 且 {@code row_version + 1}；影响行数 0 即停止——先区分版本冲突（409），
+     * 否则为非法状态迁移（重复冻结、DISABLED→FROZEN 等，409）。
+     */
+    @Transactional
+    public SubjectResponse freeze(Long id, SubjectStatusRequest request) {
+        requireExists(id);
+        int rows = subjectMapper.freeze(id, request.rowVersion());
+        if (rows == 0) {
+            throw statusConflict(id, request.rowVersion(), "FROZEN", "DRAFT", "冻结");
+        }
+        return toResponse(requireExists(id));
+    }
+
+    /**
+     * 解冻科目（P2-07，与冻结对称）：前置 FROZEN + {@code row_version} 条件更新，
+     * 成功后 DRAFT 且 {@code row_version + 1}；影响行数 0 即停止（版本冲突或非法迁移，409）。
+     */
+    @Transactional
+    public SubjectResponse unfreeze(Long id, SubjectStatusRequest request) {
+        requireExists(id);
+        int rows = subjectMapper.unfreeze(id, request.rowVersion());
+        if (rows == 0) {
+            throw statusConflict(id, request.rowVersion(), "DRAFT", "FROZEN", "解冻");
+        }
+        return toResponse(requireExists(id));
+    }
+
+    /**
+     * 删除科目（P2-07，概要设计 §5.3「已被引用不可物理删除」+ PRD §4.2 删除约束）：
+     *
+     * <ol>
+     *   <li>有子级科目 → 409（父级不可删，除非无子级）；</li>
+     *   <li>FROZEN 状态 → 409（冻结态拒绝删除，需先解冻——冻结语义为内容不可变）；</li>
+     *   <li>被其他配置引用 → 409（复用 {@link ReferenceQueryService}，P3 接入真实引用后自动生效）；</li>
+     *   <li>已生成凭证 → 当前 P2 无凭证生成，预留扩展点（P3 账务明细/科目明细按 subject_id
+     *       引用科目后，在此补校验拒绝删除）；</li>
+     *   <li>均通过 → 物理删除。</li>
+     * </ol>
+     */
+    @Transactional
+    public void delete(Long id) {
+        Subject existing = requireExists(id);
+        if (subjectMapper.countChildren(id) > 0) {
+            throw BizException.conflict("MD_SUBJECT_HAS_CHILDREN",
+                    "科目存在下级科目，不可删除（请先删除或迁移子级）：id=" + id);
+        }
+        if ("FROZEN".equals(existing.status())) {
+            throw BizException.conflict("MD_SUBJECT_FROZEN",
+                    "科目已冻结，不可删除（请先解冻）：id=" + id);
+        }
+        if (!referenceQueryService.listReferences("SUBJECT", id).isEmpty()) {
+            throw BizException.conflict("MD_SUBJECT_REFERENCED",
+                    "科目已被引用，不可删除：id=" + id);
+        }
+        // P3 扩展点：已生成凭证（posting 模块账务明细/科目明细引用 subject_id）时拒绝删除
+        subjectMapper.deleteById(id);
+    }
+
+    /**
+     * 状态迁移 CAS 失败判定：先区分版本冲突（409），否则为非法状态迁移（当前状态非期望前置态，409）。
+     */
+    private BizException statusConflict(Long id, Long rowVersion, String targetStatus,
+                                        String expectedStatus, String action) {
+        var current = requireExists(id);
+        if (!current.rowVersion().equals(rowVersion)) {
+            return BizException.conflict("MD_SUBJECT_VERSION_CONFLICT",
+                    "科目已被其他操作更新，请刷新后重试");
+        }
+        return BizException.conflict("MD_SUBJECT_INVALID_STATUS_TRANSITION",
+                action + "仅支持 " + expectedStatus + " → " + targetStatus + "，当前状态：" + current.status());
     }
 
     /**

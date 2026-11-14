@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -154,5 +154,108 @@ describe('SubjectListPage 科目页', () => {
 
         expect(await screen.findByText('共 2 行：成功 1 行，失败 1 行', undefined, { timeout: 10000 })).toBeInTheDocument();
         expect(within(dialog).getByText('名称+币种重复：库存现金/CNY')).toBeInTheDocument();
+    }, 30000);
+
+    it('冻结动作：先二次确认，取消不请求，确认后调用 freeze 端点', async () => {
+        const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            const method = init?.method ?? 'GET';
+            if (method === 'GET') {
+                return Promise.resolve(jsonResponse([subjectNode]));
+            }
+            if (method === 'PUT' && url.includes('/subjects/1/freeze')) {
+                return Promise.resolve(jsonResponse({ ...subjectNode, status: 'FROZEN', rowVersion: 1 }));
+            }
+            return Promise.resolve(jsonResponse({}, 204));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const user = userEvent.setup();
+
+        renderPage();
+        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+
+        await user.click(screen.getByRole('button', { name: '冻结' }));
+
+        // 二次确认弹窗展示影响范围，未确认前不请求
+        expect(await screen.findByText('确认冻结科目「1001 库存现金」？', undefined, { timeout: 10000 })).toBeInTheDocument();
+        expect(screen.getByText(/冻结后科目内容不可变/)).toBeInTheDocument();
+        expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/freeze'), expect.anything());
+
+        // 取消不触发
+        await user.click(screen.getByRole('button', { name: '取 消' }));
+        expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('/freeze'), expect.anything());
+
+        // 再次打开并确认
+        await user.click(screen.getByRole('button', { name: '冻结' }));
+        await user.click(await screen.findByRole('button', { name: '确认执行' }));
+        await waitFor(() => {
+            expect(fetchMock).toHaveBeenCalledWith(
+                expect.stringContaining('/api/v1/subjects/1/freeze'),
+                expect.objectContaining({ method: 'PUT' }),
+            );
+        });
+    }, 30000);
+
+    it('解冻动作：FROZEN 科目展示解冻按钮，确认后调用 unfreeze 端点', async () => {
+        const frozenSubject = { ...subjectNode, status: 'FROZEN', rowVersion: 1 };
+        const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            const method = init?.method ?? 'GET';
+            if (method === 'GET') {
+                return Promise.resolve(jsonResponse([frozenSubject]));
+            }
+            if (method === 'PUT' && url.includes('/subjects/1/unfreeze')) {
+                return Promise.resolve(jsonResponse({ ...frozenSubject, status: 'DRAFT', rowVersion: 2 }));
+            }
+            return Promise.resolve(jsonResponse({}, 204));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const user = userEvent.setup();
+
+        renderPage();
+        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+
+        await user.click(screen.getByRole('button', { name: '解冻' }));
+
+        expect(await screen.findByText('确认解冻科目「1001 库存现金」？', undefined, { timeout: 10000 })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: '确认执行' }));
+        await waitFor(() => {
+            expect(fetchMock).toHaveBeenCalledWith(
+                expect.stringContaining('/api/v1/subjects/1/unfreeze'),
+                expect.objectContaining({ method: 'PUT' }),
+            );
+        });
+    }, 30000);
+
+    it('删除动作：确认后调用 delete 端点且提示影响范围', async () => {
+        const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            const method = init?.method ?? 'GET';
+            if (method === 'GET') {
+                return Promise.resolve(jsonResponse([subjectNode]));
+            }
+            if (method === 'DELETE' && url.includes('/subjects/1')) {
+                return Promise.resolve(jsonResponse({}, 204));
+            }
+            return Promise.resolve(jsonResponse({}, 204));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const user = userEvent.setup();
+
+        renderPage();
+        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+
+        await user.click(screen.getByRole('button', { name: '删除' }));
+
+        expect(await screen.findByText('确认删除科目「1001 库存现金」？', undefined, { timeout: 10000 })).toBeInTheDocument();
+        expect(screen.getByText(/将物理删除该科目/)).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: '确认删除' }));
+        await waitFor(() => {
+            expect(fetchMock).toHaveBeenCalledWith(
+                expect.stringContaining('/api/v1/subjects/1'),
+                expect.objectContaining({ method: 'DELETE' }),
+            );
+        });
     }, 30000);
 });
