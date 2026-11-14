@@ -149,4 +149,137 @@ describe('MappingDefListPage 映射定义页', () => {
       expect(body.constantValue).toBe('CNY');
     });
   }, 15000);
+
+  it('映射行抽屉联动缺失就地提示：SOURCE 未填来源字段不提交', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/mappings/1/items') && method === 'GET') {
+        return jsonResponse(emptyItems);
+      }
+      if (url.includes('/api/v1/value-sets')) {
+        return jsonResponse(valueSetOptionsPage);
+      }
+      if (url.includes('/api/v1/mappings')) {
+        return jsonResponse(mappingPage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER_MAPPING')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '维护映射行' }));
+
+    // 只填目标字段，来源字段留空并提交：Form 就地提示，不发起 POST
+    fireEvent.change(await screen.findByLabelText('目标字段'), { target: { value: 'amount' } });
+    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+
+    expect(await screen.findByText('请输入来源字段')).toBeInTheDocument();
+    const postCalls = fetchMock.mock.calls.filter(
+      ([input, init]) =>
+        String(input).includes('/api/v1/mappings/1/items') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
+  }, 15000);
+
+  it('映射行抽屉重复目标列就地提示：targetField 与已有行重复不提交', async () => {
+    const existingItems = [
+      {
+        id: 10,
+        mappingId: 1,
+        targetField: 'amount',
+        valueMethod: 'SOURCE',
+        sourceField: 'pay_amount',
+        displayOrder: 0,
+        rowVersion: 0,
+      },
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/mappings/1/items') && method === 'GET') {
+        return jsonResponse(existingItems);
+      }
+      if (url.includes('/api/v1/value-sets')) {
+        return jsonResponse(valueSetOptionsPage);
+      }
+      if (url.includes('/api/v1/mappings')) {
+        return jsonResponse(mappingPage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER_MAPPING')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '维护映射行' }));
+
+    // 等待抽屉内已有映射行加载完成（表格展示其来源字段）
+    expect(await screen.findByText('pay_amount')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('目标字段'), { target: { value: 'amount' } });
+    fireEvent.change(screen.getByLabelText('来源字段'), { target: { value: 'other_amount' } });
+    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+
+    expect(await screen.findByText('目标字段已存在')).toBeInTheDocument();
+    const postCalls = fetchMock.mock.calls.filter(
+      ([input, init]) =>
+        String(input).includes('/api/v1/mappings/1/items') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
+  }, 15000);
+
+  it('映射行保存失败时 Alert 展示 details.errors', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/mappings/1/items') && method === 'GET') {
+        return jsonResponse(emptyItems);
+      }
+      if (url.includes('/api/v1/mappings/1/items') && method === 'POST') {
+        return jsonResponse(
+          {
+            code: 'RULE_MAPPING_ITEM_INVALID',
+            message: '映射行校验失败',
+            details: {
+              errors: [
+                {
+                  itemId: null,
+                  targetField: 'amount',
+                  rule: 'SOURCE_FIELD_REQUIRED',
+                  message: '取值方式 SOURCE 需要来源字段 sourceField',
+                },
+              ],
+            },
+          },
+          422,
+        );
+      }
+      if (url.includes('/api/v1/value-sets')) {
+        return jsonResponse(valueSetOptionsPage);
+      }
+      if (url.includes('/api/v1/mappings')) {
+        return jsonResponse(mappingPage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER_MAPPING')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '维护映射行' }));
+
+    fireEvent.change(await screen.findByLabelText('目标字段'), { target: { value: 'amount' } });
+    fireEvent.change(screen.getByLabelText('来源字段'), { target: { value: 'pay_amount' } });
+    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+
+    expect(await screen.findByText('映射行保存失败')).toBeInTheDocument();
+    expect(screen.getByText('amount[SOURCE_FIELD_REQUIRED]：取值方式 SOURCE 需要来源字段 sourceField')).toBeInTheDocument();
+  }, 15000);
 });
