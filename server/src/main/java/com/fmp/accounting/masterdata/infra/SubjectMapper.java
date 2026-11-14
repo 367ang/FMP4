@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * subject Mapper（属主：masterdata）。P2-02 只读查询 + P2-06 新增/编辑写方法。
+ * subject Mapper（属主：masterdata）。P2-02 只读查询 + P2-06 新增/编辑 + P2-07 冻结/解冻/删除。
  */
 @Mapper
 public interface SubjectMapper {
@@ -67,4 +67,28 @@ public interface SubjectMapper {
      * 统计总数（与 {@link #selectPage} 同条件）。
      */
     long count(@Param("code") String code, @Param("name") String name);
+
+    /**
+     * 冻结 CAS（P2-07，账务红线第 5 条）：{@code WHERE id = ? AND row_version = ? AND status = 'DRAFT'}，
+     * 置 {@code status = 'FROZEN'} 且 {@code row_version + 1}。
+     * 影响行数 0 表示已冻结/状态不允许冻结或版本冲突（由 service 转 409）。
+     */
+    int freeze(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
+
+    /**
+     * 解冻 CAS（P2-07）：{@code WHERE id = ? AND row_version = ? AND status = 'FROZEN'}，
+     * 置 {@code status = 'DRAFT'} 且 {@code row_version + 1}。
+     * 影响行数 0 表示非冻结态或版本冲突（由 service 转 409）。
+     */
+    int unfreeze(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
+
+    /**
+     * 统计子级科目数（删除前置校验：父级有子级不可删，PRD §4.2）。
+     */
+    long countChildren(@Param("id") Long id);
+
+    /**
+     * 物理删除（service 层先校验子级/冻结/引用/凭证约束再调用）。
+     */
+    int deleteById(@Param("id") Long id);
 }

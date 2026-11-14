@@ -11,6 +11,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,11 +26,14 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 /**
- * 科目端点（概要设计 §10.3 主数据 {@code /subjects}）——P2-02 只读查询 + P2-06 新增/编辑/导入。
+ * 科目端点（概要设计 §10.3 主数据 {@code /subjects}）——P2-02 只读查询 + P2-06 新增/编辑/导入 + P2-07 冻结/解冻/删除。
  *
  * <p>分页 {@code page/pageSize} 返回平铺列表；{@code /tree} 返回三级树（children 嵌套）；
  * {@code POST /} 新增、{@code PUT /{id}} 编辑（不可改项服务端比对拒绝）；
  * {@code GET /import-template} 下载导入模板、{@code POST /import} 批量导入返回行级明细。
+ *
+ * <p>P2-07：{@code PUT /{id}/freeze|unfreeze} 冻结/解冻（状态迁移 CAS，冲突 409）、
+ * {@code DELETE /{id}} 删除（有子级/冻结/被引用均 409 拒绝）。
  */
 @Tag(name = "subjects", description = "主数据 · 科目")
 @RestController
@@ -78,6 +82,38 @@ public class SubjectController {
             @Parameter(description = "科目 ID", example = "1") @PathVariable Long id,
             @Valid @RequestBody SubjectUpdateRequest request) {
         return subjectService.update(id, request);
+    }
+
+    // ===== P2-07 冻结/解冻与删除约束 =====
+
+    @Operation(summary = "冻结科目",
+            description = "状态迁移 CAS：DRAFT → FROZEN（rowVersion 前置），影响行数 0 即 409；"
+                    + "冻结后内容不可变，需解冻后才能修改或删除。")
+    @PutMapping("/{id}/freeze")
+    public SubjectResponse freeze(
+            @Parameter(description = "科目 ID", example = "1") @PathVariable Long id,
+            @Valid @RequestBody SubjectStatusRequest request) {
+        return subjectService.freeze(id, request);
+    }
+
+    @Operation(summary = "解冻科目",
+            description = "状态迁移 CAS：FROZEN → DRAFT（rowVersion 前置），影响行数 0 即 409；"
+                    + "重复冻结、DISABLED→FROZEN 等非法迁移返回明确错误体。")
+    @PutMapping("/{id}/unfreeze")
+    public SubjectResponse unfreeze(
+            @Parameter(description = "科目 ID", example = "1") @PathVariable Long id,
+            @Valid @RequestBody SubjectStatusRequest request) {
+        return subjectService.unfreeze(id, request);
+    }
+
+    @Operation(summary = "删除科目",
+            description = "有子级（父级不可删）、已冻结（需先解冻）、已被引用（概要设计 §5.3）均 409 拒绝；"
+                    + "已生成凭证（P3 扩展点）同样拒绝。删除成功返回 204。")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @Parameter(description = "科目 ID", example = "1") @PathVariable Long id) {
+        subjectService.delete(id);
     }
 
     @Operation(summary = "下载科目初始化导入模板",

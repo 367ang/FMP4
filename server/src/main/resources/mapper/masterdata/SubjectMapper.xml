@@ -125,4 +125,37 @@
         </if>
     </select>
 
+    <!-- 冻结 CAS：前置 status='DRAFT'，成功后 row_version + 1（账务红线第 5 条） -->
+    <update id="freeze">
+        UPDATE subject
+        SET status      = 'FROZEN',
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+          AND status = 'DRAFT'
+    </update>
+
+    <!-- 解冻 CAS：前置 status='FROZEN'，成功后 row_version + 1 -->
+    <update id="unfreeze">
+        UPDATE subject
+        SET status      = 'DRAFT',
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+          AND status = 'FROZEN'
+    </update>
+
+    <select id="countChildren" resultType="long">
+        SELECT COUNT(*)
+        FROM subject
+        WHERE parent_id = #{id}
+    </select>
+
+    <delete id="deleteById">
+        DELETE FROM subject
+        WHERE id = #{id}
+    </delete>
+
 </mapper>
