@@ -178,6 +178,27 @@ class ConfigValidateServiceLocalIT {
     }
 
     @Test
+    void mapping引用今日到期值集视为过期() {
+        String code = randomCode();
+        valueSetMapper.insert(new ValueSet(null, code, "今日到期值集", null, "FREE",
+                LocalDate.of(2026, 1, 1), LocalDate.now(), null, null, null, null));
+        Long valueSetId = valueSetMapper.selectByCode(code).orElseThrow().id();
+
+        Long mappingId = createMapping();
+        mappingItemMapper.insert(new MappingItem(null, mappingId, "direction", "VALUESET",
+                null, null, valueSetId, null, null, 10, null, null, null));
+
+        var result = configValidateService.validate("mapping_def", mappingId);
+
+        // [from,to) 语义：effective_to = 今天当日已失效，须报 VALUE_SET_EXPIRED
+        assertThat(result.valid()).isFalse();
+        assertThat(result.errors()).anySatisfy(e -> {
+            assertThat(e.path()).isEqualTo("mapping_item[0].valueSetId");
+            assertThat(e.rule()).isEqualTo("RULE_VALIDATE_VALUE_SET_EXPIRED");
+        });
+    }
+
+    @Test
     void 校验通过可冻结() {
         Long groupId = createGroupWithCondition();
 
