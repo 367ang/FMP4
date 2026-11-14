@@ -38,6 +38,7 @@ import {
 import StatusTag from '@/components/StatusTag';
 import type { StatusMeta } from '@/components/StatusTag';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
+import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
 /**
  * 条件组契约类型（与后端 rule/api FilterGroupController 一致）。
@@ -264,6 +265,7 @@ function FilterGroupListPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editorState, setEditorState] = useState<EditorState | null>(null);
   const [historyFor, setHistoryFor] = useState<FilterGroupRow | null>(null);
+  const [previewFor, setPreviewFor] = useState<FilterGroupRow | null>(null);
   const [editorLoading, setEditorLoading] = useState(false);
   const [createForm] = Form.useForm<HeadFormValues>();
   const [headForm] = Form.useForm<HeadFormValues>();
@@ -480,11 +482,14 @@ function FilterGroupListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 230,
+      width: 300,
       render: (_, row) => (
         <Space>
           <Button type="link" size="small" onClick={() => openEditor(row)}>
             编辑
+          </Button>
+          <Button type="link" size="small" onClick={() => setPreviewFor(row)}>
+            样本预览
           </Button>
           <Button type="link" size="small" onClick={() => setHistoryFor(row)}>
             版本历史
@@ -670,6 +675,14 @@ function FilterGroupListPage() {
         configLabel={historyFor ? `${historyFor.code ?? ''} ${historyFor.name ?? ''}` : undefined}
         open={historyFor !== null}
         onClose={() => setHistoryFor(null)}
+      />
+
+      <SamplePreviewDrawer
+        configType="filter_group"
+        configId={previewFor?.id}
+        configLabel={previewFor ? `${previewFor.code ?? ''} ${previewFor.name ?? ''}` : undefined}
+        open={previewFor !== null}
+        onClose={() => setPreviewFor(null)}
       />
     </Card>
   );
