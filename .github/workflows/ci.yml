@@ -1,5 +1,7 @@
-# CI 占位：按实施计划 P1-02 建立正式流水线时替换本文件。
-# 计划的流水线内容：后端 mvn verify、前端 lint / 类型检查 / 测试、镜像构建。
+# CI 流水线（P1-02-a）
+# 触发：push 到 main、所有 Pull Request。
+# 组成：backend（mvn verify）→ frontend（lint/typecheck/test/build）→ docker（构建镜像验证）。
+# 约定：任一 job 失败即整体失败；步骤命名保持可定位。
 name: CI
 
 on:
@@ -7,12 +9,105 @@ on:
     branches: [main]
   pull_request:
 
+# 同一 PR 重复推送时取消在途运行，节省额度
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: "21"
+  NODE_VERSION: "22"
+
 jobs:
-  placeholder:
-    name: 占位（P1-02 填充）
+  # ---------------------------------------------------------------- backend
+  backend:
+    name: 后端 mvn verify（Java 21）
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Placeholder
-        run: echo "工程文件尚未建立（P1-01）；正式流水线由 P1-02 填充，见 docs/plan/会计中台系统实施计划.md"
+
+      - name: Setup JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Maven verify（单元 + 集成 + ArchUnit）
+        run: mvn -B --no-transfer-progress verify
+
+  # --------------------------------------------------------------- frontend
+  frontend:
+    name: 前端 lint / typecheck / test / build（Node 22 + pnpm）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node 22（pnpm 缓存）
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # cache-dependency-path 指向 lockfile；若 lockfile 尚未提交（P1-01 进行中），
+          # setup-node 仅告警不失败，pnpm install --frozen-lockfile 会报清晰错误并退出非零。
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dependencies（frozen lockfile）
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint（ESLint）
+        run: pnpm lint
+
+      - name: Typecheck（tsc --noEmit）
+        run: pnpm typecheck
+
+      - name: Unit tests（Vitest）
+        run: pnpm test
+
+      - name: Build（Vite）
+        run: pnpm build
+
+  # ------------------------------------------------------------------ docker
+  docker:
+    name: Docker 镜像构建验证（不推送）
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image（server，多阶段）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.server
+          push: false
+          tags: fmp4/server:ci
+          cache-from: type=gha,scope=fmp4-server
+          cache-to: type=gha,mode=max,scope=fmp4-server
+
+      - name: Build frontend image（web，多阶段 + nginx）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.web
+          push: false
+          tags: fmp4/web:ci
+          cache-from: type=gha,scope=fmp4-web
+          cache-to: type=gha,mode=max,scope=fmp4-web

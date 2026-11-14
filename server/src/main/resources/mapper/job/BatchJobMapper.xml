@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.job.infra.BatchJobMapper">
+
+    <resultMap id="batchJobMap" type="com.fmp.accounting.job.domain.BatchJob">
+        <id property="id" column="id"/>
+        <result property="jobType" column="job_type"/>
+        <result property="status" column="status" javaType="com.fmp.accounting.job.domain.BatchStatus"/>
+        <result property="params" column="params"/>
+        <result property="lockUntil" column="lock_until"/>
+        <result property="lockedBy" column="locked_by"/>
+        <result property="retryCount" column="retry_count"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="scheduledJobId" column="scheduled_job_id"/>
+        <result property="startedAt" column="started_at"/>
+        <result property="finishedAt" column="finished_at"/>
+        <result property="rowVersion" column="row_version"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO batch_job (job_type, status, params, scheduled_job_id)
+        VALUES (#{jobType}, #{status}, #{params}::jsonb, #{scheduledJobId})
+    </insert>
+
+    <select id="selectById" resultMap="batchJobMap">
+        SELECT * FROM batch_job WHERE id = #{id}
+    </select>
+
+    <!-- 认领核心：PENDING 且锁已过期（或从未加锁），SKIP LOCKED 跳过他人锁住的行 -->
+    <select id="selectPendingForUpdateSkipLocked" resultMap="batchJobMap">
+        SELECT *
+        FROM batch_job
+        WHERE status = 'PENDING'
+          AND (lock_until IS NULL OR lock_until &lt; now())
+        <if test="jobType != null">
+          AND job_type = #{jobType}
+        </if>
+        ORDER BY id
+        LIMIT #{limit}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="claimToRunning">
+        UPDATE batch_job
+        SET status       = 'RUNNING',
+            locked_by    = #{lockedBy},
+            lock_until   = #{lockUntil},
+            started_at   = #{startedAt},
+            updated_at   = now(),
+            row_version  = row_version + 1
+        WHERE id = #{id}
+          AND status = 'PENDING'
+          AND row_version = #{expectedVersion}
+    </update>
+
+    <update id="heartbeat">
+        UPDATE batch_job
+        SET lock_until  = #{newLockUntil},
+            updated_at  = now()
+        WHERE id = #{id}
+          AND status = 'RUNNING'
+          AND locked_by = #{lockedBy}
+          AND row_version = #{expectedVersion}
+    </update>
+
+    <update id="finishWithCas">
+        UPDATE batch_job
+        SET status        = #{targetStatus},
+            error_message = #{errorMessage},
+            finished_at   = #{finishedAt},
+            lock_until    = NULL,
+            locked_by     = NULL,
+            updated_at    = now(),
+            row_version   = row_version + 1
+        WHERE id = #{id}
+          AND status = 'RUNNING'
+          AND locked_by = #{lockedBy}
+          AND row_version = #{expectedVersion}
+    </update>
+
+    <update id="resetForRerun">
+        UPDATE batch_job
+        SET status      = 'PENDING',
+            locked_by   = NULL,
+            lock_until  = NULL,
+            started_at  = NULL,
+            finished_at = NULL,
+            retry_count = retry_count + 1,
+            updated_at  = now(),
+            row_version = row_version + 1
+        WHERE id = #{id}
+          AND status = 'INTERRUPTED'
+          AND row_version = #{expectedVersion}
+    </update>
+
+    <select id="selectExpiredRunning" resultMap="batchJobMap">
+        SELECT *
+        FROM batch_job
+        WHERE status = 'RUNNING'
+          AND lock_until &lt; #{now}
+        ORDER BY id
+    </select>
+
+    <update id="markInterruptedIfExpired">
+        UPDATE batch_job
+        SET status        = 'INTERRUPTED',
+            error_message = #{errorMessage},
+            finished_at   = now(),
+            lock_until    = NULL,
+            locked_by     = NULL,
+            updated_at    = now(),
+            row_version   = row_version + 1
+        WHERE id = #{id}
+          AND status = 'RUNNING'
+          AND lock_until &lt; #{now}
+          AND row_version = #{expectedVersion}
+    </update>
+
+</mapper>

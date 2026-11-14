@@ -1,0 +1,59 @@
+/* eslint-disable react-refresh/only-export-components -- 路由表与懒加载包装集中维护在此文件 */
+import { Spin } from 'antd';
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
+
+import AppLayout from '@/app/layouts/AppLayout';
+import HomePage from '@/app/pages/HomePage';
+import LoginPage from '@/app/pages/LoginPage';
+import { RequireAuth } from '@/app/router/RequireAuth';
+
+// 按路由懒加载：六个业务模块的占位页面
+const MasterdataPage = lazy(() => import('@/modules/masterdata/pages/MasterdataPage'));
+const IngestionPage = lazy(() => import('@/modules/ingestion/pages/IngestionPage'));
+const RulesPage = lazy(() => import('@/modules/rules/pages/RulesPage'));
+const AccountingPage = lazy(() => import('@/modules/accounting/pages/AccountingPage'));
+const ReportsPage = lazy(() => import('@/modules/reports/pages/ReportsPage'));
+const JobsPage = lazy(() => import('@/modules/jobs/pages/JobsPage'));
+
+function LazyOutlet() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+          <Spin size="large" />
+        </div>
+      }
+    >
+      <Outlet />
+    </Suspense>
+  );
+}
+
+export const router = createBrowserRouter([
+  // 登录页不属于六业务模块，也不需要登录态
+  { path: '/login', element: <LoginPage /> },
+  {
+    path: '/',
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
+    children: [
+      {
+        element: <LazyOutlet />,
+        children: [
+          { index: true, element: <HomePage /> },
+          { path: 'masterdata', element: <MasterdataPage /> },
+          { path: 'ingestion', element: <IngestionPage /> },
+          { path: 'rules', element: <RulesPage /> },
+          { path: 'accounting', element: <AccountingPage /> },
+          { path: 'reports', element: <ReportsPage /> },
+          { path: 'jobs', element: <JobsPage /> },
+        ],
+      },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+]);

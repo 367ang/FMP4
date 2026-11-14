@@ -1,0 +1,135 @@
+/**
+ * 查询条件与 URL search params 的双向同步工具。
+ * 约定见 AGENTS.md「服务端筛选条件进 URL search params」与概要设计 §4.2/§10.1。
+ */
+
+/** 会计日期格式 yyyy-MM-dd，见 §10.1 */
+export const DATE_FORMAT = 'YYYY-MM-DD';
+
+/** 列表默认当月、日期跨度最多 31 天，见 §4.2 */
+export const MAX_DATE_RANGE_DAYS = 31;
+
+export const PAGE_PARAM = 'page';
+export const PAGE_SIZE_PARAM = 'pageSize';
+export const DATE_FROM_PARAM = 'dateFrom';
+export const DATE_TO_PARAM = 'dateTo';
+
+/** 查询条件值：字符串或 null（null 表示未设置） */
+export type QueryParams = Record<string, string | null>;
+
+/** 分页条件 */
+export interface PaginationParams {
+  page: number;
+  pageSize: number;
+}
+
+export const DEFAULT_PAGE = 1;
+export const DEFAULT_PAGE_SIZE = 20;
+
+/** 计算当月 1 号至月末（yyyy-MM-dd 字符串元组） */
+export function currentMonthRange(today: Date = new Date()): [string, string] {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const first = `${y}-${pad(m + 1)}-01`;
+  const last = new Date(y, m + 1, 0);
+  return [first, `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`];
+}
+
+/** 校验 yyyy-MM-dd 字符串是否为真实存在的日历日期 */
+export function isValidDateString(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00`);
+  return !Number.isNaN(d.getTime()) && formatDate(d) === s;
+}
+
+/** 将 Date 格式化为 yyyy-MM-dd（本地时区） */
+export function formatDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * 校验日期区间跨度（含首尾，单位：天）。
+ * 返回值：
+ * - null：合法
+ * - 否则为错误提示文案
+ */
+export function validateDateRange(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  maxDays: number = MAX_DATE_RANGE_DAYS,
+): string | null {
+  if (!from || !to) return '请选择完整的起止日期';
+  if (!isValidDateString(from) || !isValidDateString(to)) return '日期格式须为 yyyy-MM-dd';
+  if (from > to) return '开始日期不能晚于结束日期';
+  const fromMs = Date.parse(`${from}T00:00:00Z`);
+  const toMs = Date.parse(`${to}T00:00:00Z`);
+  const days = Math.floor((toMs - fromMs) / 86_400_000) + 1;
+  if (days > maxDays) {
+    return `日期跨度最多 ${maxDays} 天（当前 ${days} 天），请缩小查询范围`;
+  }
+  return null;
+}
+
+/** 从 URLSearchParams 解析分页参数，缺省回退默认值并夹紧下限 */
+export function parsePagination(search: URLSearchParams): PaginationParams {
+  const pageRaw = Number.parseInt(search.get(PAGE_PARAM) ?? '', 10);
+  const sizeRaw = Number.parseInt(search.get(PAGE_SIZE_PARAM) ?? '', 10);
+  return {
+    page: Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : DEFAULT_PAGE,
+    pageSize: Number.isFinite(sizeRaw) && sizeRaw > 0 ? sizeRaw : DEFAULT_PAGE_SIZE,
+  };
+}
+
+/**
+ * 从 URLSearchParams 解析查询条件。
+ * - 未提供 dateFrom/dateTo 时回退到当月；
+ * - 提供的日期非法或跨度超限时回退到当月（防止 URL 被手工篡改成非法状态）；
+ * - 其余字段原样透传（空字符串视为未设置）。
+ */
+export function parseQueryParams(
+  search: URLSearchParams,
+  extraKeys: readonly string[],
+  today: Date = new Date(),
+): { dateFrom: string; dateTo: string; extras: QueryParams } {
+  const [defaultFrom, defaultTo] = currentMonthRange(today);
+  let dateFrom = search.get(DATE_FROM_PARAM) ?? defaultFrom;
+  let dateTo = search.get(DATE_TO_PARAM) ?? defaultTo;
+  if (validateDateRange(dateFrom, dateTo) !== null) {
+    dateFrom = defaultFrom;
+    dateTo = defaultTo;
+  }
+  const extras: QueryParams = {};
+  for (const key of extraKeys) {
+    if (key === PAGE_PARAM || key === PAGE_SIZE_PARAM || key === DATE_FROM_PARAM || key === DATE_TO_PARAM) {
+      continue;
+    }
+    const v = search.get(key);
+    extras[key] = v === null || v === '' ? null : v;
+  }
+  return { dateFrom, dateTo, extras };
+}
+
+/**
+ * 将查询条件写入 URLSearchParams（生成新对象，不修改入参）。
+ * - page === 1 时省略 page 参数，保持 URL 简洁；
+ * - 其他参数值为 null/空字符串时移除。
+ */
+export function buildSearchParams(
+  pagination: PaginationParams,
+  dateFrom: string,
+  dateTo: string,
+  extras: QueryParams,
+): URLSearchParams {
+  const sp = new URLSearchParams();
+  if (pagination.page > DEFAULT_PAGE) sp.set(PAGE_PARAM, String(pagination.page));
+  if (pagination.pageSize !== DEFAULT_PAGE_SIZE) sp.set(PAGE_SIZE_PARAM, String(pagination.pageSize));
+  sp.set(DATE_FROM_PARAM, dateFrom);
+  sp.set(DATE_TO_PARAM, dateTo);
+  for (const [k, v] of Object.entries(extras)) {
+    if (v === null || v === '') sp.delete(k);
+    else sp.set(k, v);
+  }
+  return sp;
+}

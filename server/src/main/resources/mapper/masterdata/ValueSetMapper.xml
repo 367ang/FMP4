@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.masterdata.infra.ValueSetMapper">
+
+    <!-- ValueSet 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="valueSetMap" type="com.fmp.accounting.masterdata.domain.ValueSet">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="description" javaType="java.lang.String"/>
+            <arg column="effective_from" javaType="java.time.LocalDate"/>
+            <arg column="effective_to" javaType="java.time.LocalDate"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="version" javaType="java.lang.Integer"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, code, name, description, effective_from, effective_to,
+        request_id, version, created_at, updated_at
+    </sql>
+
+    <select id="selectPage" resultMap="valueSetMap">
+        SELECT <include refid="baseColumns"/>
+        FROM value_set
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                code LIKE '%' || #{codeLike} || '%'
+            </if>
+        </where>
+        ORDER BY code
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM value_set
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                code LIKE '%' || #{codeLike} || '%'
+            </if>
+        </where>
+    </select>
+
+    <!-- ValueSet 为 record，无 setter，主键由序列生成且插入后由 service 按 code 重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.ValueSet">
+        INSERT INTO value_set (
+            code, name, description, effective_from, effective_to, request_id
+        ) VALUES (
+            #{code},
+            #{name},
+            #{description,jdbcType=VARCHAR},
+            #{effectiveFrom,jdbcType=DATE},
+            #{effectiveTo,jdbcType=DATE},
+            #{requestId}
+        )
+    </insert>
+
+    <select id="selectByRequestId" resultMap="valueSetMap">
+        SELECT <include refid="baseColumns"/>
+        FROM value_set
+        WHERE request_id = #{requestId}
+    </select>
+
+    <select id="selectByCode" resultMap="valueSetMap">
+        SELECT <include refid="baseColumns"/>
+        FROM value_set
+        WHERE code = #{code}
+    </select>
+
+</mapper>

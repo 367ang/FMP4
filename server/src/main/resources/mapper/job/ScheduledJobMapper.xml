@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.job.infra.ScheduledJobMapper">
+
+    <resultMap id="scheduledJobMap" type="com.fmp.accounting.job.domain.ScheduledJob">
+        <id property="id" column="id"/>
+        <result property="jobCode" column="job_code"/>
+        <result property="jobType" column="job_type"/>
+        <result property="cron" column="cron"/>
+        <result property="params" column="params"/>
+        <result property="enabled" column="enabled"/>
+        <result property="rowVersion" column="row_version"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO scheduled_job (job_code, job_type, cron, params, enabled)
+        VALUES (#{jobCode}, #{jobType}, #{cron}, #{params}::jsonb, #{enabled})
+    </insert>
+
+    <select id="selectById" resultMap="scheduledJobMap">
+        SELECT * FROM scheduled_job WHERE id = #{id}
+    </select>
+
+    <select id="selectByCode" resultMap="scheduledJobMap">
+        SELECT * FROM scheduled_job WHERE job_code = #{jobCode}
+    </select>
+
+    <select id="selectEnabled" resultMap="scheduledJobMap">
+        SELECT * FROM scheduled_job WHERE enabled = TRUE ORDER BY id
+    </select>
+
+    <update id="setEnabledWithCas">
+        UPDATE scheduled_job
+        SET enabled     = #{enabled},
+            updated_at  = now(),
+            row_version = row_version + 1
+        WHERE id = #{id}
+          AND row_version = #{expectedVersion}
+    </update>
+
+</mapper>

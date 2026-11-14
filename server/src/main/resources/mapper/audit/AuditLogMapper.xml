@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.audit.infra.AuditLogMapper">
+
+    <resultMap id="auditLogMap" type="com.fmp.accounting.audit.domain.AuditLog">
+        <id property="id" column="id"/>
+        <result property="operator" column="operator"/>
+        <result property="action" column="action" javaType="com.fmp.accounting.audit.domain.AuditAction"/>
+        <result property="objectType" column="object_type"/>
+        <result property="objectId" column="object_id"/>
+        <result property="beforeValue" column="before_value"/>
+        <result property="afterValue" column="after_value"/>
+        <result property="requestId" column="request_id"/>
+        <result property="batchId" column="batch_id"/>
+        <result property="result" column="result" javaType="com.fmp.accounting.audit.domain.AuditLog$AuditResult"/>
+        <result property="failReason" column="fail_reason"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.fmp.accounting.audit.domain.AuditLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO audit_log (
+            operator, action, object_type, object_id,
+            before_value, after_value,
+            request_id, batch_id, result, fail_reason
+        ) VALUES (
+            #{operator},
+            #{action},
+            #{objectType},
+            #{objectId},
+            CAST(#{beforeValue,jdbcType=VARCHAR} AS jsonb),
+            CAST(#{afterValue,jdbcType=VARCHAR} AS jsonb),
+            #{requestId,jdbcType=VARCHAR},
+            #{batchId,jdbcType=VARCHAR},
+            #{result},
+            #{failReason,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <select id="selectByObject" resultMap="auditLogMap">
+        SELECT id, operator, action, object_type, object_id,
+               before_value::text AS before_value,
+               after_value::text AS after_value,
+               request_id, batch_id, result, fail_reason, created_at
+        FROM audit_log
+        WHERE object_type = #{objectType}
+          AND object_id = #{objectId}
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="selectByRequestId" resultMap="auditLogMap">
+        SELECT id, operator, action, object_type, object_id,
+               before_value::text AS before_value,
+               after_value::text AS after_value,
+               request_id, batch_id, result, fail_reason, created_at
+        FROM audit_log
+        WHERE request_id = #{requestId}
+        ORDER BY created_at DESC
+    </select>
+
+</mapper>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.IngestionSourceRecordMapper">
+
+    <resultMap id="recordMap" type="com.fmp.accounting.ingestion.domain.IngestionSourceRecord">
+        <id property="id" column="id"/>
+        <result property="sourceSystem" column="source_system"/>
+        <result property="interfaceCode" column="interface_code"/>
+        <result property="bizNo" column="biz_no"/>
+        <result property="sourceRecordKey" column="source_record_key"/>
+        <result property="payload" column="payload"/>
+        <result property="status" column="status"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="kafkaTopic" column="kafka_topic"/>
+        <result property="kafkaPartition" column="kafka_partition"/>
+        <result property="kafkaOffset" column="kafka_offset"/>
+        <result property="receivedAt" column="received_at"/>
+    </resultMap>
+
+    <insert id="insertOnConflictDoNothing"
+            parameterType="com.fmp.accounting.ingestion.domain.IngestionSourceRecord"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO ingestion_source_record (
+            source_system, interface_code, biz_no, source_record_key,
+            payload, status, error_message,
+            kafka_topic, kafka_partition, kafka_offset
+        ) VALUES (
+            #{sourceSystem}, #{interfaceCode}, #{bizNo}, #{sourceRecordKey},
+            #{payload}::jsonb, #{status}, #{errorMessage},
+            #{kafkaTopic}, #{kafkaPartition}, #{kafkaOffset}
+        )
+        ON CONFLICT (source_record_key) DO NOTHING
+    </insert>
+
+    <select id="findBySourceRecordKey" resultMap="recordMap">
+        SELECT * FROM ingestion_source_record
+        WHERE source_record_key = #{sourceRecordKey}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE ingestion_source_record
+        SET status = #{status}, error_message = #{errorMessage}
+        WHERE id = #{id}
+    </update>
+
+    <select id="count" resultType="long">
+        SELECT count(*) FROM ingestion_source_record
+    </select>
+
+</mapper>

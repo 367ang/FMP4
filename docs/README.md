@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [requirements/](requirements/) | 需求 | [财务中台BRD.md](requirements/财务中台BRD.md)（范围口径）· [会计中台PRD.md](requirements/会计中台PRD.md)（页面/字段/交互细节）· [会计中台产品设计书.md](requirements/会计中台产品设计书.md)（产品设计基线，供研发/架构参考）；`assets/accounting-prd/` 原型图随 PRD 存放 |
 | [design/](design/) | 设计 | [会计中台系统概要设计.md](design/会计中台系统概要设计.md)：双引擎定位、模块边界、数据模型、API、测试与验收；[prototype/](design/prototype/)：产品原型资产 |
-| [plan/](plan/) | 计划 | [会计中台系统实施计划.md](plan/会计中台系统实施计划.md)：18 周计划、DoR/DoD、质量门禁、追踪矩阵 |
+| [plan/](plan/) | 计划 | [会计中台系统实施计划.md](plan/会计中台系统实施计划.md)：18 周计划、DoR/DoD、质量门禁、追踪矩阵 · [P1平台骨架拆分清单.md](plan/P1平台骨架拆分清单.md)：P1 骨架 TODO 清单 |
 | [adr/](adr/) | 决策记录 | [0001-target-table-strong-typed.md](adr/0001-target-table-strong-typed.md)：目标表强类型模型；[0002-kafka-upstream-ingestion.md](adr/0002-kafka-upstream-ingestion.md)：Kafka 上游接入 |
 
 文档优先级与使用规则见仓库根 [AGENTS.md](../AGENTS.md)。领域术语见仓库根 [GLOSSARY.md](../GLOSSARY.md)。

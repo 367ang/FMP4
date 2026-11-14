@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  P1-08-a JSON 结构化日志（概要设计 §12.3）：
+  - logstash-logback-encoder 输出 JSON，统一携带 traceId/requestId/batchId（来自 MDC）；
+  - 不打印请求体，完整报文与密钥不落日志；
+  - 控制台输出 JSON 便于本地排障与容器采集；归档策略后续由运维侧补充。
+-->
+<configuration>
+    <property name="APP_NAME" value="${spring.application.name:-fmp-accounting-server}"/>
+
+    <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <includeContext>false</includeContext>
+            <includeMdc>true</includeMdc>
+            <fieldNames>
+                <timestamp>timestamp</timestamp>
+                <message>message</message>
+                <logger>logger</logger>
+                <thread>thread</thread>
+                <level>level</level>
+                <stackTrace>stack_trace</stackTrace>
+            </fieldNames>
+            <customFields>{"app":"${APP_NAME}"}</customFields>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="JSON_CONSOLE"/>
+    </root>
+
+    <!-- 第三方库降噪：SQL/连接池日志保持 INFO 即可，DEBUG 按需开启 -->
+    <logger name="org.apache.kafka" level="INFO"/>
+    <logger name="org.springframework.kafka" level="INFO"/>
+    <logger name="org.apache.ibatis" level="INFO"/>
+</configuration>

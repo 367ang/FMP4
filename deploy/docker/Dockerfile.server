@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+# FMP4 后端镜像（P1-02-c）
+# 多阶段：stage 1 用 Maven + JDK 21 构建 jar；stage 2 用 JRE 21 运行。
+# 构建上下文为仓库根（见 CI / docker-compose 的 context: ../../）。
+
+# ---------------------------------------------------------------- stage: build
+FROM maven:3.9-eclipse-temurin-21-alpine AS build
+WORKDIR /workspace
+
+# 先单独拷贝 pom 以利用 Docker 层缓存（pom.xml 由 P1-01-a 提供）
+COPY server/pom.xml server/pom.xml
+
+# 预拉依赖（pom 未变时此层命中缓存）
+RUN mvn -B --no-transfer-progress -f server/pom.xml dependency:go-offline
+
+# 拷贝源码与资源（含 Flyway 迁移、MyBatis XML）
+COPY server/src server/src
+
+# 打包，跳过测试（测试在 CI backend job 已执行；如希望镜像内再跑一次，去掉 -DskipTests）
+RUN mvn -B --no-transfer-progress -f server/pom.xml package -DskipTests
+
+# ---------------------------------------------------------------- stage: run
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+
+# 非 root 运行
+RUN addgroup -S fmp && adduser -S fmp -G fmp
+USER fmp
+
+# 健康检查需要 wget（alpine busybox 自带）
+COPY --from=build /workspace/server/target/*.jar /app/app.jar
+
+EXPOSE 8080
+
+ENV JAVA_OPTS="-Xms256m -Xmx512m" \
+    TZ=Asia/Shanghai
+
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]

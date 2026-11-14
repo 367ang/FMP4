@@ -1,0 +1,65 @@
+package com.fmp.accounting.job.service;
+
+import com.fmp.accounting.job.domain.BatchItem;
+import com.fmp.accounting.job.domain.BatchItemStatus;
+import com.fmp.accounting.job.infra.BatchItemMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * 批次明细处理。幂等依据：同批次内 item_key 唯一 + 状态 CAS。
+ * 重跑时已非 PENDING 的项不会被覆盖；同 key 重复提交由唯一约束兜底返回 0。
+ */
+@Service
+public class BatchItemService {
+
+    private final BatchItemMapper itemMapper;
+
+    public BatchItemService(BatchItemMapper itemMapper) {
+        this.itemMapper = itemMapper;
+    }
+
+    /**
+     * 声明一条待处理明细，返回需要处理的项；不需要处理（已终态）时返回 null。
+     *
+     * <p>幂等语义（重跑安全）：
+     * <ul>
+     *   <li>同 key 不存在 → 插入 PENDING 并返回，调用方执行业务逻辑；</li>
+     *   <li>同 key 已是 PENDING（上次中断遗留）→ 返回它，调用方补做；</li>
+     *   <li>同 key 已终态（SUCCEEDED/FAILED/SKIPPED）→ 返回 null，调用方跳过，不重复执行。</li>
+     * </ul>
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public BatchItem declareIfAbsent(long batchId, String itemKey) {
+        BatchItem item = new BatchItem();
+        item.setBatchId(batchId);
+        item.setItemKey(itemKey);
+        item.setStatus(BatchItemStatus.PENDING);
+        int rows = itemMapper.insertIfAbsent(item);
+        if (rows == 1) {
+            return item;
+        }
+        BatchItem existing = itemMapper.selectByBatchIdAndKey(batchId, itemKey);
+        return (existing != null && existing.getStatus() == BatchItemStatus.PENDING) ? existing : null;
+    }
+
+    /**
+     * 明细置终态。仅 PENDING 可迁移；已终态（含重跑后 SKIPPED）不会被覆盖。
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public boolean finish(long itemId, int expectedVersion, BatchItemStatus target, String resultMessage) {
+        int rows = itemMapper.finishWithCas(itemId, expectedVersion, target.name(), resultMessage);
+        return rows == 1;
+    }
+
+    public List<BatchItem> listByBatch(long batchId) {
+        return itemMapper.selectByBatchId(batchId);
+    }
+
+    public List<BatchItem> listPendingByBatch(long batchId) {
+        return itemMapper.selectPendingByBatchId(batchId);
+    }
+}

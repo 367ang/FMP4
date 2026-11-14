@@ -1,0 +1,99 @@
+spring:
+  application:
+    name: fmp-accounting-server
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/fmp_dev}
+    username: ${DB_USERNAME:a367}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 账务系统禁止 Flyway 自动清理；baseline-on-migrate 兼容已有库
+    clean-disabled: true
+    baseline-on-migrate: true
+    # P1 并行开发期间多个代理并发新增迁移，版本可能乱序到达；V2 起迁移仍按 expand-only 纪律，
+    # 正式交付前须收敛为顺序链（详见 P1 平台骨架拆分清单版本协调记录）
+    out-of-order: true
+  sql:
+    init:
+      mode: never
+  # P1-03-a：会话存 Redis（替代 Spring Session JDBC），多实例共享会话
+  session:
+    store-type: redis
+    timeout: 30m
+    redis:
+      namespace: spring:session
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 3s
+  # P1-08-c K1 Kafka 消费通道（仅上游接入，不扩入账务强一致路径）
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    consumer:
+      group-id: ${INGESTION_KAFKA_GROUP:fmp-ingestion}
+      auto-offset-reset: earliest
+
+server:
+  port: 8080
+  # P1-03-a：会话 Cookie 收紧（Secure 仅在 HTTPS 下置位；本地 HTTP 开发关闭）
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+# P1-03-d：上游客户端认证（HMAC-SHA256 + 时间戳/nonce 防重放）
+# 一期演示客户端凭据；密钥不入代码库的原则下，本地默认值仅供开发联调，生产用环境变量覆盖
+iam:
+  upstream:
+    timestamp-window-seconds: 300
+    nonce-ttl-seconds: 600
+    clients:
+      demo-client: ${UPSTREAM_DEMO_SECRET:demo-secret-key-do-not-log}
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+# P1-04-a OpenAPI 契约：/v3/api-docs + swagger-ui
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  default-consumes-media-type: application/json
+  default-produces-media-type: application/json
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # P1-08-a 暴露健康/指标/Prometheus（概要设计 §12.3）
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    root: info
+    com.fmp.accounting.iam: debug
+
+# ===== P1-08 自有配置命名空间（与他人字段不冲突） =====
+fmp:
+  minio:
+    endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  attachment:
+    bucket: ${ATTACHMENT_BUCKET:fmp-attachment}
+  ingestion:
+    kafka:
+      topic: ${INGESTION_KAFKA_TOPIC:fmp.ingestion.pay-order}
+      group: ${INGESTION_KAFKA_GROUP:fmp-ingestion}

@@ -1,0 +1,36 @@
+# Docker 构建上下文忽略清单（根级 .dockerignore）
+# 减少上下文体积，避免把本地构建产物 / 依赖 / VCS 元数据送入镜像。
+
+.git
+.gitignore
+.gitattributes
+.github
+
+# macOS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Java / Maven
+**/target/
+
+# Node
+**/node_modules/
+**/dist/
+**/coverage/
+web/playwright-report/
+web/test-results/
+
+# 环境与密钥
+**/.env
+**/.env.local
+deploy/docker/.env
+
+# 文档与代码无关内容
+docs/
+*.md
+
+# Docker 自身
+deploy/docker/.dockerignore
+deploy/docker/docker-compose.yml
