@@ -51,4 +51,11 @@
         ORDER BY version_no DESC
     </select>
 
+    <select id="selectMaxVersionNo" resultType="java.lang.Integer">
+        SELECT MAX(version_no)
+        FROM rule_release
+        WHERE config_type = #{configType}
+          AND config_id = #{configId}
+    </select>
+
 </mapper>

@@ -64,4 +64,16 @@ public interface MappingDefMapper {
      * @return 影响行数（0 或 1）
      */
     int deleteById(@Param("id") Long id);
+
+    /**
+     * 状态迁移 CAS（冻结/解冻）：{@code WHERE id = ? AND status = ? AND row_version = ?}，
+     * 成功则 {@code status = toStatus} 且 {@code row_version + 1}。
+     * 影响行数 0 表示前置状态或版本不匹配（账务红线第 5 条，由 service 转 409）。
+     *
+     * @return 影响行数（0 或 1）
+     */
+    int updateStatus(@Param("id") Long id,
+                     @Param("rowVersion") Long rowVersion,
+                     @Param("fromStatus") String fromStatus,
+                     @Param("toStatus") String toStatus);
 }
