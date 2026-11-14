@@ -24,13 +24,17 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 值集端点（概要设计 §10.3 主数据 {@code /value-sets}）——P1-04-a 契约示例 + P2-03 值项维护。
+ * 值集端点（概要设计 §10.3 主数据 {@code /value-sets}）——P1-04-a 契约示例 + P2-03 值项维护 + P2-08 引用/停用/删除。
  *
  * <p>体现实约定：分页 {@code page/pageSize} + 分页响应包裹；创建携带 {@code requestId} 幂等；
  * 响应携带 {@code version} 供后续更新乐观锁（冲突 409）。
  *
  * <p>值项为子资源：{@code GET/POST /api/v1/value-sets/{id}/items}、
  * {@code PUT/DELETE /api/v1/value-sets/{id}/items/{itemId}}。
+ *
+ * <p>P2-08：{@code GET /api/v1/value-sets/{id}/references} 引用查询（当前恒为空）、
+ * {@code PUT /api/v1/value-sets/{id}/disable|enable} 停用/启用（状态迁移 CAS）、
+ * {@code DELETE /api/v1/value-sets/{id}} 删除（被引用 409 拒绝）。
  */
 @Tag(name = "value-sets", description = "主数据 · 值集")
 @RestController
@@ -101,5 +105,46 @@ public class ValueSetController {
             @Parameter(description = "值集 ID", example = "1") @PathVariable Long id,
             @Parameter(description = "值项 ID", example = "10") @PathVariable Long itemId) {
         valueSetService.deleteItem(id, itemId);
+    }
+
+    // ===== P2-08 引用查询与停用/删除约束 =====
+
+    @Operation(summary = "查询值集的引用方清单",
+            description = "列出引用该值集的配置对象与版本。P2 阶段值集尚无真实引用方，恒返回空列表；"
+                    + "P3 数据规则/映射接入后返回真实引用。")
+    @GetMapping("/{id}/references")
+    public List<ValueSetReferenceResponse> listReferences(
+            @Parameter(description = "值集 ID", example = "1") @PathVariable Long id) {
+        return valueSetService.listReferences(id);
+    }
+
+    @Operation(summary = "停用值集",
+            description = "状态迁移 CAS：effective_to 置为当日（PRD §4.4 截止日期），版本 + 1；"
+                    + "重复停用或版本不匹配返回 409。停用后不再被新配置引用（P3 接入真实引用方后生效）。")
+    @PutMapping("/{id}/disable")
+    public ValueSetResponse disable(
+            @Parameter(description = "值集 ID", example = "1") @PathVariable Long id,
+            @Valid @RequestBody ValueSetStatusRequest request) {
+        return valueSetService.disable(id, request);
+    }
+
+    @Operation(summary = "启用值集",
+            description = "状态迁移 CAS：清空 effective_to 恢复长期有效，版本 + 1；"
+                    + "未停用或版本不匹配返回 409。")
+    @PutMapping("/{id}/enable")
+    public ValueSetResponse enable(
+            @Parameter(description = "值集 ID", example = "1") @PathVariable Long id,
+            @Valid @RequestBody ValueSetStatusRequest request) {
+        return valueSetService.enable(id, request);
+    }
+
+    @Operation(summary = "删除值集",
+            description = "被引用的值集不可物理删除（409，概要设计 §5.3）；无引用才允许删除，"
+                    + "并级联删除其全部值项。")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @Parameter(description = "值集 ID", example = "1") @PathVariable Long id) {
+        valueSetService.delete(id);
     }
 }

@@ -4,7 +4,9 @@ import com.fmp.accounting.masterdata.api.ValueSetCreateRequest;
 import com.fmp.accounting.masterdata.api.ValueSetItemCreateRequest;
 import com.fmp.accounting.masterdata.api.ValueSetItemResponse;
 import com.fmp.accounting.masterdata.api.ValueSetItemUpdateRequest;
+import com.fmp.accounting.masterdata.api.ValueSetReferenceResponse;
 import com.fmp.accounting.masterdata.api.ValueSetResponse;
+import com.fmp.accounting.masterdata.api.ValueSetStatusRequest;
 import com.fmp.accounting.masterdata.domain.ValueSet;
 import com.fmp.accounting.masterdata.domain.ValueSetItem;
 import com.fmp.accounting.masterdata.infra.ValueSetItemMapper;
@@ -16,11 +18,13 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
 /**
- * 值集用例（P1-04-a 契约示例 + P2-03 扩展）：分页查询、幂等创建、值项维护。
+ * 值集用例（P1-04-a 契约示例 + P2-03 值项维护 + P2-08 引用查询与停用/删除约束）：
+ * 分页查询、幂等创建、值项维护、引用查询、停用/启用、删除。
  */
 @Service
 public class ValueSetService {
@@ -33,10 +37,14 @@ public class ValueSetService {
 
     private final ValueSetMapper valueSetMapper;
     private final ValueSetItemMapper valueSetItemMapper;
+    private final ReferenceQueryService referenceQueryService;
 
-    public ValueSetService(ValueSetMapper valueSetMapper, ValueSetItemMapper valueSetItemMapper) {
+    public ValueSetService(ValueSetMapper valueSetMapper,
+                           ValueSetItemMapper valueSetItemMapper,
+                           ReferenceQueryService referenceQueryService) {
         this.valueSetMapper = valueSetMapper;
         this.valueSetItemMapper = valueSetItemMapper;
+        this.referenceQueryService = referenceQueryService;
     }
 
     @Transactional(readOnly = true)
@@ -176,10 +184,93 @@ public class ValueSetService {
         valueSetItemMapper.deleteById(itemId);
     }
 
-    private void requireValueSetExists(Long valueSetId) {
-        if (valueSetMapper.selectById(valueSetId).isEmpty()) {
-            throw BizException.notFound("MD_VALUE_SET_NOT_FOUND", "值集不存在：id=" + valueSetId);
+    // ===== P2-08 引用查询与停用/删除约束 =====
+
+    /**
+     * 查询引用该值集的配置对象清单。
+     *
+     * <p>P2 阶段值集尚无真实业务引用方，{@link ReferenceQueryService} 当前恒返回空列表；
+     * P3 数据规则/映射接入后返回真实引用（对象类型、编码、名称与版本）。
+     */
+    @Transactional(readOnly = true)
+    public List<ValueSetReferenceResponse> listReferences(Long valueSetId) {
+        requireValueSetExists(valueSetId);
+        return referenceQueryService.listReferences(valueSetId);
+    }
+
+    /**
+     * 删除值集（P2-08，概要设计 §5.3「被引用的值集不可物理删除」）。
+     *
+     * <p>无引用才允许删除；值集整体删除同时级联删除其全部值项。
+     * 引用存在返回 409；值集不存在返回 404。
+     */
+    @Transactional
+    public void delete(Long valueSetId) {
+        requireValueSetExists(valueSetId);
+        if (!referenceQueryService.listReferences(valueSetId).isEmpty()) {
+            throw BizException.conflict("MD_VALUE_SET_REFERENCED",
+                    "值集已被引用，不可删除：id=" + valueSetId);
         }
+        valueSetItemMapper.deleteByValueSetId(valueSetId);
+        valueSetMapper.deleteById(valueSetId);
+    }
+
+    /**
+     * 停用值集（P2-08，PRD §4.4「截止日期，即值集在当日及之后不可用」）。
+     *
+     * <p>状态迁移 CAS：前置「启用中」（{@code effective_to IS NULL}），成功后
+     * {@code effective_to = 当日} 且 {@code version + 1}；重复停用或版本不匹配均返回 409。
+     *
+     * <p>说明：{@code value_set} 表无独立 status 列（本票无新 Flyway 迁移），
+     * 停用语义按 PRD §4.4 以「截止日期」表达；P3 引入真实引用后，停用值集不得再被
+     * 新配置引用，历史引用仍可读（此处留注释）。
+     */
+    @Transactional
+    public ValueSetResponse disable(Long valueSetId, ValueSetStatusRequest request) {
+        requireValueSetExists(valueSetId);
+        int rows = valueSetMapper.disable(valueSetId, request.version(), LocalDate.now());
+        if (rows == 0) {
+            throw statusConflict(valueSetId, request.version(), true);
+        }
+        return toResponse(requireValueSetExists(valueSetId));
+    }
+
+    /**
+     * 启用值集（P2-08，与停用对称）：清空 {@code effective_to} 恢复长期有效。
+     *
+     * <p>状态迁移 CAS：前置「已停用」（{@code effective_to IS NOT NULL}），
+     * 未停用或版本不匹配均返回 409。
+     */
+    @Transactional
+    public ValueSetResponse enable(Long valueSetId, ValueSetStatusRequest request) {
+        requireValueSetExists(valueSetId);
+        int rows = valueSetMapper.enable(valueSetId, request.version());
+        if (rows == 0) {
+            throw statusConflict(valueSetId, request.version(), false);
+        }
+        return toResponse(requireValueSetExists(valueSetId));
+    }
+
+    /**
+     * 状态迁移 CAS 失败判定：先区分版本冲突（409），否则为非法状态迁移（重复停用/未停用启用，409）。
+     */
+    private BizException statusConflict(Long valueSetId, Integer version, boolean disabling) {
+        var current = requireValueSetExists(valueSetId);
+        if (!current.version().equals(version)) {
+            return BizException.conflict("MD_VALUE_SET_VERSION_CONFLICT",
+                    "值集已被其他操作更新，请刷新后重试");
+        }
+        return disabling
+                ? BizException.conflict("MD_VALUE_SET_ALREADY_DISABLED",
+                        "值集已停用，不可重复停用：id=" + valueSetId)
+                : BizException.conflict("MD_VALUE_SET_ALREADY_ENABLED",
+                        "值集未停用，无需启用：id=" + valueSetId);
+    }
+
+    private ValueSet requireValueSetExists(Long valueSetId) {
+        return valueSetMapper.selectById(valueSetId)
+                .orElseThrow(() -> BizException.notFound("MD_VALUE_SET_NOT_FOUND",
+                        "值集不存在：id=" + valueSetId));
     }
 
     private ValueSetItem requireItemExists(Long valueSetId, Long itemId) {
