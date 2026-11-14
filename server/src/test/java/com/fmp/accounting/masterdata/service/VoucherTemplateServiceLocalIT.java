@@ -181,6 +181,34 @@ class VoucherTemplateServiceLocalIT {
     }
 
     @Test
+    void 冻结后子资源字段行增删改被拒409() {
+        Long templateId = createTemplate();
+        var field = voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "VALUE1", "金额", "DECIMAL", true, null, 2, "SUM", true, 10));
+        // 凭证表无冻结专用端点（status 仅冻结/解冻端点变更），此处直置 FROZEN 模拟冻结态
+        jdbcTemplate.update(
+                "UPDATE voucher_template SET status = 'FROZEN', row_version = row_version + 1 WHERE id = ?",
+                templateId);
+
+        // 子资源操作前校验父对象 DRAFT：FROZEN 后新增/更新/删除字段行一律 409
+        assertThatThrownBy(() -> voucherTemplateService.addField(templateId,
+                new VoucherTemplateFieldCreateRequest("VALUE2", "数量", "NUMBER", false, 18, null, "SUM", false, 20)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_FROZEN");
+        assertThatThrownBy(() -> voucherTemplateService.updateField(templateId, field.id(),
+                new VoucherTemplateFieldUpdateRequest(
+                        "VALUE1", "金额（本位币）", "DECIMAL", true, null, 2, "SUM", false, 20, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_FROZEN");
+        assertThatThrownBy(() -> voucherTemplateService.deleteField(templateId, field.id()))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_FROZEN");
+    }
+
+    @Test
     void 字段行乐观锁过期rowVersion返回409() {
         Long templateId = createTemplate();
         var field = voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(

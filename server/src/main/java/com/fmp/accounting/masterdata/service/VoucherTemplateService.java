@@ -145,10 +145,12 @@ public class VoucherTemplateService {
 
     /**
      * 新增字段行：同凭证表内 {@code fieldCode} 唯一（数据库唯一索引兜底并发）。
+     * 父凭证表非 DRAFT（FROZEN 内容不可变）时拒绝 409（账务红线第 5 条）。
      */
     @Transactional
     public VoucherTemplateFieldResponse addField(Long templateId, VoucherTemplateFieldCreateRequest request) {
-        requireTemplateExists(templateId);
+        var template = requireTemplateExists(templateId);
+        requireDraftForUpdate(template.status(), "MD_VOUCHER_TEMPLATE_FROZEN", "凭证表");
         validateField(request.fieldCode(), request.fieldName(), request.fieldType(),
                 request.required(), request.length(), request.precision(), request.summaryMethod());
 
@@ -174,11 +176,13 @@ public class VoucherTemplateService {
 
     /**
      * 更新字段行：乐观锁 {@code rowVersion} 条件更新（冲突 409）；改字段编码时校验新编码未被占用。
+     * 父凭证表非 DRAFT（FROZEN 内容不可变）时拒绝 409（账务红线第 5 条）。
      */
     @Transactional
     public VoucherTemplateFieldResponse updateField(Long templateId, Long fieldId,
                                                     VoucherTemplateFieldUpdateRequest request) {
-        requireTemplateExists(templateId);
+        var template = requireTemplateExists(templateId);
+        requireDraftForUpdate(template.status(), "MD_VOUCHER_TEMPLATE_FROZEN", "凭证表");
         var existing = requireFieldExists(templateId, fieldId);
         validateField(request.fieldCode(), request.fieldName(), request.fieldType(),
                 request.required(), request.length(), request.precision(), request.summaryMethod());
@@ -208,7 +212,8 @@ public class VoucherTemplateService {
 
     @Transactional
     public void deleteField(Long templateId, Long fieldId) {
-        requireTemplateExists(templateId);
+        var template = requireTemplateExists(templateId);
+        requireDraftForUpdate(template.status(), "MD_VOUCHER_TEMPLATE_FROZEN", "凭证表");
         requireFieldExists(templateId, fieldId);
         voucherTemplateFieldMapper.deleteById(fieldId);
     }

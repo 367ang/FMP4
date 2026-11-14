@@ -221,6 +221,31 @@ class FilterGroupServiceLocalIT {
                 .isEqualTo("RULE_FILTER_GROUP_FROZEN");
     }
 
+    @Test
+    void 冻结后子资源条件增删改被拒409() {
+        Long groupId = createGroup();
+        var condition = filterGroupService.addCondition(groupId, new FilterConditionCreateRequest(
+                "amount", "GE", "100.00", 10));
+        // 条件组冻结走 rule_release 专用端点，此处直置 FROZEN 模拟冻结态（内容不可变）
+        jdbcTemplate.update("UPDATE filter_group SET status = 'FROZEN' WHERE id = ?", groupId);
+
+        // 子资源操作前校验父对象 DRAFT：FROZEN 后新增/更新/删除条件一律 409
+        assertThatThrownBy(() -> filterGroupService.addCondition(groupId, new FilterConditionCreateRequest(
+                "amount", "LT", "1.00", 20)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_FILTER_GROUP_FROZEN");
+        assertThatThrownBy(() -> filterGroupService.updateCondition(groupId, condition.id(),
+                new FilterConditionUpdateRequest("amount", "LT", "1.00", 20, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_FILTER_GROUP_FROZEN");
+        assertThatThrownBy(() -> filterGroupService.deleteCondition(groupId, condition.id()))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_FILTER_GROUP_FROZEN");
+    }
+
     private Long createGroup() {
         return filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "测试条件组", null, null,
