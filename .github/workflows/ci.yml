@@ -112,11 +112,11 @@ jobs:
           fi
           git -C "$GITHUB_WORKSPACE" log --oneline -1
 
-      # 替代 actions/setup-node：runner 预装 Node 22
-      - name: Verify Node 22
+      # 替代 actions/setup-node：runner 预装 Node（Ubuntu 26 镜像为 v24，满足 >=22 即可）
+      - name: Verify Node 22+
         run: |
           echo "node: $(node -v)"
-          node -v | grep -q '^v22' || { echo "需要 Node 22，实际 $(node -v)"; exit 1; }
+          node -v | grep -qE '^v(2[2-9]|[3-9][0-9])' || { echo "需要 Node >= 22，实际 $(node -v)"; exit 1; }
 
       # 替代 pnpm/action-setup：npm 全局安装指定版本
       - name: Install pnpm
