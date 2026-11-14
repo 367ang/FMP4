@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
+import dayjs from 'dayjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ReleaseHistoryDrawer from './ReleaseHistoryDrawer';
@@ -81,7 +82,10 @@ describe('ReleaseHistoryDrawer 版本历史抽屉', () => {
     expect(screen.getByText('v1')).toBeInTheDocument();
     expect(screen.getByText('b'.repeat(64))).toBeInTheDocument();
     expect(screen.getByText('zhangsan')).toBeInTheDocument();
-    expect(screen.getByText('2026-11-14 10:30:00')).toBeInTheDocument();
+    // 组件用 dayjs 转本地时区展示：CI（UTC）与本地（+08:00）不同，
+    // 期望值按同一逻辑计算，保证断言时区无关
+    const expectedCreatedAt = dayjs('2026-11-14T10:30:00+08:00').format('YYYY-MM-DD HH:mm:ss');
+    expect(screen.getByText(expectedCreatedAt)).toBeInTheDocument();
     expect(screen.getByText('[2026-01-01, ∞)')).toBeInTheDocument();
   });
 
