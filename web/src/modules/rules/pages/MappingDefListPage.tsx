@@ -24,6 +24,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
+import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 
 /**
  * 映射定义与映射行类型（与后端契约一致）。
@@ -213,6 +214,7 @@ function MappingDefListPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<MappingDefRow | null>(null);
   const [itemsFor, setItemsFor] = useState<MappingDefRow | null>(null);
+  const [historyFor, setHistoryFor] = useState<MappingDefRow | null>(null);
   const [mappingForm] = Form.useForm<MappingFormValues>();
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -308,7 +310,7 @@ function MappingDefListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 210,
+      width: 280,
       render: (_, row) => (
         <Space size={0}>
           <Button type="link" size="small" onClick={() => openEdit(row)}>
@@ -316,6 +318,9 @@ function MappingDefListPage() {
           </Button>
           <Button type="link" size="small" onClick={() => setItemsFor(row)}>
             维护映射行
+          </Button>
+          <Button type="link" size="small" onClick={() => setHistoryFor(row)}>
+            版本历史
           </Button>
           <Popconfirm
             title="确认删除该映射定义？"
@@ -411,6 +416,14 @@ function MappingDefListPage() {
       </Modal>
 
       <MappingItemDrawer mapping={itemsFor} onClose={() => setItemsFor(null)} />
+
+      <ReleaseHistoryDrawer
+        configType="mapping_def"
+        configId={historyFor?.id}
+        configLabel={historyFor ? `${historyFor.code ?? ''} ${historyFor.name ?? ''}` : undefined}
+        open={historyFor !== null}
+        onClose={() => setHistoryFor(null)}
+      />
     </Card>
   );
 }
