@@ -52,7 +52,7 @@ class ValueSetReferenceLocalIT {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void 引用查询返回空() {
+    void 无引用值集返回空列表() {
         Long id = createValueSet();
         assertThat(valueSetService.listReferences(id)).isEmpty();
     }
