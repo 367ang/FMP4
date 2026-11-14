@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.rule.infra.ReleaseMapper">
+
+    <!-- Release 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="releaseMap" type="com.fmp.accounting.rule.domain.Release">
+        <constructor>
+            <idArg column="release_id" javaType="java.lang.Long"/>
+            <arg column="config_type" javaType="java.lang.String"/>
+            <arg column="config_id" javaType="java.lang.Long"/>
+            <arg column="version_no" javaType="java.lang.Integer"/>
+            <arg column="content_json" javaType="java.lang.String"/>
+            <arg column="content_hash" javaType="java.lang.String"/>
+            <arg column="dependency_json" javaType="java.lang.String"/>
+            <arg column="effective_from" javaType="java.time.LocalDate"/>
+            <arg column="effective_to" javaType="java.time.LocalDate"/>
+            <arg column="operator" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        release_id, config_type, config_id, version_no, content_json, content_hash,
+        dependency_json, effective_from, effective_to, operator, created_at
+    </sql>
+
+    <!-- Release 为 record，无 setter，主键由序列生成且插入后按配置线重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.rule.domain.Release">
+        INSERT INTO rule_release (
+            config_type, config_id, version_no, content_json, content_hash,
+            dependency_json, effective_from, effective_to, operator
+        ) VALUES (
+            #{configType},
+            #{configId},
+            #{versionNo},
+            #{contentJson}::jsonb,
+            #{contentHash},
+            #{dependencyJson,jdbcType=VARCHAR}::jsonb,
+            #{effectiveFrom,jdbcType=DATE},
+            #{effectiveTo,jdbcType=DATE},
+            #{operator}
+        )
+    </insert>
+
+    <select id="selectByConfig" resultMap="releaseMap">
+        SELECT <include refid="baseColumns"/>
+        FROM rule_release
+        WHERE config_type = #{configType}
+          AND config_id = #{configId}
+        ORDER BY version_no DESC
+    </select>
+
+</mapper>
