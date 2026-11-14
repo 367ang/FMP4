@@ -11,8 +11,9 @@ WORKDIR /workspace
 RUN corepack enable
 
 # 先单独拷贝依赖清单以利用层缓存；进入 web 目录执行，使 corepack 读取
-# web/package.json 的 packageManager 字段（pnpm@12.5.1），避免版本不匹配
-COPY web/package.json web/pnpm-lock.yaml ./web/
+# web/package.json 的 packageManager 字段（pnpm@12.5.1），避免版本不匹配；
+# pnpm-workspace.yaml 含 allowBuilds（esbuild 构建脚本许可），缺失会 ERR_PNPM_IGNORED_BUILDS
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./web/
 WORKDIR /workspace/web
 RUN pnpm install --frozen-lockfile
 
