@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.api;
 
+import com.fmp.accounting.rule.service.ConfigValidateService;
 import com.fmp.accounting.rule.service.RuleReleaseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -22,7 +23,8 @@ import java.util.List;
  *
  * <p>单表模型：{@code POST /api/v1/releases/freeze} 对 filter_group/mapping_def 冻结并写
  * 不可变 {@code rule_release}；{@code POST /api/v1/releases/unfreeze} 解冻回 DRAFT（不新建行）；
- * {@code GET /api/v1/releases} 返回配置线全部快照（version_no 倒序）。
+ * {@code GET /api/v1/releases} 返回配置线全部快照（version_no 倒序）；
+ * {@code POST /api/v1/releases/validate} 执行冻结前完整性校验（P2-16，只校验不落库）。
  *
  * <p>运行时不得回查“当前最新”：P3/P4 执行批次显式引用 release_id（账务红线第 4 条）。
  */
@@ -33,9 +35,12 @@ import java.util.List;
 public class RuleReleaseController {
 
     private final RuleReleaseService ruleReleaseService;
+    private final ConfigValidateService configValidateService;
 
-    public RuleReleaseController(RuleReleaseService ruleReleaseService) {
+    public RuleReleaseController(RuleReleaseService ruleReleaseService,
+                                 ConfigValidateService configValidateService) {
         this.ruleReleaseService = ruleReleaseService;
+        this.configValidateService = configValidateService;
     }
 
     @Operation(summary = "冻结配置生成不可变快照",
@@ -45,6 +50,14 @@ public class RuleReleaseController {
     @ResponseStatus(HttpStatus.CREATED)
     public ReleaseResponse freeze(@Valid @RequestBody ReleaseActionRequest request) {
         return ruleReleaseService.freeze(request.configType(), request.configId(), request.operator());
+    }
+
+    @Operation(summary = "冻结前完整性校验",
+            description = "对 filter_group/mapping_def 执行 §5.3 冻结前完整性校验（只校验不落库），"
+                    + "返回 valid 与 errors[path/rule/message] 明细；对象不存在返回 404。")
+    @PostMapping("/validate")
+    public ConfigValidationResponse validate(@Valid @RequestBody ReleaseActionRequest request) {
+        return configValidateService.validate(request.configType(), request.configId());
     }
 
     @Operation(summary = "解冻配置回草稿",

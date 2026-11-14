@@ -53,6 +53,9 @@ import java.util.stream.Collectors;
  * 前置状态 + {@code row_version} 条件更新（账务红线第 5 条）。
  *
  * <p>运行时不得回查“当前最新”：本票只提供冻结/解冻/查询 API，P3/P4 执行批次显式引用 release_id。
+ *
+ * <p>P2-16 起冻结前先执行 {@link ConfigValidateService} 完整性校验（概设 §5.3），
+ * 不通过则以 422 统一错误体（{@code details.errors}）拒绝冻结，通过才写快照 + 状态迁移。
  */
 @Service
 public class RuleReleaseService {
@@ -83,6 +86,7 @@ public class RuleReleaseService {
     private final ValueSetMapper valueSetMapper;
     private final ValueSetItemMapper valueSetItemMapper;
     private final ReleaseMapper releaseMapper;
+    private final ConfigValidateService configValidateService;
 
     public RuleReleaseService(FilterGroupMapper filterGroupMapper,
                               FilterConditionMapper filterConditionMapper,
@@ -91,7 +95,8 @@ public class RuleReleaseService {
                               MappingItemMapper mappingItemMapper,
                               ValueSetMapper valueSetMapper,
                               ValueSetItemMapper valueSetItemMapper,
-                              ReleaseMapper releaseMapper) {
+                              ReleaseMapper releaseMapper,
+                              ConfigValidateService configValidateService) {
         this.filterGroupMapper = filterGroupMapper;
         this.filterConditionMapper = filterConditionMapper;
         this.filterFieldMetaMapper = filterFieldMetaMapper;
@@ -100,6 +105,7 @@ public class RuleReleaseService {
         this.valueSetMapper = valueSetMapper;
         this.valueSetItemMapper = valueSetItemMapper;
         this.releaseMapper = releaseMapper;
+        this.configValidateService = configValidateService;
     }
 
     /**
@@ -170,15 +176,10 @@ public class RuleReleaseService {
     private ReleaseResponse freezeFilterGroup(Long configId, String operator) {
         FilterGroup group = requireGroup(configId);
         requireDraft(group.status(), "条件组", configId);
+        requireValidated("filter_group", configId);
 
         SortedSet<String> fieldNames = new TreeSet<>();
         Map<String, Object> content = buildGroupContent(group, fieldNames);
-        List<?> conditions = (List<?>) content.get("conditions");
-        List<?> subGroups = (List<?>) content.get("subGroups");
-        if (conditions.isEmpty() && subGroups.isEmpty()) {
-            throw BizException.badRequest("RULE_RELEASE_EMPTY_CONTENT",
-                    "条件组无子组/条件，请先完善配置：id=" + configId);
-        }
 
         String contentJson = toCanonical(content);
         String dependencyJson = toCanonical(buildGroupDependency(fieldNames));
@@ -248,12 +249,9 @@ public class RuleReleaseService {
     private ReleaseResponse freezeMapping(Long configId, String operator) {
         MappingDef def = requireMapping(configId);
         requireDraft(def.status(), "映射定义", configId);
+        requireValidated("mapping_def", configId);
 
         List<MappingItem> items = mappingItemMapper.selectByMappingId(configId);
-        if (items.isEmpty()) {
-            throw BizException.badRequest("RULE_RELEASE_EMPTY_CONTENT",
-                    "映射定义无映射行，请先完善配置：id=" + configId);
-        }
 
         String contentJson = toCanonical(buildMappingContent(def, items));
         String dependencyJson = toCanonical(buildMappingDependency(items));
@@ -364,6 +362,17 @@ public class RuleReleaseService {
         return mappingDefMapper.selectById(configId)
                 .orElseThrow(() -> BizException.notFound("RULE_RELEASE_CONFIG_NOT_FOUND",
                         "映射定义不存在：id=" + configId));
+    }
+
+    /**
+     * 冻结前完整性校验（P2-16）：不通过则 422 拒绝冻结并返回校验明细（{@code details.errors}）。
+     */
+    private void requireValidated(String configType, Long configId) {
+        var validation = configValidateService.validate(configType, configId);
+        if (!validation.valid()) {
+            throw BizException.unprocessable("RULE_VALIDATE_FAILED", "冻结前完整性校验未通过",
+                    Map.of("errors", List.copyOf(validation.errors())));
+        }
     }
 
     private static void requireDraft(String status, String label, Long configId) {

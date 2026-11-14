@@ -4,6 +4,7 @@ import com.fmp.accounting.masterdata.domain.ValueSet;
 import com.fmp.accounting.masterdata.domain.ValueSetItem;
 import com.fmp.accounting.masterdata.infra.ValueSetItemMapper;
 import com.fmp.accounting.masterdata.infra.ValueSetMapper;
+import com.fmp.accounting.rule.api.ConfigValidationError;
 import com.fmp.accounting.rule.api.FilterConditionCreateRequest;
 import com.fmp.accounting.rule.api.FilterGroupCreateRequest;
 import com.fmp.accounting.rule.api.MappingDefCreateRequest;
@@ -121,15 +122,23 @@ class RuleReleaseServiceLocalIT {
                 LocalDate.of(2026, 1, 1), null)).id();
         assertThatThrownBy(() -> ruleReleaseService.freeze("filter_group", groupId, null))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_RELEASE_EMPTY_CONTENT");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_VALIDATE_FAILED");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("RULE_VALIDATE_EMPTY"));
+                });
 
         Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
                 randomCode(), "空映射", null, LocalDate.of(2026, 1, 1), null)).id();
         assertThatThrownBy(() -> ruleReleaseService.freeze("mapping_def", mappingId, null))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_RELEASE_EMPTY_CONTENT");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_VALIDATE_FAILED");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("RULE_VALIDATE_EMPTY"));
+                });
     }
 
     @Test
@@ -196,6 +205,14 @@ class RuleReleaseServiceLocalIT {
         valueSetItemMapper.insert(new ValueSetItem(null, valueSetId, "DR", "借方", 1, true,
                 LocalDate.of(2026, 1, 1), null, null, null, null));
         return valueSetId;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ConfigValidationError> errorsOf(BizException e) {
+        assertThat(e.getDetails()).isNotNull();
+        Object errors = e.getDetails().get("errors");
+        assertThat(errors).isInstanceOf(List.class);
+        return (List<ConfigValidationError>) errors;
     }
 
     private static String randomCode() {
