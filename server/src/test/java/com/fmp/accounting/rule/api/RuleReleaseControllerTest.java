@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.api;
 
+import com.fmp.accounting.rule.service.ConfigValidateService;
 import com.fmp.accounting.rule.service.RuleReleaseService;
 import com.fmp.accounting.shared.api.BizException;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 规则发布快照端点契约测试（P2-14）：freeze/unfreeze/releases 端点、请求体校验、统一错误体。
+ * 规则发布快照端点契约测试（P2-14；P2-16 增加 /validate 与 freeze 422 结构）。
  */
 @WebMvcTest(controllers = RuleReleaseController.class, excludeAutoConfiguration = MybatisAutoConfiguration.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -36,6 +38,9 @@ class RuleReleaseControllerTest {
 
     @MockitoBean
     private RuleReleaseService ruleReleaseService;
+
+    @MockitoBean
+    private ConfigValidateService configValidateService;
 
     @Test
     void 冻结返回201与快照结构() throws Exception {
@@ -71,6 +76,54 @@ class RuleReleaseControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
                 .andExpect(jsonPath("$.details.fields.configType").isString());
+    }
+
+    @Test
+    void 校验通过返回200与valid结构() throws Exception {
+        when(configValidateService.validate("filter_group", 1L))
+                .thenReturn(new ConfigValidationResponse(true, List.of()));
+
+        mockMvc.perform(post("/api/v1/releases/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"configType\":\"filter_group\",\"configId\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.errors").isEmpty());
+    }
+
+    @Test
+    void 校验不通过返回200与错误明细结构() throws Exception {
+        when(configValidateService.validate("filter_group", 1L))
+                .thenReturn(new ConfigValidationResponse(false, List.of(
+                        new ConfigValidationError("filter_condition[0].fieldName",
+                                "RULE_VALIDATE_FIELD_NOT_ALLOWED", "字段名不在元数据白名单内：x"))));
+
+        mockMvc.perform(post("/api/v1/releases/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"configType\":\"filter_group\",\"configId\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.errors[0].path").value("filter_condition[0].fieldName"))
+                .andExpect(jsonPath("$.errors[0].rule").value("RULE_VALIDATE_FIELD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.errors[0].message").isString());
+    }
+
+    @Test
+    void 冻结前校验不通过返回422统一错误体() throws Exception {
+        when(ruleReleaseService.freeze(eq("filter_group"), eq(1L), any()))
+                .thenThrow(BizException.unprocessable("RULE_VALIDATE_FAILED", "冻结前完整性校验未通过",
+                        Map.of("errors", List.of(new ConfigValidationError("filter_group",
+                                "RULE_VALIDATE_EMPTY", "条件组无子组/条件，请先完善配置：id=1")))));
+
+        mockMvc.perform(post("/api/v1/releases/freeze")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"configType\":\"filter_group\",\"configId\":1}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("RULE_VALIDATE_FAILED"))
+                .andExpect(jsonPath("$.message").value("冻结前完整性校验未通过"))
+                .andExpect(jsonPath("$.details.errors[0].path").value("filter_group"))
+                .andExpect(jsonPath("$.details.errors[0].rule").value("RULE_VALIDATE_EMPTY"))
+                .andExpect(jsonPath("$.details.errors[0].message").isString());
     }
 
     @Test
