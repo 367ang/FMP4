@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
+  Alert,
   Button,
   Card,
   Drawer,
@@ -23,7 +24,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { httpClient } from '@/api/client';
+import { ApiError, httpClient } from '@/api/client';
 
 /**
  * 凭证表与字段行类型（与后端契约一致）。
@@ -174,6 +175,24 @@ function parsePage(search: URLSearchParams): { page: number; pageSize: number } 
   };
 }
 
+/** 从统一错误体提取校验明细（details.errors），无明细时退回 message */
+function extractErrorMessages(error: unknown): string[] {
+  if (error instanceof ApiError) {
+    const errors = error.details?.errors;
+    if (Array.isArray(errors)) {
+      return errors.map((item) => {
+        if (item && typeof item === 'object') {
+          const e = item as { fieldCode?: string; message?: string };
+          return e.fieldCode ? `${e.fieldCode}：${e.message ?? ''}` : (e.message ?? '');
+        }
+        return String(item);
+      });
+    }
+    return [error.message];
+  }
+  return [error instanceof Error ? error.message : String(error)];
+}
+
 interface TemplateFormValues {
   code: string;
   name: string;
@@ -192,6 +211,7 @@ function VoucherTemplateListPage() {
   const [editing, setEditing] = useState<VoucherTemplateRow | null>(null);
   const [fieldsFor, setFieldsFor] = useState<VoucherTemplateRow | null>(null);
   const [templateForm] = Form.useForm<TemplateFormValues>();
+  const [templateError, setTemplateError] = useState<string[]>([]);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -208,7 +228,7 @@ function VoucherTemplateListPage() {
       closeForm();
       queryClient.invalidateQueries({ queryKey: ['voucherTemplates'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: unknown) => setTemplateError(extractErrorMessages(error)),
   });
 
   const updateMutation = useMutation({
@@ -218,7 +238,7 @@ function VoucherTemplateListPage() {
       closeForm();
       queryClient.invalidateQueries({ queryKey: ['voucherTemplates'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: unknown) => setTemplateError(extractErrorMessages(error)),
   });
 
   const deleteMutation = useMutation({
@@ -233,6 +253,7 @@ function VoucherTemplateListPage() {
   const closeForm = () => {
     setFormOpen(false);
     setEditing(null);
+    setTemplateError([]);
     templateForm.resetFields();
   };
 
@@ -386,6 +407,23 @@ function VoucherTemplateListPage() {
         confirmLoading={createMutation.isPending || updateMutation.isPending}
         destroyOnHidden
       >
+        {templateError.length > 0 && (
+          <Alert
+            type="error"
+            showIcon
+            closable
+            onClose={() => setTemplateError([])}
+            style={{ marginTop: 16 }}
+            message="凭证表保存失败"
+            description={
+              <ul style={{ margin: 0, paddingLeft: 20 }}>
+                {templateError.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            }
+          />
+        )}
         <TemplateForm
           form={templateForm}
           editing={editing}
@@ -466,7 +504,9 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
   const queryClient = useQueryClient();
   const [fieldForm] = Form.useForm<FieldFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [fieldError, setFieldError] = useState<string[]>([]);
   const [messageApi, messageContextHolder] = message.useMessage();
+  const fieldType = Form.useWatch('fieldType', fieldForm) as string | undefined;
 
   const templateId = template?.id;
 
@@ -481,9 +521,10 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
     onSuccess: () => {
       messageApi.success('字段行已添加', 1);
       fieldForm.resetFields();
+      setFieldError([]);
       queryClient.invalidateQueries({ queryKey: ['voucherTemplateFields', templateId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: unknown) => setFieldError(extractErrorMessages(error)),
   });
 
   const updateMutation = useMutation({
@@ -493,9 +534,10 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
       messageApi.success('字段行已更新', 1);
       fieldForm.resetFields();
       setEditingId(null);
+      setFieldError([]);
       queryClient.invalidateQueries({ queryKey: ['voucherTemplateFields', templateId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: unknown) => setFieldError(extractErrorMessages(error)),
   });
 
   const deleteMutation = useMutation({
@@ -529,6 +571,7 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
 
   const startEdit = (field: VoucherTemplateFieldRow) => {
     setEditingId(field.id ?? null);
+    setFieldError([]);
     fieldForm.setFieldsValue({
       fieldCode: field.fieldCode,
       fieldName: field.fieldName,
@@ -609,6 +652,23 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
       width={1080}
     >
       {messageContextHolder}
+      {fieldError.length > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          closable
+          onClose={() => setFieldError([])}
+          style={{ marginBottom: 16 }}
+          message="字段行保存失败"
+          description={
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {fieldError.map((item, index) => (
+                <li key={index}>{item}</li>
+              ))}
+            </ul>
+          }
+        />
+      )}
       <Form<FieldFormValues>
         form={fieldForm}
         layout="inline"
@@ -627,10 +687,22 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
         <Form.Item label="必输" name="required" valuePropName="checked" initialValue={false}>
           <Switch />
         </Form.Item>
-        <Form.Item label="长度" name="length">
+        <Form.Item
+          label="长度"
+          name="length"
+          rules={
+            fieldType === 'CHAR' || fieldType === 'NUMBER'
+              ? [{ required: true, message: `${FIELD_TYPE_LABELS[fieldType]} 类型须配置长度` }]
+              : undefined
+          }
+        >
           <InputNumber min={1} style={{ width: 80 }} />
         </Form.Item>
-        <Form.Item label="精度" name="precision">
+        <Form.Item
+          label="精度"
+          name="precision"
+          rules={fieldType === 'DECIMAL' ? [{ required: true, message: 'DECIMAL 类型须配置精度' }] : undefined}
+        >
           <InputNumber min={0} style={{ width: 80 }} />
         </Form.Item>
         <Form.Item label="汇总方式" name="summaryMethod">
@@ -652,6 +724,7 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
                 htmlType="button"
                 onClick={() => {
                   setEditingId(null);
+                  setFieldError([]);
                   fieldForm.resetFields();
                 }}
               >
