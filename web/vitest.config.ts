@@ -2,6 +2,10 @@ import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+// CI runner 仅 2 vCPU：threads 池多 worker 并行 antd 组件测试会大面积超时，
+// 改用单 forks 顺序执行 + 放宽超时；本地多核保持 threads 池 + 4 workers 快跑。
+const isCI = !!process.env.CI;
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -14,13 +18,12 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/tests/setup.ts',
     css: false,
-    // 全量测试文件较多（19+），forks 进程池在 macOS 上并发运行 antd 组件测试易出现
-    // 偶发超时/竞态；threads 池复用线程、调度更稳，实测 110 用例稳定通过。
-    pool: 'threads',
-    // antd 组件测试单用例可达 7~15s：限制并发 worker 降低 CPU 争抢，并放宽全局用例超时，
-    // 避免全量并发时偶发超时假失败（个别用例显式声明 timeout 不受全局值影响）。
-    maxWorkers: 4,
-    testTimeout: 30000,
+    // 本地：forks 进程池在 macOS 上并发运行 antd 组件测试易出现偶发超时/竞态，
+    // threads 池复用线程、调度更稳；antd 组件测试单用例可达 7~15s，限制并发降 CPU 争抢。
+    pool: isCI ? 'forks' : 'threads',
+    maxWorkers: isCI ? 1 : 4,
+    testTimeout: isCI ? 120000 : 30000,
+    hookTimeout: isCI ? 60000 : 30000,
     // e2e/ 为 Playwright 用例（pnpm e2e 运行），不纳入 Vitest 收集范围
     exclude: ['**/node_modules/**', '**/e2e/**'],
   },
