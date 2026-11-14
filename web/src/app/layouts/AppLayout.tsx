@@ -18,9 +18,28 @@ const { Sider, Header, Content } = Layout;
 
 const MENU_ITEMS: MenuProps['items'] = [
   { key: '/', icon: <HomeOutlined />, label: '首页' },
-  { key: '/masterdata', icon: <DatabaseOutlined />, label: '基础管理' },
+  {
+    key: 'masterdata-group',
+    icon: <DatabaseOutlined />,
+    label: '基础管理',
+    children: [
+      { key: '/masterdata', label: '概览' },
+      { key: '/masterdata/subjects', label: '科目管理' },
+      { key: '/masterdata/value-sets', label: '值集管理' },
+      { key: '/masterdata/voucher-templates', label: '凭证表' },
+    ],
+  },
+  {
+    key: 'rules-group',
+    icon: <SettingOutlined />,
+    label: '会计引擎',
+    children: [
+      { key: '/rules', label: '概览' },
+      { key: '/rules/filter-groups', label: '条件组' },
+      { key: '/rules/mappings', label: '映射定义' },
+    ],
+  },
   { key: '/ingestion', icon: <ImportOutlined />, label: '数据引擎' },
-  { key: '/rules', icon: <SettingOutlined />, label: '会计引擎' },
   { key: '/accounting', icon: <AccountBookOutlined />, label: '账务处理' },
   { key: '/reports', icon: <FileSearchOutlined />, label: '查询报表' },
   { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
@@ -56,7 +75,12 @@ function AppLayout() {
           mode="inline"
           items={MENU_ITEMS}
           selectedKeys={[location.pathname]}
-          onClick={({ key }) => navigate(key)}
+          // 子路由（如 /masterdata/subjects）自动展开对应父菜单组
+          defaultOpenKeys={[location.pathname.split('/')[1] + '-group']}
+          onClick={({ key }) => {
+            // 父组 key（*-group）仅展开/收起，不导航
+            if (!key.endsWith('-group')) navigate(key);
+          }}
         />
       </Sider>
       <Layout>
