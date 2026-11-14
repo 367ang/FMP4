@@ -34,7 +34,7 @@ jobs:
         env:
           POSTGRES_DB: fmp_dev
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: fmp4_ci
         ports:
           - 5432:5432
         options: >-
@@ -45,7 +45,7 @@ jobs:
     env:
       DB_URL: jdbc:postgresql://localhost:5432/fmp_dev
       DB_USERNAME: postgres
-      DB_PASSWORD: postgres
+      DB_PASSWORD: fmp4_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -74,6 +74,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
+          version: 12.5.1
           run_install: false
 
       - name: Setup Node 22（pnpm 缓存）
