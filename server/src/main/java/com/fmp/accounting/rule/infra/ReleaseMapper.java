@@ -29,4 +29,12 @@ public interface ReleaseMapper {
      */
     List<Release> selectByConfig(@Param("configType") String configType,
                                  @Param("configId") Long configId);
+
+    /**
+     * 查询某配置线已有最大版本号（冻结时计算下一个 {@code version_no} 用）。
+     *
+     * @return 最大版本号；该配置线尚无快照时为 {@code null}
+     */
+    Integer selectMaxVersionNo(@Param("configType") String configType,
+                               @Param("configId") Long configId);
 }

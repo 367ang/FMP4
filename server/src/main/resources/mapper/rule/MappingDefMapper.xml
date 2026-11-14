@@ -95,4 +95,15 @@
         WHERE id = #{id}
     </delete>
 
+    <!-- 状态迁移 CAS：前置状态 + row_version 双条件，成功则 row_version + 1（账务红线第 5 条） -->
+    <update id="updateStatus">
+        UPDATE mapping_def
+        SET status      = #{toStatus},
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND status = #{fromStatus}
+          AND row_version = #{rowVersion}
+    </update>
+
 </mapper>

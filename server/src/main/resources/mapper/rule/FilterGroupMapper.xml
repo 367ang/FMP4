@@ -86,6 +86,13 @@
         WHERE parent_group_id = #{parentGroupId}
     </select>
 
+    <select id="selectByParentGroupId" resultMap="filterGroupMap">
+        SELECT <include refid="baseColumns"/>
+        FROM filter_group
+        WHERE parent_group_id = #{parentGroupId}
+        ORDER BY id
+    </select>
+
     <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条） -->
     <update id="update" parameterType="com.fmp.accounting.rule.domain.FilterGroup">
         UPDATE filter_group
@@ -106,5 +113,16 @@
         DELETE FROM filter_group
         WHERE id = #{id}
     </delete>
+
+    <!-- 状态迁移 CAS：前置状态 + row_version 双条件，成功则 row_version + 1（账务红线第 5 条） -->
+    <update id="updateStatus">
+        UPDATE filter_group
+        SET status      = #{toStatus},
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND status = #{fromStatus}
+          AND row_version = #{rowVersion}
+    </update>
 
 </mapper>
