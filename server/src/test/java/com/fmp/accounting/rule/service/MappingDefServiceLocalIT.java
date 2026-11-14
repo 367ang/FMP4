@@ -6,6 +6,7 @@ import com.fmp.accounting.rule.api.MappingDefCreateRequest;
 import com.fmp.accounting.rule.api.MappingDefUpdateRequest;
 import com.fmp.accounting.rule.api.MappingItemCreateRequest;
 import com.fmp.accounting.rule.api.MappingItemUpdateRequest;
+import com.fmp.accounting.rule.api.MappingValidationError;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.support.TestTags;
 import org.junit.jupiter.api.Tag;
@@ -17,6 +18,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,36 +122,58 @@ class MappingDefServiceLocalIT {
         assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "amount", "SOURCE", null, null, null, null, null, null)))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_MAPPING_ITEM_SOURCE_FIELD_REQUIRED");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err -> {
+                        assertThat(err.targetField()).isEqualTo("amount");
+                        assertThat(err.rule()).isEqualTo("SOURCE_FIELD_REQUIRED");
+                    });
+                });
 
         // CONSTANT 缺 constantValue
         assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "currency", "CONSTANT", null, null, null, null, null, null)))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_MAPPING_ITEM_CONSTANT_VALUE_REQUIRED");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("CONSTANT_VALUE_REQUIRED"));
+                });
 
         // VALUESET 缺 valueSetId
         assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "direction", "VALUESET", null, null, null, null, null, null)))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_MAPPING_ITEM_VALUE_SET_REQUIRED");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("VALUE_SET_REQUIRED"));
+                });
 
         // CONCAT 缺 concatOrder
         assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "biz_no", "CONCAT", "prefix", null, null, null, null, null)))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_MAPPING_ITEM_CONCAT_ORDER_REQUIRED");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("CONCAT_ORDER_REQUIRED"));
+                });
 
         // 非法取值方式
         assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "amount", "SCRIPT", "pay_amount", null, null, null, null, null)))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_MAPPING_ITEM_INVALID_METHOD");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("VALUE_METHOD_INVALID"));
+                });
     }
 
     @Test
@@ -160,8 +184,12 @@ class MappingDefServiceLocalIT {
         assertThatThrownBy(() -> mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "direction", "VALUESET", null, null, 99999999L, null, null, null)))
                 .isInstanceOf(BizException.class)
-                .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_MAPPING_VALUE_SET_NOT_FOUND");
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_ITEM_INVALID");
+                    assertThat(errorsOf(be)).anySatisfy(err ->
+                            assertThat(err.rule()).isEqualTo("VALUE_SET_NOT_FOUND"));
+                });
 
         // 真实值集：VALUESET 可保存
         Long valueSetId = createValueSet();
@@ -188,6 +216,14 @@ class MappingDefServiceLocalIT {
     private Long createMapping() {
         return mappingDefService.create(new MappingDefCreateRequest(
                 randomCode(), "测试映射", null, LocalDate.of(2026, 1, 1), null)).id();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<MappingValidationError> errorsOf(BizException e) {
+        assertThat(e.getDetails()).isNotNull();
+        Object errors = e.getDetails().get("errors");
+        assertThat(errors).isInstanceOf(List.class);
+        return (List<MappingValidationError>) errors;
     }
 
     private Long createValueSet() {

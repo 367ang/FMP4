@@ -24,13 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 映射定义端点（P2-12，映射表格行编辑构件 CRUD）。
+ * 映射定义端点（P2-12 映射表格行编辑构件 CRUD；P2-13 校验端点）。
  *
  * <p>头：分页 {@code page/pageSize} + code/name 模糊；创建/更新/删除；
  * 更新携带 {@code rowVersion} 乐观锁（冲突 409）。
  *
  * <p>映射行为子资源：{@code GET/POST /api/v1/mappings/{id}/items}、
  * {@code PUT/DELETE /api/v1/mappings/{id}/items/{itemId}}。
+ *
+ * <p>校验：{@code POST /api/v1/mappings/{id}/validate} 只校验不落库（P2-16 冻结前校验预留）。
  */
 @Tag(name = "mappings", description = "规则配置 · 映射定义")
 @RestController
@@ -127,5 +129,14 @@ public class MappingDefController {
             @Parameter(description = "映射定义 ID", example = "1") @PathVariable Long id,
             @Parameter(description = "映射行 ID", example = "10") @PathVariable Long itemId) {
         mappingDefService.deleteItem(id, itemId);
+    }
+
+    @Operation(summary = "校验映射定义完整性",
+            description = "只校验不落库（为冻结前校验预留）：覆盖有效期、取值方式联动缺失与重复目标列，"
+                    + "返回命中的校验错误明细（valid=false 时 errors 非空）。")
+    @PostMapping("/mappings/{id}/validate")
+    public MappingValidationResponse validate(
+            @Parameter(description = "映射定义 ID", example = "1") @PathVariable Long id) {
+        return mappingDefService.validate(id);
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -185,5 +186,38 @@ class MappingDefControllerTest {
         mockMvc.perform(delete("/api/v1/mappings/1/items/10"))
                 .andExpect(status().isNoContent());
         verify(mappingDefService).deleteItem(1L, 10L);
+    }
+
+    @Test
+    void 校验端点返回命中明细结构() throws Exception {
+        var errors = List.of(new MappingValidationError(null, "amount", "SOURCE_FIELD_REQUIRED",
+                "取值方式 SOURCE 需要来源字段 sourceField"));
+        when(mappingDefService.validate(1L)).thenReturn(new MappingValidationResponse(false, errors));
+
+        mockMvc.perform(post("/api/v1/mappings/1/validate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.errors[0].itemId").isEmpty())
+                .andExpect(jsonPath("$.errors[0].targetField").value("amount"))
+                .andExpect(jsonPath("$.errors[0].rule").value("SOURCE_FIELD_REQUIRED"))
+                .andExpect(jsonPath("$.errors[0].message").isString());
+    }
+
+    @Test
+    void 新增映射行来源缺失返回422统一错误体() throws Exception {
+        when(mappingDefService.addItem(eq(1L), any()))
+                .thenThrow(BizException.unprocessable("RULE_MAPPING_ITEM_INVALID", "映射行校验失败",
+                        Map.of("errors", List.of(new MappingValidationError(null, "amount",
+                                "SOURCE_FIELD_REQUIRED", "取值方式 SOURCE 需要来源字段 sourceField")))));
+
+        mockMvc.perform(post("/api/v1/mappings/1/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetField\":\"amount\",\"valueMethod\":\"SOURCE\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("RULE_MAPPING_ITEM_INVALID"))
+                .andExpect(jsonPath("$.message").value("映射行校验失败"))
+                .andExpect(jsonPath("$.details.errors[0].targetField").value("amount"))
+                .andExpect(jsonPath("$.details.errors[0].rule").value("SOURCE_FIELD_REQUIRED"))
+                .andExpect(jsonPath("$.details.errors[0].message").isString());
     }
 }

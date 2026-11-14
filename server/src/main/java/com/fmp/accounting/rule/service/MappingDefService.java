@@ -7,6 +7,8 @@ import com.fmp.accounting.rule.api.MappingDefUpdateRequest;
 import com.fmp.accounting.rule.api.MappingItemCreateRequest;
 import com.fmp.accounting.rule.api.MappingItemResponse;
 import com.fmp.accounting.rule.api.MappingItemUpdateRequest;
+import com.fmp.accounting.rule.api.MappingValidationError;
+import com.fmp.accounting.rule.api.MappingValidationResponse;
 import com.fmp.accounting.rule.domain.MappingDef;
 import com.fmp.accounting.rule.domain.MappingItem;
 import com.fmp.accounting.rule.infra.MappingDefMapper;
@@ -19,16 +21,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * 映射定义用例（P2-12）：映射头 CRUD + 映射行 CRUD。
+ * 映射定义用例（P2-12 头行 CRUD；P2-13 保存校验与 /validate）。
  *
  * <p>映射定义是数据规则/会计规则的目标字段取值构件（概要设计 §5.1：值集 → 映射 → 数据规则）；
  * 映射行逐目标字段描述取值方式（概要设计 §4.3 映射表格行编辑）。
  *
- * <p>取值方式与对应字段联动校验（本期只存不解释）：
+ * <p>取值方式与对应字段联动校验（P2-13 保存路径与 /validate 共用，命中返回 422 明细）：
  * <ul>
  *   <li>SOURCE：{@code sourceField} 必填；</li>
  *   <li>CONSTANT：{@code constantValue} 必填；</li>
@@ -160,14 +165,15 @@ public class MappingDefService {
     }
 
     /**
-     * 新增映射行：取值方式与对应字段联动校验；{@code targetField} 同一映射内唯一
-     * （数据库唯一索引兜底，冲突 409）。
+     * 新增映射行：取值方式与对应字段联动校验（命中 422 明细）；{@code targetField} 同一映射内
+     * 服务层先查重给出友好 422（数据库唯一索引兜底并发，冲突 409）。
      */
     @Transactional
     public MappingItemResponse addItem(Long mappingId, MappingItemCreateRequest request) {
         requireDefExists(mappingId);
-        var fields = validateItem(request.targetField(), request.valueMethod(), request.sourceField(),
+        var fields = validateItem(null, request.targetField(), request.valueMethod(), request.sourceField(),
                 request.constantValue(), request.valueSetId(), request.symbol(), request.concatOrder());
+        ensureTargetFieldUnique(mappingId, null, request.targetField().trim());
         var item = new MappingItem(null, mappingId, request.targetField().trim(), request.valueMethod(),
                 fields.sourceField(), fields.constantValue(), fields.valueSetId(), fields.symbol(),
                 fields.concatOrder(), request.displayOrder() == null ? 0 : request.displayOrder(),
@@ -175,21 +181,23 @@ public class MappingDefService {
         try {
             return toItemResponse(mappingItemMapper.insert(item));
         } catch (DuplicateKeyException e) {
-            // 唯一约束 (mapping_id, target_field) 冲突兜底
+            // 唯一约束 (mapping_id, target_field) 冲突兜底（并发窗口）
             throw BizException.conflict("RULE_MAPPING_ITEM_TARGET_FIELD_DUPLICATED",
                     "同一映射内目标字段已存在：" + request.targetField());
         }
     }
 
     /**
-     * 更新映射行：乐观锁 {@code rowVersion} 条件更新（冲突 409）；取值方式联动校验同创建。
+     * 更新映射行：乐观锁 {@code rowVersion} 条件更新（冲突 409）；取值方式联动校验同创建，
+     * 目标字段查重排除自身。
      */
     @Transactional
     public MappingItemResponse updateItem(Long mappingId, Long itemId, MappingItemUpdateRequest request) {
         requireDefExists(mappingId);
         var existing = requireItemExists(mappingId, itemId);
-        var fields = validateItem(request.targetField(), request.valueMethod(), request.sourceField(),
+        var fields = validateItem(itemId, request.targetField(), request.valueMethod(), request.sourceField(),
                 request.constantValue(), request.valueSetId(), request.symbol(), request.concatOrder());
+        ensureTargetFieldUnique(mappingId, itemId, request.targetField().trim());
         var updated = new MappingItem(itemId, mappingId, request.targetField().trim(), request.valueMethod(),
                 fields.sourceField(), fields.constantValue(), fields.valueSetId(), fields.symbol(),
                 fields.concatOrder(), request.displayOrder() == null ? existing.displayOrder() : request.displayOrder(),
@@ -201,7 +209,7 @@ public class MappingDefService {
                         "映射行已被其他操作更新，请刷新后重试");
             }
         } catch (DuplicateKeyException e) {
-            // 唯一约束 (mapping_id, target_field) 冲突兜底
+            // 唯一约束 (mapping_id, target_field) 冲突兜底（并发窗口）
             throw BizException.conflict("RULE_MAPPING_ITEM_TARGET_FIELD_DUPLICATED",
                     "同一映射内目标字段已存在：" + request.targetField());
         }
@@ -215,68 +223,160 @@ public class MappingDefService {
         mappingItemMapper.deleteById(itemId);
     }
 
+    /**
+     * 校验映射定义完整性（P2-13，为 P2-16 冻结前校验预留）：只校验不落库。
+     *
+     * <p>覆盖有效期（{@code effectiveFrom <= effectiveTo}，空失效日=长期有效）、
+     * 每个映射行的取值方式联动缺失、同一映射内目标字段重复；
+     * {@code valid=false} 时返回全部命中明细（映射头级错误的 {@code itemId/targetField} 为 {@code null}）。
+     */
+    @Transactional(readOnly = true)
+    public MappingValidationResponse validate(Long id) {
+        MappingDef def = requireDefExists(id);
+        List<MappingItem> items = mappingItemMapper.selectByMappingId(id);
+        List<MappingValidationError> errors = new ArrayList<>();
+
+        if (def.effectiveFrom() != null && def.effectiveTo() != null
+                && def.effectiveFrom().isAfter(def.effectiveTo())) {
+            errors.add(new MappingValidationError(null, null, "INVALID_PERIOD",
+                    "有效期须满足 effectiveFrom <= effectiveTo"));
+        }
+
+        for (MappingItem item : items) {
+            boolean valueSetExists = item.valueSetId() != null
+                    && valueSetMapper.selectById(item.valueSetId()).isPresent();
+            errors.addAll(collectItemErrors(item.id(), item.targetField(), item.valueMethod(),
+                    item.sourceField(), item.constantValue(), item.valueSetId(), valueSetExists,
+                    item.concatOrder()));
+        }
+        errors.addAll(collectDuplicateTargetErrors(items));
+        return MappingValidationResponse.of(errors);
+    }
+
     // ===== 私有辅助 =====
 
     /**
-     * 取值方式与对应字段联动校验（本期只存不解释）。
+     * 取值方式与对应字段联动校验（P2-13：命中错误汇总为 422 统一错误体 details.errors）。
      *
      * <p>返回归一化后的非关联字段集合：非当前取值方式使用的字段统一落 NULL；
      * {@code symbol} 为预留列，任意方式均可携带（去除首尾空白，空则存 NULL）。
      */
-    private NormalizedItem validateItem(String targetField, String valueMethod, String sourceField,
+    private NormalizedItem validateItem(Long itemId, String targetField, String valueMethod, String sourceField,
                                         String constantValue, Long valueSetId, String symbol,
                                         Integer concatOrder) {
-        if (targetField == null || targetField.isBlank()) {
-            throw BizException.badRequest("RULE_MAPPING_ITEM_TARGET_FIELD_REQUIRED",
-                    "目标字段名不能为空");
-        }
-        if (!VALUE_METHODS.contains(valueMethod)) {
-            throw BizException.badRequest("RULE_MAPPING_ITEM_INVALID_METHOD",
-                    "valueMethod 须为 SOURCE/CONSTANT/VALUESET/CONCAT 之一：" + valueMethod);
-        }
         String source = trimToNull(sourceField);
         String constant = trimToNull(constantValue);
         String sym = trimToNull(symbol);
+        boolean valueSetExists = valueSetId != null && valueSetMapper.selectById(valueSetId).isPresent();
+        List<MappingValidationError> errors = collectItemErrors(itemId, targetField, valueMethod,
+                source, constant, valueSetId, valueSetExists, concatOrder);
+        if (!errors.isEmpty()) {
+            throw BizException.unprocessable("RULE_MAPPING_ITEM_INVALID", "映射行校验失败",
+                    Map.of("errors", errors));
+        }
         return switch (valueMethod) {
+            case "SOURCE" -> new NormalizedItem(source, null, null, sym, null);
+            case "CONSTANT" -> new NormalizedItem(null, constant, null, sym, null);
+            case "VALUESET" -> new NormalizedItem(null, null, valueSetId, sym, null);
+            case "CONCAT" -> new NormalizedItem(source, null, null, sym, concatOrder);
+            // valueMethod 非法时 collectItemErrors 已收集 VALUE_METHOD_INVALID 并抛出，不会走到这里
+            default -> throw new IllegalStateException("未预期的取值方式：" + valueMethod);
+        };
+    }
+
+    /**
+     * 收集单条映射行的校验错误（保存路径与 /validate 共用，纯函数）。
+     *
+     * <p>{@code sourceField/constantValue} 已由调用方 trimToNull；{@code valueSetExists}
+     * 仅对 VALUESET 有意义（{@code valueSetId != null} 且值集存在）。
+     */
+    private static List<MappingValidationError> collectItemErrors(Long itemId, String targetField,
+                                                                  String valueMethod, String sourceField,
+                                                                  String constantValue, Long valueSetId,
+                                                                  boolean valueSetExists, Integer concatOrder) {
+        List<MappingValidationError> errors = new ArrayList<>();
+        String target = targetField == null ? "" : targetField.trim();
+        if (targetField == null || targetField.isBlank()) {
+            errors.add(new MappingValidationError(itemId, target, "TARGET_FIELD_REQUIRED",
+                    "目标字段名不能为空"));
+        }
+        if (!VALUE_METHODS.contains(valueMethod)) {
+            errors.add(new MappingValidationError(itemId, target, "VALUE_METHOD_INVALID",
+                    "valueMethod 须为 SOURCE/CONSTANT/VALUESET/CONCAT 之一：" + valueMethod));
+            return errors;
+        }
+        switch (valueMethod) {
             case "SOURCE" -> {
-                if (source == null) {
-                    throw BizException.badRequest("RULE_MAPPING_ITEM_SOURCE_FIELD_REQUIRED",
-                            "取值方式 SOURCE 需要来源字段 sourceField");
+                if (sourceField == null) {
+                    errors.add(new MappingValidationError(itemId, target, "SOURCE_FIELD_REQUIRED",
+                            "取值方式 SOURCE 需要来源字段 sourceField"));
                 }
-                yield new NormalizedItem(source, null, null, sym, null);
             }
             case "CONSTANT" -> {
-                if (constant == null) {
-                    throw BizException.badRequest("RULE_MAPPING_ITEM_CONSTANT_VALUE_REQUIRED",
-                            "取值方式 CONSTANT 需要常数值 constantValue");
+                if (constantValue == null) {
+                    errors.add(new MappingValidationError(itemId, target, "CONSTANT_VALUE_REQUIRED",
+                            "取值方式 CONSTANT 需要常数值 constantValue"));
                 }
-                yield new NormalizedItem(null, constant, null, sym, null);
             }
             case "VALUESET" -> {
                 if (valueSetId == null) {
-                    throw BizException.badRequest("RULE_MAPPING_ITEM_VALUE_SET_REQUIRED",
-                            "取值方式 VALUESET 需要值集 valueSetId");
+                    errors.add(new MappingValidationError(itemId, target, "VALUE_SET_REQUIRED",
+                            "取值方式 VALUESET 需要值集 valueSetId"));
+                } else if (!valueSetExists) {
+                    errors.add(new MappingValidationError(itemId, target, "VALUE_SET_NOT_FOUND",
+                            "值集不存在：id=" + valueSetId));
                 }
-                if (valueSetMapper.selectById(valueSetId).isEmpty()) {
-                    throw BizException.badRequest("RULE_MAPPING_VALUE_SET_NOT_FOUND",
-                            "值集不存在：id=" + valueSetId);
-                }
-                yield new NormalizedItem(null, null, valueSetId, sym, null);
             }
             case "CONCAT" -> {
-                if (source == null) {
-                    throw BizException.badRequest("RULE_MAPPING_ITEM_SOURCE_FIELD_REQUIRED",
-                            "取值方式 CONCAT 需要来源字段 sourceField");
+                if (sourceField == null) {
+                    errors.add(new MappingValidationError(itemId, target, "SOURCE_FIELD_REQUIRED",
+                            "取值方式 CONCAT 需要来源字段 sourceField"));
                 }
                 if (concatOrder == null) {
-                    throw BizException.badRequest("RULE_MAPPING_ITEM_CONCAT_ORDER_REQUIRED",
-                            "取值方式 CONCAT 需要拼接顺序 concatOrder");
+                    errors.add(new MappingValidationError(itemId, target, "CONCAT_ORDER_REQUIRED",
+                            "取值方式 CONCAT 需要拼接顺序 concatOrder"));
                 }
-                yield new NormalizedItem(source, null, null, sym, concatOrder);
             }
-            default -> throw BizException.badRequest("RULE_MAPPING_ITEM_INVALID_METHOD",
-                    "valueMethod 须为 SOURCE/CONSTANT/VALUESET/CONCAT 之一：" + valueMethod);
-        };
+            default -> {
+                // 不会走到（非法 valueMethod 已在上面拦截并 return）
+            }
+        }
+        return errors;
+    }
+
+    /**
+     * 同一映射内目标字段查重（服务层友好 422；数据库唯一索引兜底并发转 409）。
+     */
+    private void ensureTargetFieldUnique(Long mappingId, Long excludeItemId, String targetField) {
+        String target = targetField == null ? "" : targetField.trim();
+        boolean duplicated = mappingItemMapper.selectByMappingId(mappingId).stream()
+                .anyMatch(item -> !item.id().equals(excludeItemId) && target.equals(item.targetField()));
+        if (duplicated) {
+            throw BizException.unprocessable("RULE_MAPPING_ITEM_TARGET_FIELD_DUPLICATED",
+                    "同一映射内目标字段已存在：" + target,
+                    Map.of("errors", List.of(new MappingValidationError(excludeItemId, target,
+                            "TARGET_FIELD_DUPLICATED", "同一映射内目标字段已存在：" + target))));
+        }
+    }
+
+    /**
+     * 收集同一映射内重复目标列错误（/validate 用；每个重复目标字段报告一次）。
+     */
+    private static List<MappingValidationError> collectDuplicateTargetErrors(List<MappingItem> items) {
+        List<MappingValidationError> errors = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Set<String> reported = new HashSet<>();
+        for (MappingItem item : items) {
+            String target = item.targetField() == null ? null : item.targetField().trim();
+            if (target == null || target.isEmpty()) {
+                continue;
+            }
+            if (!seen.add(target) && reported.add(target)) {
+                errors.add(new MappingValidationError(null, target, "TARGET_FIELD_DUPLICATED",
+                        "目标字段重复：" + target));
+            }
+        }
+        return errors;
     }
 
     private MappingDef requireDefExists(Long id) {
@@ -295,9 +395,9 @@ public class MappingDefService {
     }
 
     private static void validatePeriod(LocalDate effectiveFrom, LocalDate effectiveTo) {
-        if (effectiveFrom != null && effectiveTo != null && !effectiveFrom.isBefore(effectiveTo)) {
+        if (effectiveFrom != null && effectiveTo != null && effectiveFrom.isAfter(effectiveTo)) {
             throw BizException.badRequest("RULE_MAPPING_INVALID_PERIOD",
-                    "有效期须满足 effectiveFrom < effectiveTo");
+                    "有效期须满足 effectiveFrom <= effectiveTo");
         }
     }
 

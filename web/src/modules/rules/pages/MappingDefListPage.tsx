@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
+  Alert,
   Button,
   Card,
   Drawer,
@@ -22,7 +23,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { httpClient } from '@/api/client';
+import { ApiError, httpClient } from '@/api/client';
 
 /**
  * 映射定义与映射行类型（与后端契约一致）。
@@ -174,6 +175,26 @@ function parsePage(search: URLSearchParams): { page: number; pageSize: number } 
     page: Number.isFinite(page) && page > 0 ? page : 1,
     pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 20,
   };
+}
+
+/** 从统一错误体提取映射行校验明细（details.errors），无明细时退回 message */
+function extractItemErrorMessages(error: unknown): string[] {
+  if (error instanceof ApiError) {
+    const errors = error.details?.errors;
+    if (Array.isArray(errors)) {
+      return errors.map((item) => {
+        if (item && typeof item === 'object') {
+          const e = item as { targetField?: string; rule?: string; message?: string };
+          const field = e.targetField ? `${e.targetField}` : '';
+          const rule = e.rule ? `[${e.rule}]` : '';
+          return `${field}${rule}：${e.message ?? ''}`;
+        }
+        return String(item);
+      });
+    }
+    return [error.message];
+  }
+  return [error instanceof Error ? error.message : String(error)];
 }
 
 interface MappingFormValues {
@@ -453,6 +474,7 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
   const queryClient = useQueryClient();
   const [itemForm] = Form.useForm<ItemFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [itemError, setItemError] = useState<string[]>([]);
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const mappingId = mapping?.id;
@@ -474,9 +496,10 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
     onSuccess: () => {
       messageApi.success('映射行已添加', 1);
       itemForm.resetFields();
+      setItemError([]);
       queryClient.invalidateQueries({ queryKey: ['mappingItems', mappingId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: unknown) => setItemError(extractItemErrorMessages(error)),
   });
 
   const updateMutation = useMutation({
@@ -486,9 +509,10 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
       messageApi.success('映射行已更新', 1);
       itemForm.resetFields();
       setEditingId(null);
+      setItemError([]);
       queryClient.invalidateQueries({ queryKey: ['mappingItems', mappingId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: unknown) => setItemError(extractItemErrorMessages(error)),
   });
 
   const deleteMutation = useMutation({
@@ -534,6 +558,7 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
 
   const startEdit = (item: MappingItemRow) => {
     setEditingId(item.id ?? null);
+    setItemError([]);
     itemForm.setFieldsValue({
       targetField: item.targetField,
       valueMethod: item.valueMethod ?? 'SOURCE',
@@ -604,6 +629,23 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
       width={1080}
     >
       {messageContextHolder}
+      {itemError.length > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          closable
+          onClose={() => setItemError([])}
+          style={{ marginBottom: 16 }}
+          message="映射行保存失败"
+          description={
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {itemError.map((item, index) => (
+                <li key={index}>{item}</li>
+              ))}
+            </ul>
+          }
+        />
+      )}
       <Form<ItemFormValues>
         form={itemForm}
         layout="inline"
@@ -611,7 +653,23 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
         initialValues={{ valueMethod: 'SOURCE' }}
         style={{ rowGap: 8, marginBottom: 16 }}
       >
-        <Form.Item label="目标字段" name="targetField" rules={[{ required: true, message: '请输入目标字段' }]}>
+        <Form.Item
+          label="目标字段"
+          name="targetField"
+          rules={[
+            { required: true, message: '请输入目标字段' },
+            {
+              validator: (_, value: string) => {
+                const trimmed = value?.trim();
+                if (!trimmed) return Promise.resolve();
+                const duplicated = (itemsQuery.data ?? []).some(
+                  (item) => item.targetField === trimmed && item.id !== editingId,
+                );
+                return duplicated ? Promise.reject(new Error('目标字段已存在')) : Promise.resolve();
+              },
+            },
+          ]}
+        >
           <Input placeholder="如 subject_code" style={{ width: 140 }} />
         </Form.Item>
         <Form.Item label="取值方式" name="valueMethod" rules={[{ required: true }]}>
