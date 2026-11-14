@@ -3,7 +3,7 @@ import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { useSession } from '@/app/session/SessionContext';
+import { useSession } from '@/app/session/session-context';
 
 interface LoginFormValues {
   username: string;

@@ -3,8 +3,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import AppLayout from '@/app/layouts/AppLayout';
-import { SessionContext } from '@/app/session/SessionContext';
-import type { SessionContextValue } from '@/app/session/SessionContext';
+import { SessionContext } from '@/app/session/session-context';
+import type { SessionContextValue } from '@/app/session/session-context';
 
 const MENU_LABELS = ['首页', '基础管理', '数据引擎', '会计引擎', '账务处理', '查询报表', '任务中心'];
 

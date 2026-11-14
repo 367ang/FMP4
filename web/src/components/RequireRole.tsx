@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { useSession } from '@/app/session/SessionContext';
+import { useSession } from '@/app/session/session-context';
 
 /**
  * 角色渲染守卫（P1-03-c 前端一侧：按角色隐藏按钮/区块）。
