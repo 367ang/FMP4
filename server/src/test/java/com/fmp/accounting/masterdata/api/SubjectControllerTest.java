@@ -143,7 +143,7 @@ class SubjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"1001\",\"name\":\"库存现金（改）\",\"level\":1,"
                                 + "\"attribute\":\"ASSET\",\"balanceDirection\":\"DEBIT\",\"currency\":\"CNY\","
-                                + "\"status\":\"DRAFT\",\"effectiveFrom\":\"2026-01-01\",\"remark\":\"改说明\",\"rowVersion\":0}"))
+                                + "\"effectiveFrom\":\"2026-01-01\",\"remark\":\"改说明\",\"rowVersion\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("库存现金（改）"))
                 .andExpect(jsonPath("$.rowVersion").value(1));
@@ -155,7 +155,7 @@ class SubjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"1001\",\"name\":\"库存现金\",\"level\":1,"
                                 + "\"attribute\":\"ASSET\",\"balanceDirection\":\"DEBIT\",\"currency\":\"CNY\","
-                                + "\"status\":\"DRAFT\",\"effectiveFrom\":\"2026-01-01\"}"))
+                                + "\"effectiveFrom\":\"2026-01-01\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
                 .andExpect(jsonPath("$.details.fields.rowVersion").isString());
@@ -170,7 +170,7 @@ class SubjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"9999\",\"name\":\"库存现金\",\"level\":1,"
                                 + "\"attribute\":\"ASSET\",\"balanceDirection\":\"DEBIT\",\"currency\":\"CNY\","
-                                + "\"status\":\"DRAFT\",\"effectiveFrom\":\"2026-01-01\",\"rowVersion\":0}"))
+                                + "\"effectiveFrom\":\"2026-01-01\",\"rowVersion\":0}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MD_SUBJECT_IMMUTABLE_FIELD"));
     }

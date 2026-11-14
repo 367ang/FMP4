@@ -93,14 +93,14 @@
         ORDER BY id
     </select>
 
-    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条） -->
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条）。
+         status 仅由 freeze/unfreeze 变更，不出现在 SET 中。 -->
     <update id="update" parameterType="com.fmp.accounting.rule.domain.FilterGroup">
         UPDATE filter_group
         SET code            = #{code},
             name            = #{name},
             logic           = #{logic},
             parent_group_id = #{parentGroupId,jdbcType=BIGINT},
-            status          = #{status},
             effective_from  = #{effectiveFrom},
             effective_to    = #{effectiveTo,jdbcType=DATE},
             row_version     = row_version + 1,

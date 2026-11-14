@@ -1,6 +1,7 @@
 package com.fmp.accounting.masterdata.service;
 
 import com.fmp.accounting.masterdata.api.SubjectStatusRequest;
+import com.fmp.accounting.masterdata.api.SubjectUpdateRequest;
 import com.fmp.accounting.masterdata.api.ValueSetReferenceResponse;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.support.TestTags;
@@ -14,6 +15,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -151,6 +153,20 @@ class SubjectFreezeLocalIT {
         subjectService.freeze(id, new SubjectStatusRequest(0L));
 
         assertThatThrownBy(() -> subjectService.delete(id))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_SUBJECT_FROZEN");
+    }
+
+    @Test
+    void 冻结后update被拒409() {
+        String code = unique("FU");
+        long id = insertSubject(null, code, 1);
+        subjectService.freeze(id, new SubjectStatusRequest(0L));
+
+        assertThatThrownBy(() -> subjectService.update(id, new SubjectUpdateRequest(
+                code, "冻结后改名", null, 1, "ASSET", "DEBIT", "CNY",
+                LocalDate.of(2026, 1, 1), null, null, 1L)))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_SUBJECT_FROZEN");

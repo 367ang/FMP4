@@ -58,7 +58,7 @@ class SubjectServiceLocalIT {
 
         var root = subjectService.create(new SubjectCreateRequest(
                 null, rootCode, "资产" + prefix, null, 1, "ASSET", "DEBIT", "CNY",
-                null, LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null));
         assertThat(root.id()).isNotNull();
         assertThat(root.code()).isEqualTo(rootCode);
         assertThat(root.level()).isEqualTo(1);
@@ -67,14 +67,14 @@ class SubjectServiceLocalIT {
 
         var child = subjectService.create(new SubjectCreateRequest(
                 root.id(), "01", "流动资产" + prefix, null, 2, "ASSET", "DEBIT", "CNY",
-                null, LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null));
         assertThat(child.parentId()).isEqualTo(root.id());
         assertThat(child.code()).isEqualTo(rootCode + "01");
         assertThat(child.level()).isEqualTo(2);
 
         var grand = subjectService.create(new SubjectCreateRequest(
                 child.id(), "001", "库存现金" + prefix, null, 3, "ASSET", "DEBIT", "CNY",
-                null, LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null));
         assertThat(grand.code()).isEqualTo(rootCode + "01001");
         assertThat(grand.level()).isEqualTo(3);
     }
@@ -85,24 +85,24 @@ class SubjectServiceLocalIT {
         String rootCode = prefix + "R";
         var created = subjectService.create(new SubjectCreateRequest(
                 null, rootCode, "不可改项" + prefix, null, 1, "ASSET", "DEBIT", "CNY",
-                null, LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null));
 
         // 编码
         assertImmutableRejected(created.id(),
                 new SubjectUpdateRequest(rootCode + "X", "不可改项" + prefix, null, 1, "ASSET", "DEBIT",
-                        "CNY", "DRAFT", LocalDate.of(2026, 1, 1), null, null, 0L), "编码");
+                        "CNY", LocalDate.of(2026, 1, 1), null, null, 0L), "编码");
         // 级别
         assertImmutableRejected(created.id(),
                 new SubjectUpdateRequest(rootCode, "不可改项" + prefix, null, 2, "ASSET", "DEBIT",
-                        "CNY", "DRAFT", LocalDate.of(2026, 1, 1), null, null, 0L), "级别");
+                        "CNY", LocalDate.of(2026, 1, 1), null, null, 0L), "级别");
         // 属性
         assertImmutableRejected(created.id(),
                 new SubjectUpdateRequest(rootCode, "不可改项" + prefix, null, 1, "LIABILITY", "DEBIT",
-                        "CNY", "DRAFT", LocalDate.of(2026, 1, 1), null, null, 0L), "属性");
+                        "CNY", LocalDate.of(2026, 1, 1), null, null, 0L), "属性");
         // 余额方向
         assertImmutableRejected(created.id(),
                 new SubjectUpdateRequest(rootCode, "不可改项" + prefix, null, 1, "ASSET", "CREDIT",
-                        "CNY", "DRAFT", LocalDate.of(2026, 1, 1), null, null, 0L), "余额方向");
+                        "CNY", LocalDate.of(2026, 1, 1), null, null, 0L), "余额方向");
     }
 
     @Test
@@ -111,12 +111,12 @@ class SubjectServiceLocalIT {
         String name = "库存现金" + prefix;
         subjectService.create(new SubjectCreateRequest(
                 null, prefix + "A", name, null, 1, "ASSET", "DEBIT", "CNY",
-                null, LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null));
 
         // 同名同币种新增 → 409
         assertThatThrownBy(() -> subjectService.create(new SubjectCreateRequest(
                 null, prefix + "B", name, null, 1, "ASSET", "DEBIT", "CNY",
-                null, LocalDate.of(2026, 1, 1), null, null)))
+                LocalDate.of(2026, 1, 1), null, null)))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_SUBJECT_NAME_CURRENCY_DUPLICATED");
@@ -124,11 +124,11 @@ class SubjectServiceLocalIT {
         // 同名不同币种 → 允许
         var usd = subjectService.create(new SubjectCreateRequest(
                 null, prefix + "C", name, null, 1, "ASSET", "DEBIT", "USD",
-                null, LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null));
 
         // 编辑 usd 为 name + CNY（与他人重复）→ 409
         assertThatThrownBy(() -> subjectService.update(usd.id(), new SubjectUpdateRequest(
-                prefix + "C", name, null, 1, "ASSET", "DEBIT", "CNY", "DRAFT",
+                prefix + "C", name, null, 1, "ASSET", "DEBIT", "CNY",
                 LocalDate.of(2026, 1, 1), null, null, 0L)))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
@@ -141,14 +141,14 @@ class SubjectServiceLocalIT {
         String rootCode = prefix + "R";
         var created = subjectService.create(new SubjectCreateRequest(
                 null, rootCode, "编辑前" + prefix, null, 1, "ASSET", "DEBIT", "CNY",
-                null, LocalDate.of(2026, 1, 1), null, "原说明"));
+                LocalDate.of(2026, 1, 1), null, "原说明"));
 
         var updated = subjectService.update(created.id(), new SubjectUpdateRequest(
-                rootCode, "编辑后" + prefix, "Edited", 1, "ASSET", "DEBIT", "CNY", "FROZEN",
+                rootCode, "编辑后" + prefix, "Edited", 1, "ASSET", "DEBIT", "CNY",
                 LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 1), "新说明", 0L));
         assertThat(updated.name()).isEqualTo("编辑后" + prefix);
         assertThat(updated.nameEn()).isEqualTo("Edited");
-        assertThat(updated.status()).isEqualTo("FROZEN");
+        assertThat(updated.status()).isEqualTo("DRAFT");
         assertThat(updated.remark()).isEqualTo("新说明");
         assertThat(updated.rowVersion()).isEqualTo(1L);
         // 不可改项保持不变

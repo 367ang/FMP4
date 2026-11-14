@@ -111,11 +111,11 @@ describe('SubjectListPage 科目页', () => {
 
         const dialog = await screen.findByRole('dialog', undefined, { timeout: 10000 });
         expect(dialog.querySelector('#code')).toBeDisabled();
-        // 上级科目/级别/类别/余额方向 4 个选择器禁用；币种/状态保持可编辑
+        // 上级科目/级别/类别/余额方向 4 个选择器禁用；币种可编辑；编辑不再展示配置状态（状态由冻结/解冻端点变更）
         expect(dialog.querySelectorAll('.ant-select-disabled')).toHaveLength(4);
-        expect(dialog.querySelectorAll('.ant-select:not(.ant-select-disabled)')).toHaveLength(2);
+        expect(dialog.querySelectorAll('.ant-select:not(.ant-select-disabled)')).toHaveLength(1);
         expect(within(dialog).getByPlaceholderText('如 库存现金')).not.toBeDisabled();
-        expect(within(dialog).getByText('配置状态')).toBeInTheDocument();
+        expect(within(dialog).queryByText('配置状态')).not.toBeInTheDocument();
     }, 30000);
 
     it('导入交互：上传 CSV 后展示成功/失败行明细', async () => {

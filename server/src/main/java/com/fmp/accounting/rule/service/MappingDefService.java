@@ -48,13 +48,11 @@ import java.util.Set;
 @Service
 public class MappingDefService {
 
-    /** 配置状态三值（与 rule 模块 ConfigStatus 一致） */
-    private static final Set<String> STATUSES = Set.of("DRAFT", "FROZEN", "DISABLED");
+    /** 配置状态缺省值：创建一律 DRAFT，状态由冻结/解冻专用端点变更（账务红线第 5 条） */
+    private static final String DEFAULT_STATUS = "DRAFT";
 
     /** 取值方式四值（概要设计 §4.3 映射表格行编辑） */
     private static final Set<String> VALUE_METHODS = Set.of("SOURCE", "CONSTANT", "VALUESET", "CONCAT");
-
-    private static final String DEFAULT_STATUS = "DRAFT";
 
     private final MappingDefMapper mappingDefMapper;
     private final MappingItemMapper mappingItemMapper;
@@ -85,24 +83,19 @@ public class MappingDefService {
     }
 
     /**
-     * 创建映射定义：{@code status} 缺省 DRAFT；{@code code} 全局唯一
-     * （先查后插，数据库唯一索引兜底并发）。
+     * 创建映射定义：一律 DRAFT（状态由冻结/解冻专用端点变更，账务红线第 5 条）；
+     * {@code code} 全局唯一（先查后插，数据库唯一索引兜底并发）。
      */
     @Transactional
     public MappingDefResponse create(MappingDefCreateRequest request) {
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
-        String status = request.status() == null ? DEFAULT_STATUS : request.status();
-        if (!STATUSES.contains(status)) {
-            throw BizException.badRequest("RULE_MAPPING_INVALID_STATUS",
-                    "status 须为 DRAFT/FROZEN/DISABLED 之一：" + status);
-        }
         if (mappingDefMapper.selectByCode(request.code()).isPresent()) {
             throw BizException.conflict("RULE_MAPPING_CODE_DUPLICATED",
                     "映射编码已存在：" + request.code());
         }
 
         try {
-            var def = new MappingDef(null, request.code(), request.name(), status,
+            var def = new MappingDef(null, request.code(), request.name(), DEFAULT_STATUS,
                     request.effectiveFrom(), request.effectiveTo(), null, null, null);
             mappingDefMapper.insert(def);
             return toResponse(mappingDefMapper.selectByCode(request.code()).orElseThrow());
@@ -114,16 +107,14 @@ public class MappingDefService {
     }
 
     /**
-     * 更新映射定义：乐观锁 {@code rowVersion} 条件更新（冲突 409）；改编码时校验新编码未被占用。
+     * 更新映射定义：仅 DRAFT 可编辑（FROZEN 内容不可变，账务红线第 5 条）；
+     * 乐观锁 {@code rowVersion} 条件更新（冲突 409）；改编码时校验新编码未被占用。
      */
     @Transactional
     public MappingDefResponse update(Long id, MappingDefUpdateRequest request) {
         var existing = requireDefExists(id);
+        requireDraftForUpdate(existing.status(), "RULE_MAPPING_FROZEN", "映射定义");
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
-        if (!STATUSES.contains(request.status())) {
-            throw BizException.badRequest("RULE_MAPPING_INVALID_STATUS",
-                    "status 须为 DRAFT/FROZEN/DISABLED 之一：" + request.status());
-        }
 
         // 改编码且与其他记录冲突：先查后改（唯一违例会中止事务，须提前判定）
         if (!existing.code().equals(request.code())) {
@@ -134,7 +125,7 @@ public class MappingDefService {
             }
         }
 
-        var updated = new MappingDef(id, request.code(), request.name(), request.status(),
+        var updated = new MappingDef(id, request.code(), request.name(), existing.status(),
                 request.effectiveFrom(), request.effectiveTo(), request.rowVersion(), null, null);
         int rows = mappingDefMapper.update(updated);
         if (rows == 0) {
@@ -226,7 +217,7 @@ public class MappingDefService {
     /**
      * 校验映射定义完整性（P2-13，为 P2-16 冻结前校验预留）：只校验不落库。
      *
-     * <p>覆盖有效期（{@code effectiveFrom <= effectiveTo}，空失效日=长期有效）、
+     * <p>覆盖有效期（{@code effectiveFrom < effectiveTo}，空失效日=长期有效）、
      * 每个映射行的取值方式联动缺失、同一映射内目标字段重复；
      * {@code valid=false} 时返回全部命中明细（映射头级错误的 {@code itemId/targetField} 为 {@code null}）。
      */
@@ -237,9 +228,9 @@ public class MappingDefService {
         List<MappingValidationError> errors = new ArrayList<>();
 
         if (def.effectiveFrom() != null && def.effectiveTo() != null
-                && def.effectiveFrom().isAfter(def.effectiveTo())) {
+                && !def.effectiveFrom().isBefore(def.effectiveTo())) {
             errors.add(new MappingValidationError(null, null, "INVALID_PERIOD",
-                    "有效期须满足 effectiveFrom <= effectiveTo"));
+                    "有效期须满足 effectiveFrom < effectiveTo"));
         }
 
         for (MappingItem item : items) {
@@ -395,9 +386,23 @@ public class MappingDefService {
     }
 
     private static void validatePeriod(LocalDate effectiveFrom, LocalDate effectiveTo) {
-        if (effectiveFrom != null && effectiveTo != null && effectiveFrom.isAfter(effectiveTo)) {
+        if (effectiveFrom == null) {
+            throw BizException.badRequest("RULE_MAPPING_INVALID_PERIOD", "effectiveFrom 不能为空");
+        }
+        if (effectiveTo != null && !effectiveFrom.isBefore(effectiveTo)) {
             throw BizException.badRequest("RULE_MAPPING_INVALID_PERIOD",
-                    "有效期须满足 effectiveFrom <= effectiveTo");
+                    "有效期须满足 effectiveFrom < effectiveTo");
+        }
+    }
+
+    /**
+     * 通用更新前置检查（账务红线第 5 条 + 概要设计 §5.2）：仅 DRAFT 可编辑，
+     * FROZEN/DISABLED 内容不可变，一律 409。
+     */
+    private static void requireDraftForUpdate(String status, String code, String label) {
+        if (!DEFAULT_STATUS.equals(status)) {
+            throw BizException.conflict(code,
+                    label + "仅 DRAFT 状态可更新（FROZEN 内容不可变），当前状态：" + status);
         }
     }
 

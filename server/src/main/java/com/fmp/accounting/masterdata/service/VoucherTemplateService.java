@@ -35,16 +35,14 @@ import java.util.Set;
 @Service
 public class VoucherTemplateService {
 
-    /** 配置状态三值（与 rule 模块 ConfigStatus 一致） */
-    private static final Set<String> STATUSES = Set.of("DRAFT", "FROZEN", "DISABLED");
+    /** 配置状态缺省值：创建一律 DRAFT，状态由冻结/解冻专用端点变更（账务红线第 5 条） */
+    private static final String DEFAULT_STATUS = "DRAFT";
 
     /** 字段值类型五值（概要设计 §7.3：CHAR/NUMBER/DECIMAL/DATE/BOOLEAN） */
     private static final Set<String> FIELD_TYPES = Set.of("CHAR", "NUMBER", "DECIMAL", "DATE", "BOOLEAN");
 
     /** 汇总方式枚举：SUM（累加）/ NONE（分组/不汇总） */
     private static final Set<String> SUMMARY_METHODS = Set.of("SUM", "NONE");
-
-    private static final String DEFAULT_STATUS = "DRAFT";
 
     private final VoucherTemplateMapper voucherTemplateMapper;
     private final VoucherTemplateFieldMapper voucherTemplateFieldMapper;
@@ -72,17 +70,12 @@ public class VoucherTemplateService {
     }
 
     /**
-     * 创建凭证表：{@code status} 缺省 DRAFT，显式提供时限定三值；{@code code} 全局唯一
-     * （先查后插，数据库唯一索引兜底并发）。
+     * 创建凭证表：一律 DRAFT（状态由冻结/解冻专用端点变更，账务红线第 5 条）；
+     * {@code code} 全局唯一（先查后插，数据库唯一索引兜底并发）。
      */
     @Transactional
     public VoucherTemplateResponse create(VoucherTemplateCreateRequest request) {
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
-        String status = request.status() == null ? DEFAULT_STATUS : request.status();
-        if (!STATUSES.contains(status)) {
-            throw BizException.badRequest("MD_VOUCHER_TEMPLATE_INVALID_STATUS",
-                    "status 须为 DRAFT/FROZEN/DISABLED 之一：" + status);
-        }
         if (voucherTemplateMapper.selectByCode(request.code()).isPresent()) {
             throw BizException.conflict("MD_VOUCHER_TEMPLATE_CODE_DUPLICATED",
                     "凭证表编码已存在：" + request.code());
@@ -90,7 +83,7 @@ public class VoucherTemplateService {
 
         try {
             var template = new VoucherTemplate(null, request.code(), request.name(), request.description(),
-                    status, request.effectiveFrom(), request.effectiveTo(), null, null, null);
+                    DEFAULT_STATUS, request.effectiveFrom(), request.effectiveTo(), null, null, null);
             voucherTemplateMapper.insert(template);
             return toResponse(voucherTemplateMapper.selectByCode(request.code()).orElseThrow());
         } catch (DuplicateKeyException e) {
@@ -101,16 +94,14 @@ public class VoucherTemplateService {
     }
 
     /**
-     * 更新凭证表：乐观锁 {@code rowVersion} 条件更新（冲突 409）；改编码时校验新编码未被占用。
+     * 更新凭证表：仅 DRAFT 可编辑（FROZEN 内容不可变，账务红线第 5 条）；
+     * 乐观锁 {@code rowVersion} 条件更新（冲突 409）；改编码时校验新编码未被占用。
      */
     @Transactional
     public VoucherTemplateResponse update(Long id, VoucherTemplateUpdateRequest request) {
         var existing = requireTemplateExists(id);
+        requireDraftForUpdate(existing.status(), "MD_VOUCHER_TEMPLATE_FROZEN", "凭证表");
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
-        if (!STATUSES.contains(request.status())) {
-            throw BizException.badRequest("MD_VOUCHER_TEMPLATE_INVALID_STATUS",
-                    "status 须为 DRAFT/FROZEN/DISABLED 之一：" + request.status());
-        }
 
         // 改编码且与其他记录冲突：先查后改（唯一违例会中止事务，须提前判定）
         if (!existing.code().equals(request.code())) {
@@ -122,7 +113,7 @@ public class VoucherTemplateService {
         }
 
         var updated = new VoucherTemplate(id, request.code(), request.name(), request.description(),
-                request.status(), request.effectiveFrom(), request.effectiveTo(), request.rowVersion(), null, null);
+                existing.status(), request.effectiveFrom(), request.effectiveTo(), request.rowVersion(), null, null);
         int rows = voucherTemplateMapper.update(updated);
         if (rows == 0) {
             throw BizException.conflict("MD_VOUCHER_TEMPLATE_VERSION_CONFLICT",
@@ -240,9 +231,23 @@ public class VoucherTemplateService {
     }
 
     private static void validatePeriod(LocalDate effectiveFrom, LocalDate effectiveTo) {
-        if (effectiveFrom != null && effectiveTo != null && effectiveFrom.isAfter(effectiveTo)) {
+        if (effectiveFrom == null) {
+            throw BizException.badRequest("MD_VOUCHER_TEMPLATE_INVALID_PERIOD", "effectiveFrom 不能为空");
+        }
+        if (effectiveTo != null && !effectiveFrom.isBefore(effectiveTo)) {
             throw BizException.badRequest("MD_VOUCHER_TEMPLATE_INVALID_PERIOD",
-                    "有效期须满足 effectiveFrom <= effectiveTo");
+                    "有效期须满足 effectiveFrom < effectiveTo");
+        }
+    }
+
+    /**
+     * 通用更新前置检查（账务红线第 5 条 + 概要设计 §5.2）：仅 DRAFT 可编辑，
+     * FROZEN/DISABLED 内容不可变，一律 409。
+     */
+    private static void requireDraftForUpdate(String status, String code, String label) {
+        if (!DEFAULT_STATUS.equals(status)) {
+            throw BizException.conflict(code,
+                    label + "仅 DRAFT 状态可更新（FROZEN 内容不可变），当前状态：" + status);
         }
     }
 

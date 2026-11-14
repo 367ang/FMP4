@@ -36,8 +36,8 @@ import java.util.Set;
 @Service
 public class FilterGroupService {
 
-    /** 配置状态三值（与 rule 模块 ConfigStatus 一致） */
-    private static final Set<String> STATUSES = Set.of("DRAFT", "FROZEN", "DISABLED");
+    /** 配置状态缺省值：创建一律 DRAFT，状态由冻结/解冻专用端点变更（账务红线第 5 条） */
+    private static final String DEFAULT_STATUS = "DRAFT";
 
     /** 组内子项间逻辑 */
     private static final Set<String> LOGICS = Set.of("AND", "OR");
@@ -50,7 +50,6 @@ public class FilterGroupService {
     private static final Set<String> NO_VALUE_OPERATORS = Set.of("IS_NULL", "NOT_NULL");
 
     private static final String DEFAULT_LOGIC = "AND";
-    private static final String DEFAULT_STATUS = "DRAFT";
 
     private final FilterGroupMapper filterGroupMapper;
     private final FilterConditionMapper filterConditionMapper;
@@ -81,21 +80,16 @@ public class FilterGroupService {
     }
 
     /**
-     * 创建条件组：{@code logic} 缺省 AND、{@code status} 缺省 DRAFT；{@code code} 全局唯一
-     * （先查后插，数据库唯一索引兜底并发）；父组必须存在（支持组嵌套）。
+     * 创建条件组：{@code logic} 缺省 AND、一律 DRAFT（状态由冻结/解冻专用端点变更，账务红线第 5 条）；
+     * {@code code} 全局唯一（先查后插，数据库唯一索引兜底并发）；父组必须存在（支持组嵌套）。
      */
     @Transactional
     public FilterGroupResponse create(FilterGroupCreateRequest request) {
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
         String logic = request.logic() == null ? DEFAULT_LOGIC : request.logic();
-        String status = request.status() == null ? DEFAULT_STATUS : request.status();
         if (!LOGICS.contains(logic)) {
             throw BizException.badRequest("RULE_FILTER_GROUP_INVALID_LOGIC",
                     "logic 须为 AND/OR 之一：" + logic);
-        }
-        if (!STATUSES.contains(status)) {
-            throw BizException.badRequest("RULE_FILTER_GROUP_INVALID_STATUS",
-                    "status 须为 DRAFT/FROZEN/DISABLED 之一：" + status);
         }
         if (filterGroupMapper.selectByCode(request.code()).isPresent()) {
             throw BizException.conflict("RULE_FILTER_GROUP_CODE_DUPLICATED",
@@ -105,7 +99,7 @@ public class FilterGroupService {
 
         try {
             var group = new FilterGroup(null, request.code(), request.name(), logic,
-                    request.parentGroupId(), status, request.effectiveFrom(), request.effectiveTo(),
+                    request.parentGroupId(), DEFAULT_STATUS, request.effectiveFrom(), request.effectiveTo(),
                     null, null, null);
             filterGroupMapper.insert(group);
             return toResponse(filterGroupMapper.selectByCode(request.code()).orElseThrow());
@@ -117,20 +111,18 @@ public class FilterGroupService {
     }
 
     /**
-     * 更新条件组：乐观锁 {@code rowVersion} 条件更新（冲突 409）；改编码时校验新编码未被占用；
+     * 更新条件组：仅 DRAFT 可编辑（FROZEN 内容不可变，账务红线第 5 条）；
+     * 乐观锁 {@code rowVersion} 条件更新（冲突 409）；改编码时校验新编码未被占用；
      * 父组不能是自身且必须存在。
      */
     @Transactional
     public FilterGroupResponse update(Long id, FilterGroupUpdateRequest request) {
         var existing = requireGroupExists(id);
+        requireDraftForUpdate(existing.status(), "RULE_FILTER_GROUP_FROZEN", "条件组");
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
         if (!LOGICS.contains(request.logic())) {
             throw BizException.badRequest("RULE_FILTER_GROUP_INVALID_LOGIC",
                     "logic 须为 AND/OR 之一：" + request.logic());
-        }
-        if (!STATUSES.contains(request.status())) {
-            throw BizException.badRequest("RULE_FILTER_GROUP_INVALID_STATUS",
-                    "status 须为 DRAFT/FROZEN/DISABLED 之一：" + request.status());
         }
 
         // 改编码且与其他记录冲突：先查后改（唯一违例会中止事务，须提前判定）
@@ -144,7 +136,7 @@ public class FilterGroupService {
         validateParentGroup(request.parentGroupId(), id);
 
         var updated = new FilterGroup(id, request.code(), request.name(), request.logic(),
-                request.parentGroupId(), request.status(), request.effectiveFrom(), request.effectiveTo(),
+                request.parentGroupId(), existing.status(), request.effectiveFrom(), request.effectiveTo(),
                 request.rowVersion(), null, null);
         int rows = filterGroupMapper.update(updated);
         if (rows == 0) {
@@ -301,9 +293,23 @@ public class FilterGroupService {
     }
 
     private static void validatePeriod(LocalDate effectiveFrom, LocalDate effectiveTo) {
-        if (effectiveFrom != null && effectiveTo != null && !effectiveFrom.isBefore(effectiveTo)) {
+        if (effectiveFrom == null) {
+            throw BizException.badRequest("RULE_FILTER_GROUP_INVALID_PERIOD", "effectiveFrom 不能为空");
+        }
+        if (effectiveTo != null && !effectiveFrom.isBefore(effectiveTo)) {
             throw BizException.badRequest("RULE_FILTER_GROUP_INVALID_PERIOD",
                     "有效期须满足 effectiveFrom < effectiveTo");
+        }
+    }
+
+    /**
+     * 通用更新前置检查（账务红线第 5 条 + 概要设计 §5.2）：仅 DRAFT 可编辑，
+     * FROZEN/DISABLED 内容不可变，一律 409。
+     */
+    private static void requireDraftForUpdate(String status, String code, String label) {
+        if (!DEFAULT_STATUS.equals(status)) {
+            throw BizException.conflict(code,
+                    label + "仅 DRAFT 状态可更新（FROZEN 内容不可变），当前状态：" + status);
         }
     }
 

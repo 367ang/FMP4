@@ -19,6 +19,7 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -76,12 +77,15 @@ class ConfigValidateServiceLocalIT {
     private MappingItemMapper mappingItemMapper;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private ValueSetMapper valueSetMapper;
 
     @Test
     void filter_group空组校验不通过且冻结被拒422() {
         Long groupId = filterGroupService.create(new FilterGroupCreateRequest(
-                randomCode(), "空条件组", null, null, null,
+                randomCode(), "空条件组", null, null,
                 LocalDate.of(2026, 1, 1), null)).id();
 
         var result = configValidateService.validate("filter_group", groupId);
@@ -189,10 +193,12 @@ class ConfigValidateServiceLocalIT {
     @Test
     void 冻结前status非DRAFT拒绝() {
         Long groupId = filterGroupService.create(new FilterGroupCreateRequest(
-                randomCode(), "已停用条件组", null, null, "DISABLED",
+                randomCode(), "已停用条件组", null, null,
                 LocalDate.of(2026, 1, 1), null)).id();
         filterGroupService.addCondition(groupId, new FilterConditionCreateRequest(
                 "amount", "GE", "100.00", 10));
+        // 创建一律 DRAFT，停用态只能经 SQL 直置（无业务禁用端点，模拟非 DRAFT 前置状态）
+        jdbcTemplate.update("UPDATE filter_group SET status = 'DISABLED' WHERE id = ?", groupId);
 
         assertThatThrownBy(() -> ruleReleaseService.freeze("filter_group", groupId, null))
                 .isInstanceOf(BizException.class)
@@ -202,7 +208,7 @@ class ConfigValidateServiceLocalIT {
 
     private Long createGroup() {
         return filterGroupService.create(new FilterGroupCreateRequest(
-                randomCode(), "校验测试条件组", null, null, null,
+                randomCode(), "校验测试条件组", null, null,
                 LocalDate.of(2026, 1, 1), null)).id();
     }
 
@@ -215,7 +221,7 @@ class ConfigValidateServiceLocalIT {
 
     private Long createMapping() {
         return mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "校验测试映射", null, LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "校验测试映射", LocalDate.of(2026, 1, 1), null)).id();
     }
 
     @SuppressWarnings("unchecked")

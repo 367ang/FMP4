@@ -68,7 +68,6 @@ interface MappingItemRow {
 interface MappingDefPayload {
   code: string;
   name: string;
-  status: string;
   effectiveFrom: string;
   effectiveTo?: string;
 }
@@ -83,12 +82,6 @@ interface MappingItemPayload {
   concatOrder?: number;
   displayOrder?: number;
 }
-
-const STATUS_OPTIONS = [
-  { value: 'DRAFT', label: '草稿（DRAFT）' },
-  { value: 'FROZEN', label: '已冻结（FROZEN）' },
-  { value: 'DISABLED', label: '已停用（DISABLED）' },
-];
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: '草稿',
@@ -202,7 +195,6 @@ function extractItemErrorMessages(error: unknown): string[] {
 interface MappingFormValues {
   code: string;
   name: string;
-  status: string;
   effectiveRange: [Dayjs, Dayjs] | null;
 }
 
@@ -277,7 +269,6 @@ function MappingDefListPage() {
     const payload: MappingDefPayload & { rowVersion?: number } = {
       code: values.code,
       name: values.name,
-      status: values.status,
       effectiveFrom: values.effectiveRange?.[0]?.format('YYYY-MM-DD') ?? '',
       effectiveTo: values.effectiveRange?.[1]?.format('YYYY-MM-DD'),
     };
@@ -454,12 +445,11 @@ function MappingForm({
     ? {
         code: editing.code,
         name: editing.name,
-        status: editing.status ?? 'DRAFT',
         effectiveRange: editing.effectiveFrom
           ? [dayjs(editing.effectiveFrom), editing.effectiveTo ? dayjs(editing.effectiveTo) : null]
           : null,
       }
-    : { status: 'DRAFT' };
+    : undefined;
 
   return (
     <Form<MappingFormValues>
@@ -474,9 +464,6 @@ function MappingForm({
       </Form.Item>
       <Form.Item label="映射名称" name="name" rules={[{ required: true, message: '请输入映射名称' }]}>
         <Input placeholder="如 付款单映射" />
-      </Form.Item>
-      <Form.Item label="配置状态" name="status" rules={[{ required: true }]}>
-        <Select options={STATUS_OPTIONS} />
       </Form.Item>
       <Form.Item label="生效区间" name="effectiveRange" rules={[{ required: true, message: '请选择生效日期' }]}>
         <DatePicker.RangePicker format="YYYY-MM-DD" style={{ width: '100%' }} />

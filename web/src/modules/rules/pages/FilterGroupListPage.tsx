@@ -128,7 +128,6 @@ interface FilterGroupHeadPayload {
   name: string;
   logic: string;
   parentGroupId?: number | null;
-  status?: string;
   effectiveFrom: string;
   effectiveTo?: string | null;
 }
@@ -361,7 +360,6 @@ function FilterGroupListPage() {
       code: head.code,
       name: head.name,
       logic: head.logic,
-      status: state.group.status ?? 'DRAFT',
       effectiveFrom,
       effectiveTo,
       rowVersion: state.group.rowVersion ?? 0,

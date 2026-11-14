@@ -93,13 +93,12 @@
     </insert>
 
     <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条）。
-         编码/级别/属性/余额方向/上级为不可改项，不出现在 SET 中。 -->
+         编码/级别/属性/余额方向/上级为不可改项，不出现在 SET 中；status 仅由 freeze/unfreeze 变更。 -->
     <update id="update" parameterType="com.fmp.accounting.masterdata.domain.Subject">
         UPDATE subject
         SET name           = #{name},
             name_en        = #{nameEn,jdbcType=VARCHAR},
             currency       = #{currency},
-            status         = #{status},
             effective_from = #{effectiveFrom},
             effective_to   = #{effectiveTo,jdbcType=DATE},
             remark         = #{remark,jdbcType=VARCHAR},

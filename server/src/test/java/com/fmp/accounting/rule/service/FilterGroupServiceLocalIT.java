@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -52,10 +53,13 @@ class FilterGroupServiceLocalIT {
     @Autowired
     private FilterGroupService filterGroupService;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
     void 条件组嵌套保存与读取() {
         var parent = filterGroupService.create(new FilterGroupCreateRequest(
-                randomCode(), "父条件组", null, null, null,
+                randomCode(), "父条件组", null, null,
                 LocalDate.of(2026, 1, 1), null));
         assertThat(parent.id()).isNotNull();
         assertThat(parent.logic()).isEqualTo("AND");
@@ -65,7 +69,7 @@ class FilterGroupServiceLocalIT {
 
         // 子组：父组为 parent，logic=OR
         var child = filterGroupService.create(new FilterGroupCreateRequest(
-                randomCode(), "子条件组", "OR", parent.id(), null,
+                randomCode(), "子条件组", "OR", parent.id(),
                 LocalDate.of(2026, 1, 1), null));
         assertThat(child.parentGroupId()).isEqualTo(parent.id());
         assertThat(child.logic()).isEqualTo("OR");
@@ -192,20 +196,34 @@ class FilterGroupServiceLocalIT {
     void 条件组乐观锁过期rowVersion返回409() {
         Long groupId = createGroup();
         filterGroupService.update(groupId, new FilterGroupUpdateRequest(
-                randomCode(), "第一次更新", "AND", null, "DRAFT",
+                randomCode(), "第一次更新", "AND", null,
                 LocalDate.of(2026, 1, 1), null, 0L));
 
         assertThatThrownBy(() -> filterGroupService.update(groupId, new FilterGroupUpdateRequest(
-                randomCode(), "过期更新", "AND", null, "DRAFT",
+                randomCode(), "过期更新", "AND", null,
                 LocalDate.of(2026, 1, 1), null, 0L)))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("RULE_FILTER_GROUP_VERSION_CONFLICT");
     }
 
+    @Test
+    void 冻结后update被拒409() {
+        Long groupId = createGroup();
+        // 条件组冻结走 rule_release 专用端点，此处直置 FROZEN 模拟冻结态（内容不可变）
+        jdbcTemplate.update("UPDATE filter_group SET status = 'FROZEN' WHERE id = ?", groupId);
+
+        assertThatThrownBy(() -> filterGroupService.update(groupId, new FilterGroupUpdateRequest(
+                randomCode(), "冻结后改名", "AND", null,
+                LocalDate.of(2026, 1, 1), null, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_FILTER_GROUP_FROZEN");
+    }
+
     private Long createGroup() {
         return filterGroupService.create(new FilterGroupCreateRequest(
-                randomCode(), "测试条件组", null, null, null,
+                randomCode(), "测试条件组", null, null,
                 LocalDate.of(2026, 1, 1), null)).id();
     }
 

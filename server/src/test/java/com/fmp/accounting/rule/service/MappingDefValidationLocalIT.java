@@ -138,7 +138,7 @@ class MappingDefValidationLocalIT {
     @Test
     void 有效期倒置返回400() {
         assertThatThrownBy(() -> mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "有效期倒置", null,
+                randomCode(), "有效期倒置",
                 LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1))))
                 .isInstanceOf(BizException.class)
                 .satisfies(e -> {
@@ -149,11 +149,16 @@ class MappingDefValidationLocalIT {
     }
 
     @Test
-    void 有效期起始等于结束按小于等于口径通过() {
-        var created = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "单日区间映射", null,
-                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1)));
-        assertThat(created.id()).isNotNull();
+    void 有效期起始等于结束按空区间拒绝400() {
+        assertThatThrownBy(() -> mappingDefService.create(new MappingDefCreateRequest(
+                randomCode(), "单日区间映射",
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1))))
+                .isInstanceOf(BizException.class)
+                .satisfies(e -> {
+                    BizException be = (BizException) e;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getCode()).isEqualTo("RULE_MAPPING_INVALID_PERIOD");
+                });
     }
 
     @Test
@@ -189,7 +194,7 @@ class MappingDefValidationLocalIT {
 
     private Long createMapping() {
         return mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "校验测试映射", null, LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "校验测试映射", LocalDate.of(2026, 1, 1), null)).id();
     }
 
     @SuppressWarnings("unchecked")

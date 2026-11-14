@@ -70,7 +70,6 @@ interface VoucherTemplatePayload {
   code: string;
   name: string;
   description?: string;
-  status: string;
   effectiveFrom: string;
   effectiveTo?: string;
 }
@@ -86,12 +85,6 @@ interface VoucherTemplateFieldPayload {
   reversalFlag?: boolean;
   displayOrder?: number;
 }
-
-const STATUS_OPTIONS = [
-  { value: 'DRAFT', label: '草稿（DRAFT）' },
-  { value: 'FROZEN', label: '已冻结（FROZEN）' },
-  { value: 'DISABLED', label: '已停用（DISABLED）' },
-];
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: '草稿',
@@ -196,7 +189,6 @@ function extractErrorMessages(error: unknown): string[] {
 interface TemplateFormValues {
   code: string;
   name: string;
-  status: string;
   description?: string;
   effectiveRange: [Dayjs, Dayjs] | null;
 }
@@ -271,7 +263,6 @@ function VoucherTemplateListPage() {
     const payload: VoucherTemplatePayload & { rowVersion?: number } = {
       code: values.code,
       name: values.name,
-      status: values.status,
       description: values.description?.trim() || undefined,
       effectiveFrom: values.effectiveRange?.[0]?.format('YYYY-MM-DD') ?? '',
       effectiveTo: values.effectiveRange?.[1]?.format('YYYY-MM-DD'),
@@ -449,13 +440,12 @@ function TemplateForm({
     ? {
         code: editing.code,
         name: editing.name,
-        status: editing.status ?? 'DRAFT',
         description: editing.description,
         effectiveRange: editing.effectiveFrom
           ? [dayjs(editing.effectiveFrom), editing.effectiveTo ? dayjs(editing.effectiveTo) : null]
           : null,
       }
-    : { status: 'DRAFT' };
+    : undefined;
 
   return (
     <Form<TemplateFormValues>
@@ -470,9 +460,6 @@ function TemplateForm({
       </Form.Item>
       <Form.Item label="凭证表名称" name="name" rules={[{ required: true, message: '请输入凭证表名称' }]}>
         <Input placeholder="如 付款凭证" />
-      </Form.Item>
-      <Form.Item label="配置状态" name="status" rules={[{ required: true }]}>
-        <Select options={STATUS_OPTIONS} />
       </Form.Item>
       <Form.Item label="描述" name="description">
         <Input.TextArea rows={2} maxLength={512} />
