@@ -77,10 +77,13 @@ describe('SubjectListPage 科目页', () => {
         await user.click(screen.getByRole('button', { name: '查 询' }));
 
         expect(await screen.findByText('暂无科目')).toBeInTheDocument();
-        const search = screen.getByTestId('location-search').textContent ?? '';
-        expect(search).toContain('code=1001');
-        expect(search).toContain('name=');
-        expect(search).toContain(encodeURIComponent('现金'));
+        // CI 高并发下 URL 同步存在异步时序，用 waitFor 轮询而非同步断言
+        await vi.waitFor(() => {
+            const search = screen.getByTestId('location-search').textContent ?? '';
+            expect(search).toContain('code=1001');
+            expect(search).toContain('name=');
+            expect(search).toContain(encodeURIComponent('现金'));
+        });
     }, 30000);
 
     it('新增弹窗渲染科目字段且编码级别类别方向可编辑', async () => {
