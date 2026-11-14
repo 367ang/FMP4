@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.api;
 
+import com.fmp.accounting.rule.service.ConfigPreviewService;
 import com.fmp.accounting.rule.service.ConfigValidateService;
 import com.fmp.accounting.rule.service.RuleReleaseService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,7 +25,8 @@ import java.util.List;
  * <p>单表模型：{@code POST /api/v1/releases/freeze} 对 filter_group/mapping_def 冻结并写
  * 不可变 {@code rule_release}；{@code POST /api/v1/releases/unfreeze} 解冻回 DRAFT（不新建行）；
  * {@code GET /api/v1/releases} 返回配置线全部快照（version_no 倒序）；
- * {@code POST /api/v1/releases/validate} 执行冻结前完整性校验（P2-16，只校验不落库）。
+ * {@code POST /api/v1/releases/validate} 执行冻结前完整性校验（P2-16，只校验不落库）；
+ * {@code POST /api/v1/releases/preview} 执行样本预览（P2-17，只读事务，不写任何表）。
  *
  * <p>运行时不得回查“当前最新”：P3/P4 执行批次显式引用 release_id（账务红线第 4 条）。
  */
@@ -36,11 +38,14 @@ public class RuleReleaseController {
 
     private final RuleReleaseService ruleReleaseService;
     private final ConfigValidateService configValidateService;
+    private final ConfigPreviewService configPreviewService;
 
     public RuleReleaseController(RuleReleaseService ruleReleaseService,
-                                 ConfigValidateService configValidateService) {
+                                 ConfigValidateService configValidateService,
+                                 ConfigPreviewService configPreviewService) {
         this.ruleReleaseService = ruleReleaseService;
         this.configValidateService = configValidateService;
+        this.configPreviewService = configPreviewService;
     }
 
     @Operation(summary = "冻结配置生成不可变快照",
@@ -58,6 +63,14 @@ public class RuleReleaseController {
     @PostMapping("/validate")
     public ConfigValidationResponse validate(@Valid @RequestBody ReleaseActionRequest request) {
         return configValidateService.validate(request.configType(), request.configId());
+    }
+
+    @Operation(summary = "样本预览",
+            description = "用一行样本记录解释 filter_group（命中结果 + 逐条件明细）或 mapping_def"
+                    + "（目标字段计算值 + 缺失来源/值集未匹配明细）；预览在只读事务中执行，不写任何表。")
+    @PostMapping("/preview")
+    public PreviewResponse preview(@Valid @RequestBody PreviewRequest request) {
+        return configPreviewService.preview(request.configType(), request.configId(), request.sample());
     }
 
     @Operation(summary = "解冻配置回草稿",

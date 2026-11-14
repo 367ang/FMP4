@@ -25,6 +25,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
+import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
 /**
  * 映射定义与映射行类型（与后端契约一致）。
@@ -215,6 +216,7 @@ function MappingDefListPage() {
   const [editing, setEditing] = useState<MappingDefRow | null>(null);
   const [itemsFor, setItemsFor] = useState<MappingDefRow | null>(null);
   const [historyFor, setHistoryFor] = useState<MappingDefRow | null>(null);
+  const [previewFor, setPreviewFor] = useState<MappingDefRow | null>(null);
   const [mappingForm] = Form.useForm<MappingFormValues>();
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -310,7 +312,7 @@ function MappingDefListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 280,
+      width: 350,
       render: (_, row) => (
         <Space size={0}>
           <Button type="link" size="small" onClick={() => openEdit(row)}>
@@ -318,6 +320,9 @@ function MappingDefListPage() {
           </Button>
           <Button type="link" size="small" onClick={() => setItemsFor(row)}>
             维护映射行
+          </Button>
+          <Button type="link" size="small" onClick={() => setPreviewFor(row)}>
+            样本预览
           </Button>
           <Button type="link" size="small" onClick={() => setHistoryFor(row)}>
             版本历史
@@ -423,6 +428,14 @@ function MappingDefListPage() {
         configLabel={historyFor ? `${historyFor.code ?? ''} ${historyFor.name ?? ''}` : undefined}
         open={historyFor !== null}
         onClose={() => setHistoryFor(null)}
+      />
+
+      <SamplePreviewDrawer
+        configType="mapping_def"
+        configId={previewFor?.id}
+        configLabel={previewFor ? `${previewFor.code ?? ''} ${previewFor.name ?? ''}` : undefined}
+        open={previewFor !== null}
+        onClose={() => setPreviewFor(null)}
       />
     </Card>
   );

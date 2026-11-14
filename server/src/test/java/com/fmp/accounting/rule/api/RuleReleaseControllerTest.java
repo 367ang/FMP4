@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.api;
 
+import com.fmp.accounting.rule.service.ConfigPreviewService;
 import com.fmp.accounting.rule.service.ConfigValidateService;
 import com.fmp.accounting.rule.service.RuleReleaseService;
 import com.fmp.accounting.shared.api.BizException;
@@ -41,6 +42,9 @@ class RuleReleaseControllerTest {
 
     @MockitoBean
     private ConfigValidateService configValidateService;
+
+    @MockitoBean
+    private ConfigPreviewService configPreviewService;
 
     @Test
     void 冻结返回201与快照结构() throws Exception {

@@ -69,11 +69,54 @@ public final class FilterEvaluator {
                                    List<FilterCondition> conditions,
                                    List<FilterFieldMeta> fieldMetas,
                                    Map<String, Object> row) {
+        Objects.requireNonNull(row, "row 不可为 null");
+        EvaluationContext ctx = prepare(root, groups, conditions, fieldMetas);
+        // 短路求值
+        return evaluateGroup(root, ctx, row, new HashSet<>());
+    }
+
+    /**
+     * 逐条件求值（P2-17 样本预览）：遍历全部可达叶子条件并给出独立命中结果，
+     * 不参与组短路——预览需要展示每个条件的命中/未命中明细，整体 {@code matched} 由 {@link #evaluate} 给出。
+     *
+     * <p>与 {@link #evaluate} 共用同一套结构 + 类型检查；任一条件的行值类型非法仍会抛
+     * {@link FilterEvaluationException}（预览不吞异常）。
+     *
+     * @return 按「可达组深度优先、组内显示顺序」排序的逐条件结果
+     */
+    public static List<ConditionEvaluation> evaluateConditionDetails(FilterGroup root,
+                                                                      List<FilterGroup> groups,
+                                                                      List<FilterCondition> conditions,
+                                                                      List<FilterFieldMeta> fieldMetas,
+                                                                      Map<String, Object> row) {
+        Objects.requireNonNull(row, "row 不可为 null");
+        EvaluationContext ctx = prepare(root, groups, conditions, fieldMetas);
+
+        List<ConditionEvaluation> results = new ArrayList<>();
+        for (Long groupId : ctx.reachable()) {
+            List<FilterCondition> groupConditions = new ArrayList<>(
+                    ctx.conditionsByGroup().getOrDefault(groupId, List.of()));
+            groupConditions.sort(Comparator.comparingInt(c -> c.displayOrder() == null ? 0 : c.displayOrder()));
+            for (FilterCondition condition : groupConditions) {
+                boolean hit = evaluateCondition(condition, ctx.fieldTypeByName(), row);
+                results.add(new ConditionEvaluation(groupId, condition.fieldName(), condition.operator(),
+                        condition.value(), hit));
+            }
+        }
+        return results;
+    }
+
+    /**
+     * 求值前准备：构建子组/条件索引、展开可达组并完成结构 + 类型检查（不吞异常）。
+     */
+    private static EvaluationContext prepare(FilterGroup root,
+                                             List<FilterGroup> groups,
+                                             List<FilterCondition> conditions,
+                                             List<FilterFieldMeta> fieldMetas) {
         Objects.requireNonNull(root, "root 条件组不可为 null");
         Objects.requireNonNull(groups, "groups 不可为 null");
         Objects.requireNonNull(conditions, "conditions 不可为 null");
         Objects.requireNonNull(fieldMetas, "fieldMetas 不可为 null");
-        Objects.requireNonNull(row, "row 不可为 null");
 
         Map<Long, FilterGroup> groupById = new HashMap<>();
         groupById.put(root.id(), root);
@@ -98,7 +141,7 @@ public final class FilterEvaluator {
             fieldTypeByName.put(meta.fieldName(), meta.fieldType());
         }
 
-        // 第一遍：结构 + 类型检查（求值前，不吞异常）。可达组从 root 出发按 parent 关系展开，
+        // 结构 + 类型检查（求值前，不吞异常）：可达组从 root 出发按 parent 关系展开，
         // 校验组 logic 合法、无环，并校验所有可达叶子条件的字段类型与值可解析性。
         Set<Long> reachable = new LinkedHashSet<>();
         collectReachable(root, childrenByParent, reachable, new HashSet<>());
@@ -107,9 +150,34 @@ public final class FilterEvaluator {
                 validateCondition(condition, fieldTypeByName);
             }
         }
+        return new EvaluationContext(childrenByParent, conditionsByGroup, fieldTypeByName, reachable);
+    }
 
-        // 第二遍：短路求值
-        return evaluateGroup(root, childrenByParent, conditionsByGroup, fieldTypeByName, row, new HashSet<>());
+    /**
+     * 求值上下文：一次 prepare 供整体短路求值与逐条件明细共用。
+     */
+    private record EvaluationContext(
+            Map<Long, List<FilterGroup>> childrenByParent,
+            Map<Long, List<FilterCondition>> conditionsByGroup,
+            Map<String, String> fieldTypeByName,
+            Set<Long> reachable) {
+    }
+
+    /**
+     * 单个条件的命中结果（P2-17 样本预览明细）。
+     *
+     * @param groupId   条件所属组（定位嵌套路径用）
+     * @param fieldName 字段名
+     * @param operator  操作符
+     * @param value     条件值（IS_NULL/NOT_NULL 时为 {@code null}）
+     * @param hit       该条件是否命中
+     */
+    public record ConditionEvaluation(
+            Long groupId,
+            String fieldName,
+            String operator,
+            String value,
+            boolean hit) {
     }
 
     /**
@@ -185,9 +253,7 @@ public final class FilterEvaluator {
      * 空组（无条件、无子组）按 true 处理（空 AND 恒真元）。
      */
     private static boolean evaluateGroup(FilterGroup group,
-                                         Map<Long, List<FilterGroup>> childrenByParent,
-                                         Map<Long, List<FilterCondition>> conditionsByGroup,
-                                         Map<String, String> fieldTypeByName,
+                                         EvaluationContext ctx,
                                          Map<String, Object> row,
                                          Set<Long> path) {
         requireValidLogic(group);
@@ -200,11 +266,11 @@ public final class FilterEvaluator {
             boolean isAnd = "AND".equals(logic);
 
             List<FilterCondition> conditions = new ArrayList<>(
-                    conditionsByGroup.getOrDefault(group.id(), List.of()));
+                    ctx.conditionsByGroup().getOrDefault(group.id(), List.of()));
             conditions.sort(Comparator.comparingInt(c -> c.displayOrder() == null ? 0 : c.displayOrder()));
 
             List<FilterGroup> children = new ArrayList<>(
-                    childrenByParent.getOrDefault(group.id(), List.of()));
+                    ctx.childrenByParent().getOrDefault(group.id(), List.of()));
             children.sort(Comparator.comparingLong(g -> g.id() == null ? 0L : g.id()));
 
             // 空组：无条件且无子组 → true（空 AND 恒真元；无条件组不误伤记录）
@@ -213,7 +279,7 @@ public final class FilterEvaluator {
             }
 
             for (FilterCondition condition : conditions) {
-                boolean hit = evaluateCondition(condition, fieldTypeByName, row);
+                boolean hit = evaluateCondition(condition, ctx.fieldTypeByName(), row);
                 if (isAnd && !hit) {
                     return false;
                 }
@@ -222,7 +288,7 @@ public final class FilterEvaluator {
                 }
             }
             for (FilterGroup child : children) {
-                boolean hit = evaluateGroup(child, childrenByParent, conditionsByGroup, fieldTypeByName, row, path);
+                boolean hit = evaluateGroup(child, ctx, row, path);
                 if (isAnd && !hit) {
                     return false;
                 }
