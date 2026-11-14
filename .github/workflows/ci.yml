@@ -43,9 +43,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DB_URL: jdbc:postgresql://localhost:5432/fmp_dev
-      DB_USERNAME: postgres
-      DB_PASSWORD: fmp4_ci
+      # Spring Boot relaxed binding：自动映射到 spring.datasource.*，优先级高于 application.yml
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fmp_dev
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: fmp4_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,10 +59,7 @@ jobs:
           cache: maven
 
       - name: Maven verify（单元 + 集成 + ArchUnit）
-        run: mvn -B --no-transfer-progress verify \
-          -Dspring.datasource.url=jdbc:postgresql://localhost:5432/fmp_dev \
-          -Dspring.datasource.username=postgres \
-          -Dspring.datasource.password=fmp4_ci
+        run: mvn -B --no-transfer-progress verify
 
   # --------------------------------------------------------------- frontend
   frontend:
