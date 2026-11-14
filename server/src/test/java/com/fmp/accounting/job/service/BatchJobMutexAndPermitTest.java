@@ -28,9 +28,9 @@ class BatchJobMutexAndPermitTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
-        r.add("spring.datasource.username", () -> "postgres");
-        r.add("spring.datasource.password", () -> "");
+        r.add("spring.datasource.url", () -> System.getenv().getOrDefault("DB_URL", "jdbc:postgresql://localhost:5432/fmp_dev"));
+        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME", System.getProperty("user.name")));
+        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
         r.add("spring.flyway.enabled", () -> "false");
     }
 
