@@ -19,6 +19,7 @@ import {
 } from 'antd';
 import type { TableProps } from 'antd';
 import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -58,6 +59,13 @@ interface ValueSetItemRow {
   displayOrder?: number;
   enabled?: boolean;
   version?: number;
+}
+
+interface ValueSetReferenceRow {
+  objectType?: string;
+  objectCode?: string;
+  objectName?: string;
+  version?: string;
 }
 
 interface ValueSetCreatePayload {
@@ -121,6 +129,28 @@ function deleteItem(valueSetId: number, itemId: number): Promise<undefined> {
   return httpClient.delete<undefined>(`/api/v1/value-sets/${valueSetId}/items/${itemId}`);
 }
 
+function fetchReferences(valueSetId: number): Promise<ValueSetReferenceRow[]> {
+  return httpClient.get<ValueSetReferenceRow[]>(`/api/v1/value-sets/${valueSetId}/references`);
+}
+
+function disableValueSet(valueSetId: number, version: number): Promise<ValueSetRow> {
+  return httpClient.put<ValueSetRow>(`/api/v1/value-sets/${valueSetId}/disable`, { body: { version } });
+}
+
+function enableValueSet(valueSetId: number, version: number): Promise<ValueSetRow> {
+  return httpClient.put<ValueSetRow>(`/api/v1/value-sets/${valueSetId}/enable`, { body: { version } });
+}
+
+function deleteValueSet(valueSetId: number): Promise<undefined> {
+  return httpClient.delete<undefined>(`/api/v1/value-sets/${valueSetId}`);
+}
+
+/** 停用状态：有截止日期且已到当日（PRD §4.4「截止日期，即值集在当日及之后不可用」） */
+function isValueSetDisabled(row: ValueSetRow): boolean {
+  if (!row.effectiveTo) return false;
+  return !dayjs(row.effectiveTo).isAfter(dayjs(), 'day');
+}
+
 function parsePage(search: URLSearchParams): { page: number; pageSize: number } {
   const page = Number.parseInt(search.get('page') ?? '', 10);
   const pageSize = Number.parseInt(search.get('pageSize') ?? '', 10);
@@ -145,6 +175,7 @@ function ValueSetListPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [itemsFor, setItemsFor] = useState<ValueSetRow | null>(null);
+  const [referencesFor, setReferencesFor] = useState<ValueSetRow | null>(null);
   const [createForm] = Form.useForm<CreateFormValues>();
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -161,6 +192,33 @@ function ValueSetListPage() {
       messageApi.success('值集已创建', 1);
       setCreateOpen(false);
       createForm.resetFields();
+      queryClient.invalidateQueries({ queryKey: ['valueSets'] });
+    },
+    onError: (error: Error) => messageApi.error(error.message),
+  });
+
+  const disableMutation = useMutation({
+    mutationFn: ({ id, version }: { id: number; version: number }) => disableValueSet(id, version),
+    onSuccess: () => {
+      messageApi.success('值集已停用', 1);
+      queryClient.invalidateQueries({ queryKey: ['valueSets'] });
+    },
+    onError: (error: Error) => messageApi.error(error.message),
+  });
+
+  const enableMutation = useMutation({
+    mutationFn: ({ id, version }: { id: number; version: number }) => enableValueSet(id, version),
+    onSuccess: () => {
+      messageApi.success('值集已启用', 1);
+      queryClient.invalidateQueries({ queryKey: ['valueSets'] });
+    },
+    onError: (error: Error) => messageApi.error(error.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteValueSet,
+    onSuccess: () => {
+      messageApi.success('值集已删除', 1);
       queryClient.invalidateQueries({ queryKey: ['valueSets'] });
     },
     onError: (error: Error) => messageApi.error(error.message),
@@ -191,11 +249,43 @@ function ValueSetListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 140,
+      width: 320,
       render: (_, row) => (
-        <Button type="link" size="small" onClick={() => setItemsFor(row)}>
-          维护值项
-        </Button>
+        <Space size={0} wrap>
+          <Button type="link" size="small" onClick={() => setItemsFor(row)}>
+            维护值项
+          </Button>
+          <Button type="link" size="small" onClick={() => setReferencesFor(row)}>
+            引用查询
+          </Button>
+          {isValueSetDisabled(row) ? (
+            <Button type="link" size="small" onClick={() => enableMutation.mutate({ id: row.id as number, version: row.version ?? 0 })}>
+              启用
+            </Button>
+          ) : (
+            <Popconfirm
+              title="确认停用该值集？"
+              description="停用后不再被新配置引用，历史引用仍可读"
+              okText="确认停用"
+              onConfirm={() => disableMutation.mutate({ id: row.id as number, version: row.version ?? 0 })}
+            >
+              <Button type="link" size="small">
+                停用
+              </Button>
+            </Popconfirm>
+          )}
+          <Popconfirm
+            title="确认删除该值集？"
+            description="删除将级联删除其全部值项；被引用的值集不可删除，删除后不可恢复"
+            okText="确认删除"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => deleteMutation.mutate(row.id as number)}
+          >
+            <Button type="link" size="small" danger>
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
       ),
     },
   ];
@@ -307,6 +397,7 @@ function ValueSetListPage() {
       </Modal>
 
       <ValueSetItemDrawer valueSet={itemsFor} onClose={() => setItemsFor(null)} />
+      <ValueSetReferenceDrawer valueSet={referencesFor} onClose={() => setReferencesFor(null)} />
     </Card>
   );
 }
@@ -482,6 +573,59 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
           pagination={false}
           size="small"
           locale={{ emptyText: <Empty description="暂无值项" /> }}
+        />
+      )}
+    </Drawer>
+  );
+}
+
+const REFERENCE_TYPE_LABELS: Record<string, string> = {
+  data_rule: '数据规则',
+  mapping_def: '映射定义',
+};
+
+/** 引用查询抽屉（P2-08）：展示引用该值集的配置对象清单，当前版本暂无引用方。 */
+function ValueSetReferenceDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | null; onClose: () => void }) {
+  const valueSetId = valueSet?.id;
+
+  const referencesQuery = useQuery({
+    queryKey: ['valueSetReferences', valueSetId],
+    queryFn: () => fetchReferences(valueSetId as number),
+    enabled: valueSetId !== undefined,
+  });
+
+  const columns: TableProps<ValueSetReferenceRow>['columns'] = [
+    {
+      title: '引用方类型',
+      dataIndex: 'objectType',
+      key: 'objectType',
+      width: 140,
+      render: (value: string | undefined) => REFERENCE_TYPE_LABELS[value ?? ''] ?? value ?? '—',
+    },
+    { title: '对象编码', dataIndex: 'objectCode', key: 'objectCode', width: 200 },
+    { title: '对象名称', dataIndex: 'objectName', key: 'objectName', width: 200 },
+    { title: '版本', dataIndex: 'version', key: 'version', width: 80 },
+  ];
+
+  return (
+    <Drawer
+      title={valueSet ? `引用查询 · ${valueSet.code ?? ''} ${valueSet.name ?? ''}` : '引用查询'}
+      open={valueSet !== null}
+      onClose={onClose}
+      width={720}
+    >
+      {referencesQuery.isLoading ? (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+          <Spin />
+        </div>
+      ) : (
+        <Table<ValueSetReferenceRow>
+          rowKey={(row) => `${row.objectType ?? ''}-${row.objectCode ?? ''}-${row.version ?? ''}`}
+          columns={columns}
+          dataSource={referencesQuery.data ?? []}
+          pagination={false}
+          size="small"
+          locale={{ emptyText: <Empty description="暂无引用方" /> }}
         />
       )}
     </Drawer>

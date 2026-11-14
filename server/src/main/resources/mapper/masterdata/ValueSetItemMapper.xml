@@ -82,4 +82,9 @@
         WHERE id = #{id}
     </delete>
 
+    <delete id="deleteByValueSetId">
+        DELETE FROM value_set_item
+        WHERE value_set_id = #{valueSetId}
+    </delete>
+
 </mapper>

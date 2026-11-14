@@ -80,4 +80,31 @@
         WHERE id = #{id}
     </select>
 
+    <!-- 停用 CAS：前置 effective_to IS NULL，成功后 version + 1（PRD §4.4 截止日期=停用，账务红线第 5 条） -->
+    <update id="disable">
+        UPDATE value_set
+        SET effective_to = #{disableDate},
+            version      = version + 1,
+            updated_at   = now()
+        WHERE id = #{id}
+          AND version = #{version}
+          AND effective_to IS NULL
+    </update>
+
+    <!-- 启用 CAS：前置 effective_to IS NOT NULL，成功后 version + 1 -->
+    <update id="enable">
+        UPDATE value_set
+        SET effective_to = NULL,
+            version      = version + 1,
+            updated_at   = now()
+        WHERE id = #{id}
+          AND version = #{version}
+          AND effective_to IS NOT NULL
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM value_set
+        WHERE id = #{id}
+    </delete>
+
 </mapper>

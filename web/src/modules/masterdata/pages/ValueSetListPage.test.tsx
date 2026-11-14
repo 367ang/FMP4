@@ -131,4 +131,56 @@ describe('ValueSetListPage 值集页', () => {
       expect(body.itemCode).toBe('REFUND');
     });
   }, 15000);
+
+  it('引用查询抽屉：打开后展示暂无引用方', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/v1/value-sets/1/references')) {
+        return jsonResponse([]);
+      }
+      if (url.includes('/api/v1/value-sets')) {
+        return jsonResponse(valueSetPage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_DIRECTION')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '引用查询' }));
+    expect(await screen.findByText('暂无引用方')).toBeInTheDocument();
+  });
+
+  it('停用交互：二次确认后调用停用接口', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/value-sets/1/disable') && method === 'PUT') {
+        return jsonResponse({ ...valueSetPage.list[0], effectiveTo: '2026-11-14', version: 1 });
+      }
+      if (url.includes('/api/v1/value-sets')) {
+        return jsonResponse(valueSetPage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_DIRECTION')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '停用' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认停用' }));
+
+    await waitFor(() => {
+      const putCalls = fetchMock.mock.calls.filter(
+        ([input, init]) =>
+          String(input).includes('/api/v1/value-sets/1/disable') &&
+          (init?.method ?? 'GET').toUpperCase() === 'PUT',
+      );
+      expect(putCalls.length).toBeGreaterThanOrEqual(1);
+      const body = JSON.parse(String(putCalls[0][1]?.body)) as { version: number };
+      expect(body.version).toBe(0);
+    });
+  }, 15000);
 });

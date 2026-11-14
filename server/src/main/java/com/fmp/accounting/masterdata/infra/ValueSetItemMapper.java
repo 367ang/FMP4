@@ -51,4 +51,11 @@ public interface ValueSetItemMapper {
      * @return 影响行数（0 或 1）
      */
     int deleteById(@Param("id") Long id);
+
+    /**
+     * 按值集删除全部值项（P2-08：值集整体删除时级联，service 层先校验无引用）。
+     *
+     * @return 影响行数
+     */
+    int deleteByValueSetId(@Param("valueSetId") Long valueSetId);
 }
