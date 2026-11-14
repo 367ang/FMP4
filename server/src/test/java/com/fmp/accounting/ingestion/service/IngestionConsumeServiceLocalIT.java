@@ -39,7 +39,7 @@ class IngestionConsumeServiceLocalIT {
     static void props(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
         r.add("spring.datasource.username", () -> System.getenv().getOrDefault("USER", "postgres"));
-        r.add("spring.datasource.password", () -> "");
+        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
         // 测试不改表：V6 已由 flyway:migrate 落库；应用上下文 Flyway 保持 enabled 校验链
     }
 

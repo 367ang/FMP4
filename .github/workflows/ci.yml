@@ -47,6 +47,10 @@ jobs:
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fmp_dev
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: fmp4_ci
+      # 测试 @DynamicPropertySource 读取（与上等价，供测试自建数据源路径使用）
+      DB_URL: jdbc:postgresql://localhost:5432/fmp_dev
+      DB_USERNAME: postgres
+      DB_PASSWORD: fmp4_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4

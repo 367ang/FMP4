@@ -36,7 +36,7 @@ class AttachmentServiceIT {
     static void props(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
         r.add("spring.datasource.username", () -> System.getenv().getOrDefault("USER", "postgres"));
-        r.add("spring.datasource.password", () -> "");
+        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
     }
 
     @Autowired

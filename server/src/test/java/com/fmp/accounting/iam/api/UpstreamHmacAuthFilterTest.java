@@ -36,7 +36,7 @@ class UpstreamHmacAuthFilterTest {
     static void props(DynamicPropertyRegistry r) {
         r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
         r.add("spring.datasource.username", () -> "postgres");
-        r.add("spring.datasource.password", () -> "");
+        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
         r.add("spring.data.redis.host", () -> "127.0.0.1");
         r.add("spring.data.redis.port", () -> "6379");
         r.add("iam.upstream.clients.demo-client", () -> SECRET);
