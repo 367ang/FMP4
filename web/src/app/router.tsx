@@ -11,6 +11,7 @@ import { RequireAuth } from '@/app/router/RequireAuth';
 // 按路由懒加载：六个业务模块的占位页面
 const MasterdataPage = lazy(() => import('@/modules/masterdata/pages/MasterdataPage'));
 const SubjectListPage = lazy(() => import('@/modules/masterdata/pages/SubjectListPage'));
+const ValueSetListPage = lazy(() => import('@/modules/masterdata/pages/ValueSetListPage'));
 const IngestionPage = lazy(() => import('@/modules/ingestion/pages/IngestionPage'));
 const RulesPage = lazy(() => import('@/modules/rules/pages/RulesPage'));
 const AccountingPage = lazy(() => import('@/modules/accounting/pages/AccountingPage'));
@@ -48,6 +49,7 @@ export const router = createBrowserRouter([
           { index: true, element: <HomePage /> },
           { path: 'masterdata', element: <MasterdataPage /> },
           { path: 'masterdata/subjects', element: <SubjectListPage /> },
+          { path: 'masterdata/value-sets', element: <ValueSetListPage /> },
           { path: 'ingestion', element: <IngestionPage /> },
           { path: 'rules', element: <RulesPage /> },
           { path: 'accounting', element: <AccountingPage /> },

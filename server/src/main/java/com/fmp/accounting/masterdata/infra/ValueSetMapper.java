@@ -47,4 +47,9 @@ public interface ValueSetMapper {
      * 按编码查询（唯一）。
      */
     Optional<ValueSet> selectByCode(@Param("code") String code);
+
+    /**
+     * 按主键查询值集（值项维护前置校验）。
+     */
+    Optional<ValueSet> selectById(@Param("id") Long id);
 }

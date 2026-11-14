@@ -40,7 +40,7 @@ class ValueSetControllerTest {
 
     @Test
     void 分页响应包裹totalPagePageSizeList() throws Exception {
-        var item = new ValueSetResponse(1L, "PAY_DIRECTION", "收付方向", null,
+        var item = new ValueSetResponse(1L, "PAY_DIRECTION", "收付方向", null, "FREE",
                 null, null, 0, OffsetDateTime.now(), OffsetDateTime.now());
         when(valueSetService.page(isNull(), any()))
                 .thenReturn(new PageResponse<>(57, 1, 20, List.of(item)));

@@ -10,6 +10,7 @@
             <arg column="code" javaType="java.lang.String"/>
             <arg column="name" javaType="java.lang.String"/>
             <arg column="description" javaType="java.lang.String"/>
+            <arg column="definition_type" javaType="java.lang.String"/>
             <arg column="effective_from" javaType="java.time.LocalDate"/>
             <arg column="effective_to" javaType="java.time.LocalDate"/>
             <arg column="request_id" javaType="java.lang.String"/>
@@ -20,7 +21,7 @@
     </resultMap>
 
     <sql id="baseColumns">
-        id, code, name, description, effective_from, effective_to,
+        id, code, name, description, definition_type, effective_from, effective_to,
         request_id, version, created_at, updated_at
     </sql>
 
@@ -49,11 +50,12 @@
     <!-- ValueSet 为 record，无 setter，主键由序列生成且插入后由 service 按 code 重查，不回填 -->
     <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.ValueSet">
         INSERT INTO value_set (
-            code, name, description, effective_from, effective_to, request_id
+            code, name, description, definition_type, effective_from, effective_to, request_id
         ) VALUES (
             #{code},
             #{name},
             #{description,jdbcType=VARCHAR},
+            #{definitionType},
             #{effectiveFrom,jdbcType=DATE},
             #{effectiveTo,jdbcType=DATE},
             #{requestId}
@@ -70,6 +72,12 @@
         SELECT <include refid="baseColumns"/>
         FROM value_set
         WHERE code = #{code}
+    </select>
+
+    <select id="selectById" resultMap="valueSetMap">
+        SELECT <include refid="baseColumns"/>
+        FROM value_set
+        WHERE id = #{id}
     </select>
 
 </mapper>

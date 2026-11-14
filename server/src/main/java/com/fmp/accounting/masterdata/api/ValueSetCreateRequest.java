@@ -26,6 +26,10 @@ public record ValueSetCreateRequest(
         @Size(max = 512, message = "description 最长 512")
         String description,
 
+        @Schema(description = "定义类型：FREE（自由）/ SIMILAR（类似）/ STRUCTURED（结构）；缺省为 FREE", example = "FREE")
+        @Pattern(regexp = "FREE|SIMILAR|STRUCTURED", message = "definitionType 须为 FREE/SIMILAR/STRUCTURED 之一")
+        String definitionType,
+
         @Schema(description = "生效日期（含当日，yyyy-MM-dd）", example = "2026-01-01", nullable = true)
         LocalDate effectiveFrom,
 
