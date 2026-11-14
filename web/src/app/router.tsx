@@ -16,6 +16,7 @@ const VoucherTemplateListPage = lazy(() => import('@/modules/masterdata/pages/Vo
 const IngestionPage = lazy(() => import('@/modules/ingestion/pages/IngestionPage'));
 const RulesPage = lazy(() => import('@/modules/rules/pages/RulesPage'));
 const MappingDefListPage = lazy(() => import('@/modules/rules/pages/MappingDefListPage'));
+const FilterGroupListPage = lazy(() => import('@/modules/rules/pages/FilterGroupListPage'));
 const AccountingPage = lazy(() => import('@/modules/accounting/pages/AccountingPage'));
 const ReportsPage = lazy(() => import('@/modules/reports/pages/ReportsPage'));
 const JobsPage = lazy(() => import('@/modules/jobs/pages/JobsPage'));
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
           { path: 'ingestion', element: <IngestionPage /> },
           { path: 'rules', element: <RulesPage /> },
           { path: 'rules/mappings', element: <MappingDefListPage /> },
+          { path: 'rules/filter-groups', element: <FilterGroupListPage /> },
           { path: 'accounting', element: <AccountingPage /> },
           { path: 'reports', element: <ReportsPage /> },
           { path: 'jobs', element: <JobsPage /> },

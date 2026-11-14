@@ -1,0 +1,665 @@
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import {
+  Button,
+  Card,
+  DatePicker,
+  Drawer,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Typography,
+  message,
+} from 'antd';
+import type { TableProps } from 'antd';
+import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+
+import { httpClient } from '@/api/client';
+import ConditionTreeEditor from '@/components/ConditionTreeEditor';
+import type {
+  ConditionFieldType,
+  ConditionGroupNode,
+  ConditionLogic,
+  ConditionOperator,
+} from '@/components/ConditionTreeEditor';
+import {
+  createConditionTree,
+  isNoValueOperator,
+  OPERATOR_LABELS,
+} from '@/components/ConditionTreeEditor';
+import StatusTag from '@/components/StatusTag';
+import type { StatusMeta } from '@/components/StatusTag';
+
+/**
+ * 条件组契约类型（与后端 rule/api FilterGroupController 一致）。
+ * 说明：schema.d.ts 由 openapi-typescript 生成，本票未重新生成；运行 scripts/gen-api.sh 后
+ * 可替换为 components['schemas']['FilterGroupResponse'] 等生成类型（参考 valueSet.ts 做法）。
+ */
+interface FilterGroupRow {
+  id?: number;
+  code?: string;
+  name?: string;
+  logic?: string;
+  parentGroupId?: number | null;
+  status?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string | null;
+  rowVersion?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+interface FilterGroupPage {
+  total?: number;
+  page?: number;
+  pageSize?: number;
+  list?: FilterGroupRow[];
+}
+
+interface FilterConditionRow {
+  id?: number;
+  groupId?: number;
+  fieldName?: string;
+  operator?: string;
+  value?: string | null;
+  displayOrder?: number;
+  rowVersion?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+interface FilterFieldMetaRow {
+  id?: number;
+  fieldName: string;
+  fieldType?: ConditionFieldType;
+  description?: string | null;
+}
+
+/** 状态字典（与 rule 模块 ConfigStatus 一致） */
+const STATUS_MAPPING: Record<string, StatusMeta> = {
+  DRAFT: { label: '草稿' },
+  FROZEN: { label: '已冻结', color: 'blue' },
+  DISABLED: { label: '已禁用', color: 'red' },
+};
+
+const LOGIC_OPTIONS = [
+  { value: 'AND', label: '且（AND）' },
+  { value: 'OR', label: '或（OR）' },
+];
+
+/** 树加载所需的全量条件组（单页上限 200，足够配置期使用） */
+const ALL_GROUPS_PAGE_SIZE = 200;
+
+function pageFilterGroups(params: {
+  code?: string;
+  name?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<FilterGroupPage> {
+  return httpClient.get<FilterGroupPage>('/api/v1/filter-groups', { query: params });
+}
+
+function fetchAllGroups(): Promise<FilterGroupPage> {
+  return httpClient.get<FilterGroupPage>('/api/v1/filter-groups', {
+    query: { page: 1, pageSize: ALL_GROUPS_PAGE_SIZE },
+  });
+}
+
+function fetchGroupConditions(groupId: number): Promise<FilterConditionRow[]> {
+  return httpClient.get<FilterConditionRow[]>(`/api/v1/filter-groups/${groupId}/conditions`);
+}
+
+function fetchFilterFields(): Promise<FilterFieldMetaRow[]> {
+  return httpClient.get<FilterFieldMetaRow[]>('/api/v1/filter-fields');
+}
+
+interface FilterGroupHeadPayload {
+  code: string;
+  name: string;
+  logic: string;
+  parentGroupId?: number | null;
+  status?: string;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+}
+
+function createGroup(payload: FilterGroupHeadPayload): Promise<FilterGroupRow> {
+  return httpClient.post<FilterGroupRow>('/api/v1/filter-groups', { body: payload });
+}
+
+function updateGroup(id: number, payload: FilterGroupHeadPayload & { rowVersion: number }): Promise<FilterGroupRow> {
+  return httpClient.put<FilterGroupRow>(`/api/v1/filter-groups/${id}`, { body: payload });
+}
+
+function deleteGroup(id: number): Promise<undefined> {
+  return httpClient.delete<undefined>(`/api/v1/filter-groups/${id}`);
+}
+
+function createCondition(
+  groupId: number,
+  payload: { fieldName: string; operator: string; value?: string | null; displayOrder?: number },
+): Promise<FilterConditionRow> {
+  return httpClient.post<FilterConditionRow>(`/api/v1/filter-groups/${groupId}/conditions`, {
+    body: payload,
+  });
+}
+
+function deleteCondition(groupId: number, conditionId: number): Promise<undefined> {
+  return httpClient.delete<undefined>(`/api/v1/filter-groups/${groupId}/conditions/${conditionId}`);
+}
+
+function parsePage(search: URLSearchParams): { page: number; pageSize: number } {
+  const page = Number.parseInt(search.get('page') ?? '', 10);
+  const pageSize = Number.parseInt(search.get('pageSize') ?? '', 10);
+  return {
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 20,
+  };
+}
+
+function periodText(row: FilterGroupRow): string {
+  const from = row.effectiveFrom ?? '—';
+  const to = row.effectiveTo ? `, ${row.effectiveTo})` : ', ∞)';
+  return `[${from}${to}`;
+}
+
+interface HeadFormValues {
+  code: string;
+  name: string;
+  logic: string;
+  effectiveRange?: [Dayjs | null, Dayjs | null] | null;
+}
+
+function toRange(group: FilterGroupRow): [Dayjs, Dayjs | null] | undefined {
+  if (!group.effectiveFrom) return undefined;
+  return [dayjs(group.effectiveFrom), group.effectiveTo ? dayjs(group.effectiveTo) : null];
+}
+
+/** 树内节点（编辑抽屉装载时使用） */
+interface EditorState {
+  group: FilterGroupRow;
+  tree: ConditionGroupNode;
+  /** 头组既有叶子条件（保存时清除重建用） */
+  loadedConditions: FilterConditionRow[];
+  /** 全量条件组（定位头组子组并级联删除用） */
+  loadedAllGroups: FilterGroupRow[];
+}
+
+/** 契约校验：叶子须选字段/操作符，值按操作符补齐（与后端 validateCondition 口径一致） */
+function validateTree(node: ConditionGroupNode): string | null {
+  for (const child of node.children) {
+    if (child.kind === 'group') {
+      const err = validateTree(child);
+      if (err) return err;
+      continue;
+    }
+    if (!child.fieldName) return '存在未选择字段的条件';
+    if (!child.operator) return `字段 ${child.fieldName} 存在未选择操作符的条件`;
+    if (!isNoValueOperator(child.operator) && !child.value?.trim()) {
+      return `字段 ${child.fieldName} 的「${OPERATOR_LABELS[child.operator]}」条件缺少条件值`;
+    }
+    if (child.operator === 'BETWEEN') {
+      const parts = (child.value ?? '').split(',');
+      if (parts.length !== 2 || parts.some((part) => !part.trim())) {
+        return `字段 ${child.fieldName} 的「介于」条件须填写两个值`;
+      }
+    }
+    if (child.operator === 'IN' && (child.value ?? '').split(',').some((part) => !part.trim())) {
+      return `字段 ${child.fieldName} 的「属于」条件存在空值`;
+    }
+  }
+  return null;
+}
+
+/** 从后端组装子树：头组 + 其叶子条件 + 递归子组 */
+async function buildTree(
+  group: FilterGroupRow,
+  allGroups: FilterGroupRow[],
+  prefetched?: FilterConditionRow[],
+): Promise<ConditionGroupNode> {
+  const conditions = prefetched ?? (await fetchGroupConditions(group.id as number));
+  const children = conditions.map<ConditionGroupNode['children'][number]>((condition) => ({
+    kind: 'leaf',
+    id: `c${condition.id}`,
+    fieldName: condition.fieldName,
+    operator: condition.operator as ConditionOperator,
+    value: condition.value ?? undefined,
+  }));
+  for (const child of allGroups.filter((g) => g.parentGroupId === group.id)) {
+    children.push(await buildTree(child, allGroups));
+  }
+  return { kind: 'group', id: `g${group.id}`, logic: (group.logic as ConditionLogic) ?? 'AND', children };
+}
+
+/** 级联删除子组（先删叶子子组再删头，避免后端「存在子组」409） */
+async function deleteGroupCascade(groupId: number, allGroups: FilterGroupRow[]): Promise<void> {
+  for (const child of allGroups.filter((g) => g.parentGroupId === groupId)) {
+    await deleteGroupCascade(child.id as number, allGroups);
+  }
+  await deleteGroup(groupId);
+}
+
+interface GroupContext {
+  code: string;
+  name: string;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+}
+
+function FilterGroupListPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const codeLike = searchParams.get('code') ?? '';
+  const nameLike = searchParams.get('name') ?? '';
+  const { page, pageSize } = parsePage(searchParams);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editorState, setEditorState] = useState<EditorState | null>(null);
+  const [editorLoading, setEditorLoading] = useState(false);
+  const [createForm] = Form.useForm<HeadFormValues>();
+  const [headForm] = Form.useForm<HeadFormValues>();
+  const queryClient = useQueryClient();
+  const [messageApi, messageContextHolder] = message.useMessage();
+
+  const listQuery = useQuery({
+    queryKey: ['filterGroups', codeLike, nameLike, page, pageSize],
+    queryFn: () =>
+      pageFilterGroups({
+        code: codeLike || undefined,
+        name: nameLike || undefined,
+        page,
+        pageSize,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+  const fieldsQuery = useQuery({
+    queryKey: ['filterFields'],
+    queryFn: fetchFilterFields,
+    staleTime: 5 * 60_000,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteGroup,
+    onSuccess: () => {
+      messageApi.success('条件组已删除', 1);
+      queryClient.invalidateQueries({ queryKey: ['filterGroups'] });
+    },
+    onError: (error: Error) => messageApi.error(error.message),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: createGroup,
+    onSuccess: (created) => {
+      messageApi.success('条件组已创建，请继续配置条件树', 2);
+      setCreateOpen(false);
+      createForm.resetFields();
+      queryClient.invalidateQueries({ queryKey: ['filterGroups'] });
+      openEditor(created);
+    },
+    onError: (error: Error) => messageApi.error(error.message),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: saveEditor,
+    onSuccess: () => {
+      messageApi.success('条件组已保存', 1);
+      setEditorState(null);
+      queryClient.invalidateQueries({ queryKey: ['filterGroups'] });
+    },
+    onError: (error: Error) => messageApi.error(error.message),
+  });
+
+  async function openEditor(group: FilterGroupRow) {
+    setEditorLoading(true);
+    try {
+      const [allPage, conditions] = await Promise.all([fetchAllGroups(), fetchGroupConditions(group.id as number)]);
+      const allGroups = allPage.list ?? [];
+      const tree = await buildTree(group, allGroups, conditions);
+      setEditorState({ group, tree, loadedConditions: conditions, loadedAllGroups: allGroups });
+    } catch (error) {
+      messageApi.error((error as Error).message);
+    } finally {
+      setEditorLoading(false);
+    }
+  }
+
+  // 编辑抽屉打开后同步头表单初始值（Drawer 内容随 open 挂载，须在挂载后回填）
+  useEffect(() => {
+    if (editorState) {
+      headForm.setFieldsValue({
+        code: editorState.group.code,
+        name: editorState.group.name,
+        logic: editorState.group.logic ?? 'AND',
+        effectiveRange: toRange(editorState.group),
+      });
+    }
+  }, [editorState, headForm]);
+
+  async function saveEditor(head: HeadFormValues): Promise<void> {
+    const state = editorState;
+    if (!state) return;
+    const effectiveFrom = head.effectiveRange?.[0]?.format('YYYY-MM-DD');
+    if (!effectiveFrom) {
+      throw new Error('请选择生效日期');
+    }
+    const effectiveTo = head.effectiveRange?.[1]?.format('YYYY-MM-DD') ?? null;
+
+    // 1. 更新头（携带 rowVersion 乐观锁）
+    await updateGroup(state.group.id as number, {
+      code: head.code,
+      name: head.name,
+      logic: head.logic,
+      status: state.group.status ?? 'DRAFT',
+      effectiveFrom,
+      effectiveTo,
+      rowVersion: state.group.rowVersion ?? 0,
+    });
+
+    // 2. 清除头组既有子树（新组此处为空集；编辑时删除后重建，避免残留旧条件）
+    for (const condition of state.loadedConditions) {
+      await deleteCondition(state.group.id as number, condition.id as number);
+    }
+    for (const child of state.loadedAllGroups.filter((g) => g.parentGroupId === state.group.id)) {
+      await deleteGroupCascade(child.id as number, state.loadedAllGroups);
+    }
+
+    // 3. 重建子树
+    await createChildren(state.group.id as number, state.tree, {
+      code: head.code,
+      name: head.name,
+      effectiveFrom,
+      effectiveTo,
+    });
+  }
+
+  async function createChildren(parentId: number, node: ConditionGroupNode, ctx: GroupContext): Promise<void> {
+    let leafIndex = 0;
+    let groupIndex = 0;
+    for (const child of node.children) {
+      if (child.kind === 'group') {
+        groupIndex += 1;
+        const childCtx: GroupContext = {
+          code: `${ctx.code}_G${groupIndex}`,
+          name: `${ctx.name} · 子组${groupIndex}`,
+          effectiveFrom: ctx.effectiveFrom,
+          effectiveTo: ctx.effectiveTo,
+        };
+        const created = await createGroup({
+          code: childCtx.code,
+          name: childCtx.name,
+          logic: child.logic,
+          parentGroupId: parentId,
+          effectiveFrom: childCtx.effectiveFrom,
+          effectiveTo: childCtx.effectiveTo,
+        });
+        await createChildren(created.id as number, child, childCtx);
+      } else {
+        await createCondition(parentId, {
+          fieldName: child.fieldName as string,
+          operator: child.operator as string,
+          value: child.value ?? null,
+          displayOrder: leafIndex * 10,
+        });
+        leafIndex += 1;
+      }
+    }
+  }
+
+  const handleSearch = (values: { code?: string; name?: string }) => {
+    const next = new URLSearchParams();
+    const code = (values.code ?? '').trim();
+    const name = (values.name ?? '').trim();
+    if (code) next.set('code', code);
+    if (name) next.set('name', name);
+    setSearchParams(next);
+  };
+
+  const handleReset = () => {
+    setSearchParams(new URLSearchParams());
+  };
+
+  const handleCreate = (values: HeadFormValues) => {
+    const effectiveFrom = values.effectiveRange?.[0]?.format('YYYY-MM-DD');
+    if (!effectiveFrom) {
+      messageApi.error('请选择生效日期');
+      return;
+    }
+    createMutation.mutate({
+      code: values.code,
+      name: values.name,
+      logic: values.logic ?? 'AND',
+      effectiveFrom,
+      effectiveTo: values.effectiveRange?.[1]?.format('YYYY-MM-DD') ?? null,
+    });
+  };
+
+  const handleSave = async () => {
+    const state = editorState;
+    if (!state) return;
+    const treeError = validateTree(state.tree);
+    if (treeError) {
+      messageApi.error(treeError);
+      return;
+    }
+    try {
+      const head = await headForm.validateFields();
+      saveMutation.mutate(head);
+    } catch {
+      // 头表单校验失败时 AntD 已在表单内展示错误
+    }
+  };
+
+  const columns: TableProps<FilterGroupRow>['columns'] = [
+    { title: '编码', dataIndex: 'code', key: 'code', width: 220 },
+    { title: '名称', dataIndex: 'name', key: 'name', width: 200 },
+    {
+      title: '逻辑',
+      dataIndex: 'logic',
+      key: 'logic',
+      width: 100,
+      render: (value: string | undefined) => (value === 'OR' ? '或（OR）' : '且（AND）'),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 100,
+      render: (status: string | undefined) => <StatusTag status={status ?? ''} mapping={STATUS_MAPPING} />,
+    },
+    { title: '有效期', key: 'period', width: 240, render: (_, row) => periodText(row) },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 160,
+      render: (_, row) => (
+        <Space>
+          <Button type="link" size="small" onClick={() => openEditor(row)}>
+            编辑
+          </Button>
+          <Popconfirm
+            title="确认删除该条件组？"
+            description="将同时删除其全部叶子条件；存在子组时拒绝删除"
+            okText="删除"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => deleteMutation.mutate(row.id as number)}
+          >
+            <Button type="link" size="small" danger>
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <Card>
+      {messageContextHolder}
+      <Typography.Title level={4}>条件组配置</Typography.Title>
+      <Form
+        layout="inline"
+        onFinish={handleSearch}
+        initialValues={{ code: codeLike, name: nameLike }}
+        style={{ rowGap: 8, marginBottom: 16 }}
+      >
+        <Form.Item label="编码" name="code">
+          <Input placeholder="模糊查询" allowClear style={{ width: 160 }} />
+        </Form.Item>
+        <Form.Item label="名称" name="name">
+          <Input placeholder="模糊查询" allowClear style={{ width: 160 }} />
+        </Form.Item>
+        <Form.Item>
+          <Space>
+            <Button type="primary" htmlType="submit" loading={listQuery.isFetching}>
+              查询
+            </Button>
+            <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
+              重置
+            </Button>
+            <Button type="primary" ghost onClick={() => setCreateOpen(true)}>
+              新建条件组
+            </Button>
+          </Space>
+        </Form.Item>
+      </Form>
+      <Table<FilterGroupRow>
+        rowKey={(row) => row.id ?? row.code ?? ''}
+        columns={columns}
+        dataSource={listQuery.data?.list ?? []}
+        loading={listQuery.isFetching}
+        locale={{ emptyText: <Empty description="暂无条件组" /> }}
+        pagination={{
+          current: page,
+          pageSize,
+          total: listQuery.data?.total ?? 0,
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+          onChange: (nextPage, nextPageSize) => {
+            const next = new URLSearchParams(searchParams);
+            if (nextPage > 1) next.set('page', String(nextPage));
+            else next.delete('page');
+            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+            else next.delete('pageSize');
+            setSearchParams(next);
+          },
+        }}
+      />
+
+      <Modal
+        title="新建条件组"
+        open={createOpen}
+        onCancel={() => setCreateOpen(false)}
+        onOk={() => createForm.submit()}
+        confirmLoading={createMutation.isPending}
+        destroyOnHidden
+      >
+        <Form<HeadFormValues>
+          form={createForm}
+          layout="vertical"
+          onFinish={handleCreate}
+          initialValues={{ logic: 'AND' }}
+          style={{ marginTop: 16 }}
+        >
+          <Form.Item label="条件组编码" name="code" rules={[{ required: true, message: '请输入条件组编码' }]}>
+            <Input placeholder="如 PAY_ORDER_FILTER" />
+          </Form.Item>
+          <Form.Item label="条件组名称" name="name" rules={[{ required: true, message: '请输入条件组名称' }]}>
+            <Input placeholder="如 付款单筛选" />
+          </Form.Item>
+          <Form.Item label="组内逻辑" name="logic" rules={[{ required: true }]}>
+            <Select options={LOGIC_OPTIONS} />
+          </Form.Item>
+          <Form.Item
+            label="有效期"
+            name="effectiveRange"
+            rules={[
+              { required: true, message: '请选择生效日期' },
+              {
+                validator: (_, value: [Dayjs | null, Dayjs | null] | undefined) => {
+                  if (value?.[0] && value[1] && !value[0].isBefore(value[1])) {
+                    return Promise.reject(new Error('生效日期须早于失效日期'));
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <DatePicker.RangePicker format="YYYY-MM-DD" allowEmpty={[false, true]} style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Drawer
+        title={editorState ? `条件组编辑 · ${editorState.group.code ?? ''} ${editorState.group.name ?? ''}` : '条件组编辑'}
+        open={editorState !== null}
+        onClose={() => setEditorState(null)}
+        width={880}
+      >
+        <Spin spinning={editorLoading}>
+          <Form<HeadFormValues>
+            form={headForm}
+            layout="inline"
+            initialValues={{ logic: 'AND' }}
+            style={{ rowGap: 12, marginBottom: 16 }}
+          >
+            <Form.Item label="编码" name="code" rules={[{ required: true, message: '请输入条件组编码' }]}>
+              <Input placeholder="如 PAY_ORDER_FILTER" style={{ width: 180 }} />
+            </Form.Item>
+            <Form.Item label="名称" name="name" rules={[{ required: true, message: '请输入条件组名称' }]}>
+              <Input placeholder="如 付款单筛选" style={{ width: 180 }} />
+            </Form.Item>
+            <Form.Item label="逻辑" name="logic" rules={[{ required: true }]}>
+              <Select options={LOGIC_OPTIONS} style={{ width: 130 }} />
+            </Form.Item>
+            <Form.Item
+              label="有效期"
+              name="effectiveRange"
+              rules={[
+                { required: true, message: '请选择生效日期' },
+                {
+                  validator: (_, value: [Dayjs | null, Dayjs | null] | undefined) => {
+                    if (value?.[0] && value[1] && !value[0].isBefore(value[1])) {
+                      return Promise.reject(new Error('生效日期须早于失效日期'));
+                    }
+                    return Promise.resolve();
+                  },
+                },
+              ]}
+            >
+              <DatePicker.RangePicker format="YYYY-MM-DD" allowEmpty={[false, true]} />
+            </Form.Item>
+          </Form>
+
+          {fieldsQuery.isLoading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+              <Spin />
+            </div>
+          ) : (
+            <ConditionTreeEditor
+              fields={fieldsQuery.data ?? []}
+              value={editorState?.tree ?? createConditionTree('AND')}
+              onChange={(tree) => setEditorState((s) => (s ? { ...s, tree } : s))}
+            />
+          )}
+
+          <Space style={{ marginTop: 16 }}>
+            <Button type="primary" loading={saveMutation.isPending} onClick={handleSave}>
+              保存
+            </Button>
+            <Button onClick={() => setEditorState(null)}>取消</Button>
+          </Space>
+        </Spin>
+      </Drawer>
+    </Card>
+  );
+}
+
+export default FilterGroupListPage;
