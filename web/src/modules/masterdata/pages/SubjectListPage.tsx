@@ -39,6 +39,14 @@ type SubjectCreatePayload = components['schemas']['SubjectCreateRequest'];
 type SubjectUpdatePayload = components['schemas']['SubjectUpdateRequest'];
 type SubjectStatusPayload = components['schemas']['SubjectStatusRequest'];
 
+/** 创建命令的 requestId 幂等键：优先 crypto.randomUUID，旧环境回退时间戳 + 随机串 */
+function generateRequestId(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** 查询科目树（GET /api/v1/subjects/tree） */
 function fetchSubjectTree(): Promise<SubjectTreeNode[]> {
     return httpClient.get<SubjectTreeNode[]>('/api/v1/subjects/tree');
@@ -485,6 +493,7 @@ function SubjectListPage() {
                 effectiveFrom: values.effectiveFrom.format('YYYY-MM-DD'),
                 effectiveTo: values.effectiveTo ? values.effectiveTo.format('YYYY-MM-DD') : undefined,
                 remark: values.remark?.trim() || undefined,
+                requestId: generateRequestId(),
             });
         }
     };

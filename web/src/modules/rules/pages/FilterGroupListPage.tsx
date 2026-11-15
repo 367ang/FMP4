@@ -51,6 +51,14 @@ type FilterFieldMetaRow = components['schemas']['FilterFieldMetaResponse'] & {
   fieldType?: ConditionFieldType;
 };
 
+/** 创建命令的 requestId 幂等键：优先 crypto.randomUUID，旧环境回退时间戳 + 随机串 */
+function generateRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** 状态字典（与 rule 模块 ConfigStatus 一致） */
 const STATUS_MAPPING: Record<string, StatusMeta> = {
   DRAFT: { label: '草稿' },
@@ -378,6 +386,7 @@ function FilterGroupListPage() {
           parentGroupId: parentId,
           effectiveFrom: childCtx.effectiveFrom,
           effectiveTo: childCtx.effectiveTo ?? undefined,
+          requestId: generateRequestId(),
         });
         await createChildren(created.id as number, child, childCtx);
       } else {
@@ -417,6 +426,7 @@ function FilterGroupListPage() {
       logic: values.logic ?? 'AND',
       effectiveFrom,
       effectiveTo: values.effectiveRange?.[1]?.format('YYYY-MM-DD') ?? undefined,
+      requestId: generateRequestId(),
     });
   };
 

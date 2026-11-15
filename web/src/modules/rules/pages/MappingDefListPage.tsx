@@ -36,6 +36,14 @@ type MappingDefPayload = components['schemas']['MappingDefCreateRequest'];
 type MappingItemPayload = components['schemas']['MappingItemCreateRequest'];
 type ValueSetOptionPage = components['schemas']['PageResponseValueSetResponse'];
 
+/** 创建命令的 requestId 幂等键：优先 crypto.randomUUID，旧环境回退时间戳 + 随机串 */
+function generateRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: '草稿',
   FROZEN: '已冻结',
@@ -176,7 +184,7 @@ function MappingDefListPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (payload: MappingDefPayload & { rowVersion: number }) =>
+    mutationFn: (payload: components['schemas']['MappingDefUpdateRequest']) =>
       updateMapping(editing?.id as number, payload),
     onSuccess: () => {
       messageApi.success('映射定义已更新', 1);
@@ -226,7 +234,7 @@ function MappingDefListPage() {
   };
 
   const handleSubmit = (values: MappingFormValues) => {
-    const payload: MappingDefPayload & { rowVersion?: number } = {
+    const payload = {
       code: values.code,
       name: values.name,
       effectiveFrom: values.effectiveRange?.[0]?.format('YYYY-MM-DD') ?? '',
@@ -235,7 +243,7 @@ function MappingDefListPage() {
     if (editing) {
       updateMutation.mutate({ ...payload, rowVersion: editing.rowVersion ?? 0 });
     } else {
-      createMutation.mutate(payload);
+      createMutation.mutate({ ...payload, requestId: generateRequestId() });
     }
   };
 

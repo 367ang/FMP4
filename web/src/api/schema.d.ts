@@ -1847,6 +1847,11 @@ export interface components {
              * @example 2027-01-01
              */
             effectiveTo?: string;
+            /**
+             * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
+             * @example req-20261114-0001
+             */
+            requestId: string;
         };
         /** @description 凭证表字段行创建命令 */
         VoucherTemplateFieldCreateRequest: {
@@ -2030,6 +2035,11 @@ export interface components {
             effectiveTo?: string;
             /** @description 说明 */
             remark?: string;
+            /**
+             * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
+             * @example req-20261114-0001
+             */
+            requestId: string;
         };
         /** @description 科目导入单行结果 */
         Row: {
@@ -2304,6 +2314,11 @@ export interface components {
              * @example 2027-01-01
              */
             effectiveTo?: string;
+            /**
+             * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
+             * @example req-20261114-0001
+             */
+            requestId: string;
         };
         /** @description 映射校验错误明细 */
         MappingValidationError: {
@@ -2420,6 +2435,11 @@ export interface components {
              * @example 2027-01-01
              */
             effectiveTo?: string;
+            /**
+             * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
+             * @example req-20261114-0001
+             */
+            requestId: string;
         };
         /** @description 条件叶子创建命令 */
         FilterConditionCreateRequest: {

@@ -34,6 +34,14 @@ type VoucherTemplateFieldRow = components['schemas']['VoucherTemplateFieldRespon
 type VoucherTemplatePayload = components['schemas']['VoucherTemplateCreateRequest'];
 type VoucherTemplateFieldPayload = components['schemas']['VoucherTemplateFieldCreateRequest'];
 
+/** 创建命令的 requestId 幂等键：优先 crypto.randomUUID，旧环境回退时间戳 + 随机串 */
+function generateRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: '草稿',
   FROZEN: '已冻结',
@@ -79,7 +87,7 @@ function createVoucherTemplate(payload: VoucherTemplatePayload): Promise<Voucher
   return httpClient.post<VoucherTemplateRow>('/api/v1/voucher-templates', { body: payload });
 }
 
-function updateVoucherTemplate(id: number, payload: VoucherTemplatePayload & { rowVersion: number }): Promise<VoucherTemplateRow> {
+function updateVoucherTemplate(id: number, payload: components['schemas']['VoucherTemplateUpdateRequest']): Promise<VoucherTemplateRow> {
   return httpClient.put<VoucherTemplateRow>(`/api/v1/voucher-templates/${id}`, { body: payload });
 }
 
@@ -173,7 +181,7 @@ function VoucherTemplateListPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (payload: VoucherTemplatePayload & { rowVersion: number }) => updateVoucherTemplate(editing?.id as number, payload),
+    mutationFn: (payload: components['schemas']['VoucherTemplateUpdateRequest']) => updateVoucherTemplate(editing?.id as number, payload),
     onSuccess: () => {
       messageApi.success('凭证表已更新', 1);
       closeForm();
@@ -215,7 +223,7 @@ function VoucherTemplateListPage() {
   };
 
   const handleSubmit = (values: TemplateFormValues) => {
-    const payload: VoucherTemplatePayload & { rowVersion?: number } = {
+    const payload = {
       code: values.code,
       name: values.name,
       description: values.description?.trim() || undefined,
@@ -225,7 +233,7 @@ function VoucherTemplateListPage() {
     if (editing) {
       updateMutation.mutate({ ...payload, rowVersion: editing.rowVersion ?? 0 });
     } else {
-      createMutation.mutate(payload);
+      createMutation.mutate({ ...payload, requestId: generateRequestId() });
     }
   };
 
