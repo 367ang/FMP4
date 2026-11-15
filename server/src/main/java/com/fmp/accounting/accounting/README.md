@@ -2,17 +2,20 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 职责 | 事件选数、规则匹配、必输/类型/科目/借贷平衡校验、执行批次与目标记录状态机 |
-| 不承担 | ERP 入账（远期 outbox）；凭证与投影落库归 posting |
-| 表所有权 | `batch_job` · `batch_item` · `accounting_attempt` |
+| 职责 | 事件选数、规则匹配、必输/类型/科目/借贷平衡校验、执行批业务定义与逐条处理、目标记录状态机 |
+| 不承担 | ERP 入账（远期 outbox）；凭证与投影落库归 posting；批次认领、租约、并发、重试与统计归 job |
+| 表所有权 | `accounting_batch` · `accounting_attempt` |
 | 建设阶段 | P4（W11，P4-03；并发/性能验证 W14） |
+
+`accounting_batch` 与 `batch_job` 1:1（`PK = batch_id`），只存 `release_id`、会计事件、会计日期范围、`request_id` 等业务定义，**不存批次状态与计数**；`accounting_attempt` 存逐条处理历史。
 
 ## 分层
 
-`api/` `POST /api/v1/accounting-batches` 及回滚命令端点 · `service/` 执行批编排（认领、逐条短事务、失败隔离、批次统计）· `domain/` 批次状态机（`RUNNING`/`SUCCEEDED`/`PARTIAL_FAILED`/`FAILED`/`INTERRUPTED`）、规则匹配语义 · `infra/` 对应 Mapper。
+`api/` `POST /api/v1/accounting-batches` 与批次查询 · `service/` 经 `shared` 的 `BatchRuntime` 创建批次、实现 `shared` 的 `BatchHandler` 逐条处理、单记录短事务 · `domain/` 规则匹配与业务状态 · `infra/` 对应 Mapper。
 
 ## 关键约束
 
-- worker 按 `NEW + row_version` CAS 抢占；单记录短事务，失败仅置 `GENERATED_ERROR` + 完整 `remark`，不写有效凭证及投影，不阻塞其他记录。
-- 执行批启动固定 `release_id`；重试沿用原版本；修正规则后必须新建执行批。
+- 批次认领、租约、并发、重试与统计由 `job` 的 `batch_job` 统一承载；本模块**不直接读写** `batch_job` / `batch_item`。
+- `release_id` 固定在 `accounting_batch`；重跑沿用原版本；修正规则后必须新建执行批。
+- 逐条处理时按 `NEW + row_version` CAS 抢占；单记录短事务，失败仅置 `GENERATED_ERROR` + 完整 `remark`，不写有效凭证及投影，不阻塞其他记录。
 - 默认每批 5,000 条，keyset 选数、规则批量预加载。

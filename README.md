@@ -57,9 +57,9 @@ FMP4/
 
 ## 后端模块速查
 
-调用方向：配置与主数据被数据引擎和会计引擎引用；会计执行调用凭证投影；报表只读事实和投影；任务模块只编排应用服务。边界由 `server/src/test/.../arch/` 的 ArchUnit 测试固化。
+调用方向：配置与主数据被数据引擎和会计引擎引用；会计执行调用凭证投影；报表只读事实和投影；任务模块编排应用服务并提供通用批处理执行层。边界由 `server/src/test/.../arch/` 的 ArchUnit 测试固化。
 
-下表为**当前已建表**归属（截至 P2）；P3～P5 规划表（`interface_*`、`data_rule*`、`ingest_request`、`tgt_*`、`event_source`、`accounting_*`、`voucher`/`entry_line`/投影三表、`close_check_*`、`accounting_attempt` 等）随对应阶段迁移创建，目标清单见[概要设计 §7.3](docs/design/会计中台系统概要设计.md)与各模块 README。`batch_job`/`batch_item` 当前由 P1 任务框架建表并由 `job` 承载。
+下表为**当前已建表**归属（截至 P2）；P3～P5 规划表（`interface_*`、`data_rule*`、`ingest_request`、`tgt_*`、`event_source`、`accounting_*`、`voucher`/`entry_line`/投影三表、`close_check_*`、`accounting_batch`、`accounting_attempt` 等）随对应阶段迁移创建，目标清单见[概要设计 §7.3](docs/design/会计中台系统概要设计.md)与各模块 README。`batch_job`/`batch_item` 是 `job` 的通用执行层（批次状态与统计的唯一来源）；`accounting_batch`（P4）是 `accounting` 的业务扩展表，以 `batch_id` 与 `batch_job` 1:1，只存业务定义。
 
 | 模块 | 职责 | 已建表 |
 | --- | --- | --- |
@@ -68,10 +68,10 @@ FMP4/
 | `masterdata` | 科目、值集、凭证表及引用约束 | `subject` · `value_set` · `value_set_item` · `voucher_template` · `voucher_template_field` |
 | `ingestion` | 接口定义、原始报文、防重、验证、目标层同步 | `ingestion_source_record` · `target_record` |
 | `rule` | 条件、映射、事件、分类、分录规则及发布快照 | `filter_group` · `filter_condition` · `filter_field_meta` · `mapping_def` · `mapping_item` · `rule_release` |
-| `accounting` | 事件选数、规则匹配、借贷校验、执行批次和状态机 | —（P4） |
+| `accounting` | 事件选数、规则匹配、借贷校验、执行批业务处理（批次调度与状态机由 job 承载） | —（P4） |
 | `posting` | 凭证、手工复核、红冲、回滚、汇总投影、编号 | —（P4） |
 | `reporting` | 凭证、账表、对账、关账检查、导出（只读） | —（P5） |
-| `job` | 计划、认领、租约、并发限制、重试、运行日志 | `scheduled_job` · `job_run` · `job_permit` · `batch_job` · `batch_item` |
+| `job` | 计划、通用批处理执行层（认领、租约、并发限制、重试、统计）、运行日志 | `scheduled_job` · `job_run` · `job_permit` · `batch_job` · `batch_item` |
 | `audit` | 操作日志、附件、原始数据清理留痕 | `audit_log` · `attachment` |
 
 ## 前端模块速查
@@ -96,7 +96,7 @@ FMP4/
 | [docs/plan/会计中台系统实施计划.md](docs/plan/会计中台系统实施计划.md) | 18 周实施计划、质量门禁与需求追踪矩阵 |
 | [docs/plan/p2-config-base/](docs/plan/p2-config-base/) | P2 配置基础：18 张票清单与 M2 验收报告 |
 | [GLOSSARY.md](GLOSSARY.md) | 领域术语表 |
-| [docs/adr/](docs/adr/) | 决策记录：目标表强类型、Kafka 上游接入 |
+| [docs/adr/](docs/adr/) | 决策记录：目标表强类型、Kafka 上游接入、批处理执行层分层 |
 
 ## 全局约定（摘要）
 
