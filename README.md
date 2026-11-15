@@ -2,6 +2,12 @@
 
 以配置化方式完成「业务数据 → 目标数据 → 会计凭证 → 汇总账表 → 查询与对账」闭环的会计中台。
 
+AI 编码代理的协作约定（权威文档顺序、账务正确性红线、模块边界）见 [AGENTS.md](AGENTS.md)。
+
+## 当前状态
+
+P1 平台骨架与 P2 配置基础已交付：`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit` 六个模块已实现；`accounting`/`posting`/`reporting` 为占位，随 P4～P5 建设。构建工程与 [CI 流水线](.github/workflows/ci.yml) 就绪。
+
 ## 技术栈
 
 | 层次 | 选型 |
@@ -14,12 +20,24 @@
 | 缓存/会话 | Redis：会话存储（替代 Spring Session JDBC）+ 幂等键/请求防重缓存；不用于账表缓存与账务锁 |
 | 交付 | Maven · Docker 多阶段构建 · Nginx · Docker Compose · GitHub Actions |
 
+## 本地运行
+
+前置：Java 21、Node.js ≥ 22、pnpm 12、Docker。基础设施（PostgreSQL 16 / MinIO / Kafka / Redis）用 Docker Compose 拉起，完整说明见 [deploy/docker/README.md](deploy/docker/README.md)：
+
+```bash
+cp deploy/docker/env.example deploy/docker/.env    # 首次：填写数据库与 MinIO 密码
+docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env up -d
+```
+
+验证命令：`cd server && mvn verify`；`cd web && pnpm lint && pnpm typecheck && pnpm test`（其余脚本见 `web/package.json`）。
+
 ## 目录结构
 
 ```text
 FMP4/
 ├── .github/workflows/     # CI 正式流水线（纯 run 实现：backend mvn verify / frontend lint+typecheck+test+build / docker 镜像验证）
-├── docs/                  # 文档（按类别）：requirements 需求与产品设计 / design 设计 / plan 计划 / adr 决策记录
+├── .agents/skills/        # 项目技能（npx skills 管理；锁文件 skills-lock.json）
+├── docs/                  # 文档分类：requirements / design / plan / adr；索引见 docs/README.md
 ├── GLOSSARY.md            # 领域术语表（数据引擎、会计引擎、目标表等精确定义）
 ├── server/                # 后端：Java 21 + Spring Boot 模块化单体（单 Maven 工程，包级模块隔离）
 │   └── src/
@@ -34,7 +52,7 @@ FMP4/
 ├── deploy/                # nginx/ 反代与静态资源配置 · docker/ 构建上下文与 compose
 ├── config/pay-order/      # PAY_ORDER 演示配置包（占位，P0 后落配置）
 ├── scripts/               # 本地开发辅助脚本（OpenAPI 契约刷新、环境初始化等）
-└── .gitignore · .editorconfig · README.md
+└── .gitignore · .editorconfig · AGENTS.md · README.md · skills-lock.json
 ```
 
 ## 后端模块速查
@@ -85,4 +103,4 @@ FMP4/
 - 金额一律 `BigDecimal` / `NUMERIC`，JSON 中以十进制字符串传输；禁止浮点参与账务计算。
 - 有效期统一 `[effective_from, effective_to)`；条件中的 `BETWEEN` 单独定义为包含两端。
 - 提交遵循 Conventional Commits；主分支保持可构建、可发布。
-- 完整约定见概要设计第 3、4、5、10 章。
+- 完整约定见 [AGENTS.md](AGENTS.md) 与[概要设计](docs/design/会计中台系统概要设计.md)。
