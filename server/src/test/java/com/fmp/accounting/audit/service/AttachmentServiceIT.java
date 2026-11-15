@@ -1,5 +1,7 @@
 package com.fmp.accounting.audit.service;
 
+import com.fmp.accounting.shared.support.TestDb;
+
 import com.fmp.accounting.audit.domain.Attachment;
 import com.fmp.accounting.shared.support.TestTags;
 import org.junit.jupiter.api.Test;
@@ -34,9 +36,7 @@ class AttachmentServiceIT {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("USER", "postgres"));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
+        TestDb.apply(r);
     }
 
     @Autowired

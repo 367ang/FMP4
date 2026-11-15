@@ -1,5 +1,7 @@
 package com.fmp.accounting.rule.infra;
 
+import com.fmp.accounting.shared.support.TestDb;
+
 import com.fmp.accounting.rule.domain.Release;
 import com.fmp.accounting.shared.support.TestTags;
 import org.junit.jupiter.api.Tag;
@@ -41,9 +43,7 @@ class ReleaseMapperIT {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("USER", "postgres"));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
+        TestDb.apply(r);
         // 保持 Flyway enabled：真实库补跑 V7，迁移可执行性由本测试兜底
     }
 

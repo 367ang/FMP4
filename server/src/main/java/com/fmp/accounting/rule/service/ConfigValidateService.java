@@ -1,7 +1,7 @@
 package com.fmp.accounting.rule.service;
 
 import com.fmp.accounting.masterdata.domain.ValueSet;
-import com.fmp.accounting.masterdata.infra.ValueSetMapper;
+import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.rule.api.ConfigValidationError;
 import com.fmp.accounting.rule.api.ConfigValidationResponse;
 import com.fmp.accounting.rule.api.MappingValidationError;
@@ -77,7 +77,7 @@ public class ConfigValidateService {
     private final FilterFieldMetaMapper filterFieldMetaMapper;
     private final MappingDefMapper mappingDefMapper;
     private final MappingItemMapper mappingItemMapper;
-    private final ValueSetMapper valueSetMapper;
+    private final ValueSetReadService valueSetReadService;
     private final MappingDefService mappingDefService;
 
     public ConfigValidateService(FilterGroupMapper filterGroupMapper,
@@ -85,14 +85,14 @@ public class ConfigValidateService {
                                  FilterFieldMetaMapper filterFieldMetaMapper,
                                  MappingDefMapper mappingDefMapper,
                                  MappingItemMapper mappingItemMapper,
-                                 ValueSetMapper valueSetMapper,
+                                 ValueSetReadService valueSetReadService,
                                  MappingDefService mappingDefService) {
         this.filterGroupMapper = filterGroupMapper;
         this.filterConditionMapper = filterConditionMapper;
         this.filterFieldMetaMapper = filterFieldMetaMapper;
         this.mappingDefMapper = mappingDefMapper;
         this.mappingItemMapper = mappingItemMapper;
-        this.valueSetMapper = valueSetMapper;
+        this.valueSetReadService = valueSetReadService;
         this.mappingDefService = mappingDefService;
     }
 
@@ -299,7 +299,7 @@ public class ConfigValidateService {
                 .collect(Collectors.toSet());
         Map<Long, ValueSet> valueSetById = new HashMap<>();
         for (Long valueSetId : valueSetIds) {
-            valueSetMapper.selectById(valueSetId).ifPresent(vs -> valueSetById.put(valueSetId, vs));
+            valueSetReadService.findById(valueSetId).ifPresent(vs -> valueSetById.put(valueSetId, vs));
         }
         for (int i = 0; i < items.size(); i++) {
             MappingItem item = items.get(i);

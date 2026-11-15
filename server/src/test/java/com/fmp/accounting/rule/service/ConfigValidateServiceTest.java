@@ -9,7 +9,7 @@ import com.fmp.accounting.rule.infra.FilterFieldMetaMapper;
 import com.fmp.accounting.rule.infra.FilterGroupMapper;
 import com.fmp.accounting.rule.infra.MappingDefMapper;
 import com.fmp.accounting.rule.infra.MappingItemMapper;
-import com.fmp.accounting.masterdata.infra.ValueSetMapper;
+import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -41,7 +41,7 @@ class ConfigValidateServiceTest {
     @Mock
     private MappingItemMapper mappingItemMapper;
     @Mock
-    private ValueSetMapper valueSetMapper;
+    private ValueSetReadService valueSetReadService;
     @Mock
     private MappingDefService mappingDefService;
 
@@ -57,7 +57,7 @@ class ConfigValidateServiceTest {
         when(mappingItemMapper.selectByMappingId(1L)).thenReturn(List.of(item(10L, "direction", "VALUESET", 999L)));
         when(mappingDefService.validate(1L)).thenReturn(new MappingValidationResponse(false, List.of(
                 new MappingValidationError(10L, "direction", "VALUE_SET_NOT_FOUND", "值集不存在：id=999"))));
-        when(valueSetMapper.selectById(999L)).thenReturn(Optional.empty());
+        when(valueSetReadService.findById(999L)).thenReturn(Optional.empty());
 
         var result = service.validate("mapping_def", 1L);
 

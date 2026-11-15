@@ -174,6 +174,21 @@
                     <password>${flyway.password}</password>
                 </configuration>
             </plugin>
+            <!-- S1 修复：显式激活 failsafe，让 *IT 集成测试在 mvn verify 真正执行。
+                 版本由 spring-boot-starter-parent 管理；surefire 负责 *Test 单元测试，
+                 failsafe 负责 *IT 集成测试，二者互不重叠。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 

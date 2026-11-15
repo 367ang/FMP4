@@ -1,5 +1,7 @@
 package com.fmp.accounting.job.service;
 
+import com.fmp.accounting.shared.support.TestDb;
+
 import com.fmp.accounting.job.domain.BatchItem;
 import com.fmp.accounting.job.domain.BatchItemStatus;
 import com.fmp.accounting.job.domain.BatchJob;
@@ -30,9 +32,7 @@ class BatchJobClaimConcurrencyTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> System.getenv().getOrDefault("DB_URL", "jdbc:postgresql://localhost:5432/fmp_dev"));
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME", System.getProperty("user.name")));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
+        TestDb.apply(r);
         // 其它并行任务的迁移版本（V4）存在冲突，本测试自建 V3 表，关闭 Flyway 自动迁移/校验
         r.add("spring.flyway.enabled", () -> "false");
     }

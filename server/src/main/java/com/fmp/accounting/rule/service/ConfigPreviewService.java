@@ -1,7 +1,7 @@
 package com.fmp.accounting.rule.service;
 
 import com.fmp.accounting.masterdata.domain.ValueSetItem;
-import com.fmp.accounting.masterdata.infra.ValueSetItemMapper;
+import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.rule.api.FilterConditionPreview;
 import com.fmp.accounting.rule.api.MappingPreviewError;
 import com.fmp.accounting.rule.api.PreviewResponse;
@@ -55,20 +55,20 @@ public class ConfigPreviewService {
     private final FilterFieldMetaMapper filterFieldMetaMapper;
     private final MappingDefMapper mappingDefMapper;
     private final MappingItemMapper mappingItemMapper;
-    private final ValueSetItemMapper valueSetItemMapper;
+    private final ValueSetReadService valueSetReadService;
 
     public ConfigPreviewService(FilterGroupMapper filterGroupMapper,
                                 FilterConditionMapper filterConditionMapper,
                                 FilterFieldMetaMapper filterFieldMetaMapper,
                                 MappingDefMapper mappingDefMapper,
                                 MappingItemMapper mappingItemMapper,
-                                ValueSetItemMapper valueSetItemMapper) {
+                                ValueSetReadService valueSetReadService) {
         this.filterGroupMapper = filterGroupMapper;
         this.filterConditionMapper = filterConditionMapper;
         this.filterFieldMetaMapper = filterFieldMetaMapper;
         this.mappingDefMapper = mappingDefMapper;
         this.mappingItemMapper = mappingItemMapper;
-        this.valueSetItemMapper = valueSetItemMapper;
+        this.valueSetReadService = valueSetReadService;
     }
 
     /**
@@ -192,7 +192,7 @@ public class ConfigPreviewService {
             targetFields.put(target, null);
             return;
         }
-        Optional<ValueSetItem> matched = valueSetItemMapper.selectByValueSetIdAndItemCode(item.valueSetId(), lookup);
+        Optional<ValueSetItem> matched = valueSetReadService.findItem(item.valueSetId(), lookup);
         if (matched.isPresent()) {
             targetFields.put(target, matched.get().itemLabel());
         } else {

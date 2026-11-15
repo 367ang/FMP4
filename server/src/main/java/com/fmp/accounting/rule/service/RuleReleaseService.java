@@ -6,8 +6,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fmp.accounting.masterdata.domain.ValueSet;
 import com.fmp.accounting.masterdata.domain.ValueSetItem;
-import com.fmp.accounting.masterdata.infra.ValueSetItemMapper;
-import com.fmp.accounting.masterdata.infra.ValueSetMapper;
+import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.rule.api.ReleaseResponse;
 import com.fmp.accounting.rule.domain.FilterCondition;
 import com.fmp.accounting.rule.domain.FilterGroup;
@@ -83,8 +82,7 @@ public class RuleReleaseService {
     private final FilterFieldMetaMapper filterFieldMetaMapper;
     private final MappingDefMapper mappingDefMapper;
     private final MappingItemMapper mappingItemMapper;
-    private final ValueSetMapper valueSetMapper;
-    private final ValueSetItemMapper valueSetItemMapper;
+    private final ValueSetReadService valueSetReadService;
     private final ReleaseMapper releaseMapper;
     private final ConfigValidateService configValidateService;
 
@@ -93,8 +91,7 @@ public class RuleReleaseService {
                               FilterFieldMetaMapper filterFieldMetaMapper,
                               MappingDefMapper mappingDefMapper,
                               MappingItemMapper mappingItemMapper,
-                              ValueSetMapper valueSetMapper,
-                              ValueSetItemMapper valueSetItemMapper,
+                              ValueSetReadService valueSetReadService,
                               ReleaseMapper releaseMapper,
                               ConfigValidateService configValidateService) {
         this.filterGroupMapper = filterGroupMapper;
@@ -102,8 +99,7 @@ public class RuleReleaseService {
         this.filterFieldMetaMapper = filterFieldMetaMapper;
         this.mappingDefMapper = mappingDefMapper;
         this.mappingItemMapper = mappingItemMapper;
-        this.valueSetMapper = valueSetMapper;
-        this.valueSetItemMapper = valueSetItemMapper;
+        this.valueSetReadService = valueSetReadService;
         this.releaseMapper = releaseMapper;
         this.configValidateService = configValidateService;
     }
@@ -300,7 +296,7 @@ public class RuleReleaseService {
 
         List<Map<String, Object>> valueSets = new ArrayList<>();
         for (Long valueSetId : valueSetIds) {
-            valueSetMapper.selectById(valueSetId).ifPresent(vs -> {
+            valueSetReadService.findById(valueSetId).ifPresent(vs -> {
                 Map<String, Object> valueSetMap = new LinkedHashMap<>();
                 valueSetMap.put("id", vs.id());
                 valueSetMap.put("code", vs.code());
@@ -311,7 +307,7 @@ public class RuleReleaseService {
                 valueSetMap.put("effectiveTo", localDateText(vs.effectiveTo()));
 
                 List<Map<String, Object>> valueItems = new ArrayList<>();
-                for (ValueSetItem item : valueSetItemMapper.selectByValueSetId(valueSetId)) {
+                for (ValueSetItem item : valueSetReadService.listItems(valueSetId)) {
                     Map<String, Object> itemMap = new LinkedHashMap<>();
                     itemMap.put("itemCode", item.itemCode());
                     itemMap.put("itemLabel", item.itemLabel());

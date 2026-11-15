@@ -1,5 +1,7 @@
 package com.fmp.accounting.job.service;
 
+import com.fmp.accounting.shared.support.TestDb;
+
 import com.fmp.accounting.job.domain.BatchItem;
 import com.fmp.accounting.job.domain.BatchItemStatus;
 import com.fmp.accounting.job.domain.BatchJob;
@@ -25,9 +27,7 @@ class BatchJobInterruptRerunTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> System.getenv().getOrDefault("DB_URL", "jdbc:postgresql://localhost:5432/fmp_dev"));
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME", System.getProperty("user.name")));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
+        TestDb.apply(r);
         r.add("spring.flyway.enabled", () -> "false");
     }
 

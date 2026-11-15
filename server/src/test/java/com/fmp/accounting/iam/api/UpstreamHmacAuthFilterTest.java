@@ -1,5 +1,7 @@
 package com.fmp.accounting.iam.api;
 
+import com.fmp.accounting.shared.support.TestDb;
+
 import com.fmp.accounting.iam.service.HmacSignatureService;
 import com.fmp.accounting.iam.service.NonceReplayGuard;
 import org.junit.jupiter.api.Test;
@@ -34,9 +36,7 @@ class UpstreamHmacAuthFilterTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME", "postgres"));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
+        TestDb.apply(r);
         r.add("spring.data.redis.host", () -> "127.0.0.1");
         r.add("spring.data.redis.port", () -> "6379");
         r.add("iam.upstream.clients.demo-client", () -> SECRET);

@@ -18,7 +18,7 @@
 
 ```text
 FMP4/
-├── .github/workflows/     # CI（当前为占位，P1-02 填充正式流水线）
+├── .github/workflows/     # CI 正式流水线（纯 run 实现：backend mvn verify / frontend lint+typecheck+test+build / docker 镜像验证）
 ├── docs/                  # 文档（按类别）：requirements 需求与产品设计 / design 设计 / plan 计划 / adr 决策记录
 ├── GLOSSARY.md            # 领域术语表（数据引擎、会计引擎、目标表等精确定义）
 ├── server/                # 后端：Java 21 + Spring Boot 模块化单体（单 Maven 工程，包级模块隔离）
@@ -74,6 +74,8 @@ FMP4/
 | [docs/requirements/会计中台产品设计书.md](docs/requirements/会计中台产品设计书.md) | 产品设计基线：双引擎定位、目标表分界、规则模型，供研发/架构参考 |
 | [docs/design/会计中台系统概要设计.md](docs/design/会计中台系统概要设计.md) | 产品与技术基线：模块边界、数据模型、API、测试与验收 |
 | [docs/plan/会计中台系统实施计划.md](docs/plan/会计中台系统实施计划.md) | 18 周实施计划、质量门禁与需求追踪矩阵 |
+| [docs/plan/p2-config-base/](docs/plan/p2-config-base/) | P2 配置基础：18 张票清单与 M2 验收报告 |
+| [docs/plan/p3-data-engine/](docs/plan/p3-data-engine/) | P3 数据引擎：12 张票清单（开发中） |
 | [GLOSSARY.md](GLOSSARY.md) | 领域术语表 |
 | [docs/adr/](docs/adr/) | 决策记录：目标表强类型、Kafka 上游接入 |
 

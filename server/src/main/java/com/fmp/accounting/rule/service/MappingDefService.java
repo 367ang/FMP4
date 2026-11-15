@@ -1,7 +1,7 @@
 package com.fmp.accounting.rule.service;
 
 import com.fmp.accounting.masterdata.domain.ValueSet;
-import com.fmp.accounting.masterdata.infra.ValueSetMapper;
+import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.rule.api.MappingDefCreateRequest;
 import com.fmp.accounting.rule.api.MappingDefResponse;
 import com.fmp.accounting.rule.api.MappingDefUpdateRequest;
@@ -11,6 +11,7 @@ import com.fmp.accounting.rule.api.MappingItemUpdateRequest;
 import com.fmp.accounting.rule.api.MappingValidationError;
 import com.fmp.accounting.rule.api.MappingValidationResponse;
 import com.fmp.accounting.rule.domain.MappingDef;
+import com.fmp.accounting.rule.domain.MappingDefReference;
 import com.fmp.accounting.rule.domain.MappingItem;
 import com.fmp.accounting.rule.infra.MappingDefMapper;
 import com.fmp.accounting.rule.infra.MappingItemMapper;
@@ -58,14 +59,14 @@ public class MappingDefService {
 
     private final MappingDefMapper mappingDefMapper;
     private final MappingItemMapper mappingItemMapper;
-    private final ValueSetMapper valueSetMapper;
+    private final ValueSetReadService valueSetReadService;
 
     public MappingDefService(MappingDefMapper mappingDefMapper,
                              MappingItemMapper mappingItemMapper,
-                             ValueSetMapper valueSetMapper) {
+                             ValueSetReadService valueSetReadService) {
         this.mappingDefMapper = mappingDefMapper;
         this.mappingItemMapper = mappingItemMapper;
-        this.valueSetMapper = valueSetMapper;
+        this.valueSetReadService = valueSetReadService;
     }
 
     @Transactional(readOnly = true)
@@ -82,6 +83,22 @@ public class MappingDefService {
     @Transactional(readOnly = true)
     public MappingDefResponse get(Long id) {
         return toResponse(requireDefExists(id));
+    }
+
+    /**
+     * 引用指定值集的映射定义清单（P2-08 值集引用约束，供 masterdata 删除前校验）。
+     *
+     * <p>查询由 rule 模块内部 Mapper 完成；masterdata 仅经本服务边界消费，
+     * 不直接访问 rule.infra（ArchUnit 模块边界）。
+     */
+    @Transactional(readOnly = true)
+    public List<MappingDefReference> listValueSetReferences(Long valueSetId) {
+        List<MappingDefReference> references = new ArrayList<>();
+        for (Long mappingId : mappingItemMapper.selectMappingIdsByValueSetId(valueSetId)) {
+            mappingDefMapper.selectById(mappingId).ifPresent(def -> references.add(
+                    new MappingDefReference(def.id(), def.code(), def.name(), def.rowVersion())));
+        }
+        return references;
     }
 
     /**
@@ -241,7 +258,7 @@ public class MappingDefService {
 
         for (MappingItem item : items) {
             boolean valueSetExists = item.valueSetId() != null
-                    && valueSetMapper.selectById(item.valueSetId()).isPresent();
+                    && valueSetReadService.findById(item.valueSetId()).isPresent();
             errors.addAll(collectItemErrors(item.id(), item.targetField(), item.valueMethod(),
                     item.sourceField(), item.constantValue(), item.valueSetId(), valueSetExists,
                     item.concatOrder()));
@@ -264,7 +281,7 @@ public class MappingDefService {
         String source = trimToNull(sourceField);
         String constant = trimToNull(constantValue);
         String sym = trimToNull(symbol);
-        ValueSet valueSet = valueSetId == null ? null : valueSetMapper.selectById(valueSetId).orElse(null);
+        ValueSet valueSet = valueSetId == null ? null : valueSetReadService.findById(valueSetId).orElse(null);
         List<MappingValidationError> errors = collectItemErrors(itemId, targetField, valueMethod,
                 source, constant, valueSetId, valueSet != null, concatOrder);
         // VALUESET 引用须存在且未过期（账务红线第 7 条 [from,to)）：effective_to 为空或 > 今天，

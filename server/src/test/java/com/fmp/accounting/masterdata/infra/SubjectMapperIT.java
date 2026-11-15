@@ -1,5 +1,7 @@
 package com.fmp.accounting.masterdata.infra;
 
+import com.fmp.accounting.shared.support.TestDb;
+
 import com.fmp.accounting.masterdata.api.SubjectTreeNode;
 import com.fmp.accounting.masterdata.domain.Subject;
 import com.fmp.accounting.masterdata.service.SubjectService;
@@ -41,9 +43,7 @@ class SubjectMapperIT {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("USER", "postgres"));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
+        TestDb.apply(r);
         // 保持 Flyway enabled：真实库补跑 V8，迁移可执行性由本测试兜底
     }
 

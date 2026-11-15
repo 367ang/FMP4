@@ -1,5 +1,7 @@
 package com.fmp.accounting.iam.api;
 
+import com.fmp.accounting.shared.support.TestDb;
+
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,9 +36,7 @@ class AuthAndAuthorizationTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> "jdbc:postgresql://localhost:5432/fmp_dev");
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("DB_USERNAME", "postgres"));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DB_PASSWORD", ""));
+        TestDb.apply(r);
         r.add("spring.data.redis.host", () -> "127.0.0.1");
         r.add("spring.data.redis.port", () -> "6379");
     }
@@ -60,7 +60,7 @@ class AuthAndAuthorizationTest {
     void viewer登录成功但访问admin端点返回403() throws Exception {
         Cookie session = loginAndGetSessionCookie("viewer", "viewer123");
 
-        mvc.perform(get("/api/v1/demo/admin-only").cookie(session))
+        mvc.perform(get("/api/v1/iam/admin-probe").cookie(session))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
@@ -69,14 +69,14 @@ class AuthAndAuthorizationTest {
     void admin可访问admin端点() throws Exception {
         Cookie session = loginAndGetSessionCookie("admin", "admin123");
 
-        mvc.perform(get("/api/v1/demo/admin-only").cookie(session))
+        mvc.perform(get("/api/v1/iam/admin-probe").cookie(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.operator").value("admin"));
+                .andExpect(jsonPath("$.allowed").value(true));
     }
 
     @Test
     void 未认证访问受保护API返回401() throws Exception {
-        mvc.perform(get("/api/v1/demo/admin-only"))
+        mvc.perform(get("/api/v1/iam/admin-probe"))
                 .andExpect(status().isUnauthorized());
     }
 
