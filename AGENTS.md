@@ -11,7 +11,7 @@
 
 FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 → 会计凭证 → 汇总账表 → 查询与对账」闭环的会计中台。一期交付单组织、单账套的 P0 核算能力闭环，按 18 周实施计划推进（P0～P6 阶段，任务编号 `P<阶段>-<序号>`）。
 
-**双引擎定位**（产品能力域，非后端模块）：数据引擎与会计引擎以**目标表**为界——数据引擎止于目标表（上游接入 → 条件组/数据映射 → 目标层），会计引擎始于目标表（事件来源 → 会计事件 → 会计分类 → 会计规则 → 凭证生成），会计引擎止于凭证生成；凭证落库/投影/回滚/红冲/手工/关账归「账务处理」独立域。
+**双引擎定位**（产品能力域，非后端模块）：数据引擎与会计引擎以**目标表**为界——数据引擎止于目标表（上游接入 → 条件组/数据映射 → 目标层），会计引擎始于目标表（事件来源 → 会计事件 → 会计分类 → 会计规则 → 凭证生成）且止于凭证生成；凭证落库/投影/回滚/红冲/手工/关账归「账务处理」独立域。
 
 **当前仓库状态**：P1 平台骨架与 P2 配置基础已交付——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit` 六模块已实现，`accounting`/`posting`/`reporting` 仍为占位。占位包与占位目录是刻意的预留约定（模块包用 `package-info.java` 与 README，`mapper/`、`test/` 子目录用 `.gitkeep`），**不要清理它们**；开发到对应模块时以实际文件替换。
 
@@ -33,54 +33,31 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 - 当工作任务、项目状态、构建命令、模块边界等工程事实发生变化时，须同步更新本文件（AGENTS.md）与 README.md 的对应描述，保持文档基线不过期。
 - 术语定义以 [GLOSSARY.md](GLOSSARY.md) 为准；架构决策见 [docs/adr/](docs/adr/)（0001 目标表强类型、0002 Kafka 上游接入）；文档分类索引见 [docs/README.md](docs/README.md)。
 
-## 技术栈
+## 技术栈与边界
 
-| 层次 | 选型 |
-| --- | --- |
-| 前端 | React 19 · TypeScript · Vite · Ant Design 5 · TanStack Query · pnpm · ESLint/Prettier · Vitest · Playwright |
-| 后端 | Java 21 · Spring Boot 3.x · Spring MVC（同步 JDBC，非 WebFlux）· MyBatis · Flyway · ArchUnit |
-| 数据库 | PostgreSQL 16（JSONB · 部分唯一索引 · `SKIP LOCKED` · advisory lock） |
-| 对象存储 | MinIO（S3 API，凭证附件私有桶） |
-| 消息 | Kafka（KRaft 模式）：仅作上游接入的接收通道，账务主链路仍走同步 JDBC 强事务 |
-| 缓存/会话 | Redis：会话存储（替代 Spring Session JDBC）+ 幂等键/请求防重缓存；**不用于**账表缓存与账务锁 |
-| 交付 | Maven · Docker 多阶段构建 · Nginx · Docker Compose · GitHub Actions |
+技术栈清单见 [README.md](README.md#技术栈)，版本以 `server/pom.xml`、`web/package.json` 为准。代理必须守住三条边界：
 
-一期**不引入**：Drools、Kubernetes、Service Mesh、独立调度服务。不要以"更先进"为由提议引入；Kafka/Redis 仅限上述用途，不得扩入账务强一致路径。
+- 后端为 Spring MVC + 同步 JDBC，**不是 WebFlux**；账务主链路不走消息与缓存。
+- Kafka 仅作上游接入的接收通道，Redis 仅作会话存储与幂等键/请求防重缓存；两者都不得扩入账务强一致路径。
+- 一期不引入 Drools、Kubernetes、Service Mesh、独立调度服务，不以"更先进"为由提议引入。
 
 ## 仓库布局
 
-```text
-server/                                  # 后端模块化单体（单 Maven 工程，包级模块隔离）
-  src/main/java/com/fmp/accounting/      # 9 个业务模块（各含 api/service/domain/infra 四层）+ shared（api/config/support）
-  src/main/resources/db/migration/       # Flyway 迁移：V<version>__<desc>.sql
-  src/main/resources/mapper/<module>/    # MyBatis XML，按模块分目录
-  src/test/java/com/fmp/accounting/      # 镜像 main 包；arch/ 为 ArchUnit 模块边界测试
-web/
-  src/app/                               # 路由、会话、全局布局、QueryClient
-  src/api/                               # OpenAPI 生成类型与请求客户端（openapi-typescript）
-  src/modules/<module>/                  # masterdata / ingestion / rules / accounting / reports / jobs
-  src/components/ · src/styles/ · src/tests/
-  e2e/                                   # Playwright 骨架（ATS-1～ATS-5 随 P4/P5 补齐）
-docs/                                    # 按类别分目录：requirements（BRD/PRD + 原型图 assets/）/ design / plan
-deploy/nginx/ · deploy/docker/           # 反代配置 · 构建上下文与 compose
-config/pay-order/                        # PAY_ORDER 演示配置包（占位，P0 后落配置）
-scripts/                                 # 本地开发辅助脚本（OpenAPI 契约刷新、环境初始化等）
-```
+完整目录树见 [README.md](README.md#目录结构)。代理需要记住的约定：
 
-各模块职责、表所有权、建设阶段见其目录下 README（如 `server/.../posting/README.md`、`web/src/modules/rules/README.md`），**修改某模块前先读它的 README**。
+- 后端为单 Maven 模块化单体：9 个业务模块（各含 `api/` → `service/` → `domain/` → `infra/`）+ `shared`（`api/`、`config/`、`support/`）。
+- Flyway 迁移在 `server/src/main/resources/db/migration/`（`V<version>__<desc>.sql`），MyBatis XML 在 `resources/mapper/<module>/`，测试镜像 main 包（`arch/` 为 ArchUnit 模块边界测试）。
+- 前端 `src/app/` 为路由/会话/全局布局，`src/api/` 为 OpenAPI 生成类型与客户端，`src/modules/<module>/` 为业务模块（masterdata/ingestion/rules/accounting/reports/jobs）。
+- 各模块职责、表所有权、建设阶段见其目录下 README；**修改某模块前先读它的 README**。
 
 ## 项目技能（.agents/skills）
 
-项目级技能由 `npx skills` 管理，锁文件为 `skills-lock.json`；新增、升级或移除技能后，同步提交 `.agents/skills/` 与锁文件。
+`.agents/skills` 由 `npx skills` 管理，锁文件为 `skills-lock.json`；新增、升级或移除技能后，同步提交 `.agents/skills/` 与锁文件。代理侧只需记住项目覆盖：
 
-- `frontend-design`：用于登录页、品牌页、原型等视觉表达场景；核心业务页面以 Ant Design 5 与概要设计 §4.2 为准。
-- `vercel-composition-patterns`：仅当组件存在真实复用/第二使用方时参考，不为一次性代码提前抽象。
-- `web-design-guidelines`：用于 UI 可访问性、间距与交互审查；业务交互规则优先。
-- `supabase-postgres-best-practices`：只参考通用 PostgreSQL 规则，忽略 RLS、Supabase 客户端与连接池章节；数据库规则以本文件「数据库规则」和 Flyway expand-only 约定为准。
-- `ui-ux-pro-max`：仅作 UX 规则参考；视觉、配色与组件规范以 Ant Design 5 为准，不采纳其非 Ant Design 风格建议。
-- `skill-creator`：用于创建/迭代项目专属技能，不作为业务功能依赖。
+- 视觉与交互以 Ant Design 5 与概要设计 §4.2 为准（`frontend-design`、`ui-ux-pro-max` 仅作参考）；`web-design-guidelines` 用于可访问性与交互审查，业务交互规则优先。
+- `vercel-composition-patterns` 仅当组件存在真实复用/第二使用方时参考；`supabase-postgres-best-practices` 只参考通用 PostgreSQL 规则，忽略 RLS、Supabase 客户端与连接池章节。
+- 带 `disable-model-invocation: true` 的技能（见各 `SKILL.md` frontmatter）只能由用户显式调用，模型不得自动触发。
 - Claude Code 不读取 `.agents/skills`；如需在 Claude Code 中使用，由用户自行处理 `.claude/skills` 的链接或副本。
-- 以下技能带 `disable-model-invocation: true`，只能由用户显式调用，模型不得自动触发：`ask-matt`、`grill-me`、`grill-with-docs`、`handoff`、`implement`、`implement-spec`、`improve-codebase-architecture`、`retro`、`setup-matt-pocock-skills`、`teach`、`to-questionnaire`、`to-spec`、`to-tickets`、`triage`、`wait-what`、`wayfinder`。
 
 ## 后端规则
 
@@ -139,18 +116,14 @@ scripts/                                 # 本地开发辅助脚本（OpenAPI �
 
 ## 构建与测试
 
-构建工程已就绪（`server/pom.xml`、`web/package.json`），以下命令为准：
+构建工程已就绪（`server/pom.xml`、`web/package.json`），门禁命令：
 
 ```bash
-# 后端（server/）
-mvn verify                      # 单元 + 集成 + ArchUnit 边界测试
-
-# 前端（web/，包管理器为 pnpm）
-pnpm lint                       # ESLint
-pnpm typecheck                  # 类型检查
-pnpm test                       # Vitest 组件测试
-pnpm e2e                        # Playwright 骨架（ATS-1～ATS-5 随 P4/P5 补齐）
+cd server && mvn verify                                  # 单元 + 集成 + ArchUnit 边界测试
+cd web && pnpm lint && pnpm typecheck && pnpm test        # ESLint / 类型检查 / Vitest
 ```
+
+`pnpm e2e` 目前是 Playwright 骨架，ATS-1～ATS-5 随 P4/P5 补齐；CI 另跑 `pnpm build`。其余脚本见 `web/package.json`。
 
 测试要求（DoD 摘要）：
 
@@ -168,7 +141,7 @@ pnpm e2e                        # Playwright 骨架（ATS-1～ATS-5 随 P4/P5 �
 
 ## 代码风格
 
-遵循 [.editorconfig](.editorconfig)：UTF-8、LF、文件末尾换行、去尾随空格（Markdown 除外）；Java 4 空格缩进；ts/tsx/js/json/yaml/css 2 空格缩进。匹配既有代码风格，不做无关重构。
+格式以 [.editorconfig](.editorconfig) 为准；匹配既有代码风格，不做无关重构。
 
 ## 范围纪律
 

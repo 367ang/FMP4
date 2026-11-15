@@ -6,12 +6,12 @@
 
 | 层次 | 选型 |
 | --- | --- |
-| 前端 | React 19 · TypeScript · Vite · Ant Design 5 · TanStack Query · Vitest · Playwright |
-| 后端 | Java 21 · Spring Boot 3.x · Spring MVC · MyBatis · Flyway · ArchUnit |
-| 数据库 | PostgreSQL 16（JSONB · 部分唯一索引 · `SKIP LOCKED`） |
-| 对象存储 | MinIO（S3 API，凭证附件） |
+| 前端 | React 19 · TypeScript · Vite · Ant Design 5 · TanStack Query · pnpm · ESLint/Prettier · Vitest · Playwright |
+| 后端 | Java 21 · Spring Boot 3.x · Spring MVC（同步 JDBC，非 WebFlux）· MyBatis · Flyway · ArchUnit |
+| 数据库 | PostgreSQL 16（JSONB · 部分唯一索引 · `SKIP LOCKED` · advisory lock） |
+| 对象存储 | MinIO（S3 API，凭证附件私有桶） |
 | 消息 | Kafka（KRaft 模式）：仅作上游接入的接收通道，账务主链路仍走同步 JDBC 强事务 |
-| 缓存/会话 | Redis：会话存储 + 幂等键/请求防重缓存；不用于账表缓存与账务锁 |
+| 缓存/会话 | Redis：会话存储（替代 Spring Session JDBC）+ 幂等键/请求防重缓存；不用于账表缓存与账务锁 |
 | 交付 | Maven · Docker 多阶段构建 · Nginx · Docker Compose · GitHub Actions |
 
 ## 目录结构
