@@ -62,7 +62,7 @@ web/
 docs/                                    # 按类别分目录：requirements（BRD/PRD + 原型图 assets/）/ design / plan
 deploy/nginx/ · deploy/docker/           # 反代配置 · 构建上下文与 compose
 config/pay-order/                        # PAY_ORDER 可重复导入演示配置包
-scripts/                                 # 本地开发辅助脚本（OpenAPI 类型生成、环境初始化等）
+scripts/                                 # 本地开发辅助脚本（OpenAPI 契约刷新、环境初始化等）
 ```
 
 各模块职责、表所有权、建设阶段见其目录下 README（如 `server/.../posting/README.md`、`web/src/modules/rules/README.md`），**修改某模块前先读它的 README**。

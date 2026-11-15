@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "e2e": "playwright test",
-    "gen:api": "openapi-typescript ${API_SOURCE:-./openapi.json} -o src/api/schema.d.ts",
+    "gen:api": "openapi-typescript ./openapi.json -o src/api/schema.d.ts",
     "preview": "vite preview"
   },
   "dependencies": {

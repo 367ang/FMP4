@@ -33,7 +33,7 @@ FMP4/
 │   └── e2e/               # Playwright 端到端（ATS-1～ATS-5）
 ├── deploy/                # nginx/ 反代与静态资源配置 · docker/ 构建上下文与 compose
 ├── config/pay-order/      # PAY_ORDER 可重复导入演示配置包
-├── scripts/               # 本地开发辅助脚本（OpenAPI 类型生成、环境初始化等）
+├── scripts/               # 本地开发辅助脚本（OpenAPI 契约刷新、环境初始化等）
 └── .gitignore · .editorconfig · README.md
 ```
 
