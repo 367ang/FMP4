@@ -139,7 +139,7 @@ class MappingDefValidationIT {
     void 有效期倒置返回400() {
         assertThatThrownBy(() -> mappingDefService.create(new MappingDefCreateRequest(
                 randomCode(), "有效期倒置",
-                LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1))))
+                LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1), requestId())))
                 .isInstanceOf(BizException.class)
                 .satisfies(e -> {
                     BizException be = (BizException) e;
@@ -152,7 +152,7 @@ class MappingDefValidationIT {
     void 有效期起始等于结束按空区间拒绝400() {
         assertThatThrownBy(() -> mappingDefService.create(new MappingDefCreateRequest(
                 randomCode(), "单日区间映射",
-                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1))))
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1), requestId())))
                 .isInstanceOf(BizException.class)
                 .satisfies(e -> {
                     BizException be = (BizException) e;
@@ -194,7 +194,7 @@ class MappingDefValidationIT {
 
     private Long createMapping() {
         return mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "校验测试映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "校验测试映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
     }
 
     @SuppressWarnings("unchecked")
@@ -207,5 +207,9 @@ class MappingDefValidationIT {
 
     private static String randomCode() {
         return "VAL_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

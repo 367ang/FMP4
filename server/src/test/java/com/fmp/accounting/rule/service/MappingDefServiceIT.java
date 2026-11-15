@@ -65,9 +65,24 @@ class MappingDefServiceIT {
     private JdbcTemplate jdbcTemplate;
 
     @Test
+    void 同一requestId重放返回首次创建结果() {
+        String requestId = "it-" + UUID.randomUUID();
+        String code = randomCode();
+        var request = new MappingDefCreateRequest(
+                code, "幂等映射", LocalDate.of(2026, 1, 1), null, requestId);
+
+        var first = mappingDefService.create(request);
+        var replayed = mappingDefService.create(request);
+
+        assertThat(replayed.id()).isEqualTo(first.id());
+        assertThat(replayed.code()).isEqualTo(code);
+        assertThat(replayed.rowVersion()).isEqualTo(0L);
+    }
+
+    @Test
     void 映射头创建读取更新删除() {
         var created = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null));
+                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null, requestId()));
         assertThat(created.id()).isNotNull();
         assertThat(created.status()).isEqualTo("DRAFT");
         assertThat(created.rowVersion()).isEqualTo(0L);
@@ -222,7 +237,7 @@ class MappingDefServiceIT {
     void 冻结后update被拒409() {
         String code = randomCode();
         Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
-                code, "测试映射", LocalDate.of(2026, 1, 1), null)).id();
+                code, "测试映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
         // 映射冻结走 rule_release 专用端点，此处直置 FROZEN 模拟冻结态（内容不可变）
         jdbcTemplate.update("UPDATE mapping_def SET status = 'FROZEN' WHERE id = ?", mappingId);
 
@@ -307,7 +322,7 @@ class MappingDefServiceIT {
 
     private Long createMapping() {
         return mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "测试映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "测试映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
     }
 
     @SuppressWarnings("unchecked")
@@ -327,5 +342,9 @@ class MappingDefServiceIT {
 
     private static String randomCode() {
         return "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

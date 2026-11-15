@@ -119,7 +119,7 @@ class RuleReleaseServiceIT {
     void 空内容拒绝冻结() {
         Long groupId = filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "空条件组", null, null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
         assertThatThrownBy(() -> ruleReleaseService.freeze("filter_group", groupId, null))
                 .isInstanceOf(BizException.class)
                 .satisfies(e -> {
@@ -130,7 +130,7 @@ class RuleReleaseServiceIT {
                 });
 
         Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "空映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "空映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
         assertThatThrownBy(() -> ruleReleaseService.freeze("mapping_def", mappingId, null))
                 .isInstanceOf(BizException.class)
                 .satisfies(e -> {
@@ -145,7 +145,7 @@ class RuleReleaseServiceIT {
     void 冻结映射定义生成快照并内联值集依赖() {
         Long valueSetId = createValueSetWithItem();
         Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
         mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "direction", "VALUESET", null, null, valueSetId, null, null, null));
 
@@ -191,7 +191,7 @@ class RuleReleaseServiceIT {
     private Long createGroupWithCondition() {
         Long groupId = filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "测试条件组", null, null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
         filterGroupService.addCondition(groupId, new FilterConditionCreateRequest(
                 "amount", "GE", "100.00", 10));
         return groupId;
@@ -217,5 +217,9 @@ class RuleReleaseServiceIT {
 
     private static String randomCode() {
         return "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

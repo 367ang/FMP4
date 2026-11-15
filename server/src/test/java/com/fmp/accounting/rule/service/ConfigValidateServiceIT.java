@@ -86,7 +86,7 @@ class ConfigValidateServiceIT {
     void filter_group空组校验不通过且冻结被拒422() {
         Long groupId = filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "空条件组", null, null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
 
         var result = configValidateService.validate("filter_group", groupId);
         assertThat(result.valid()).isFalse();
@@ -215,7 +215,7 @@ class ConfigValidateServiceIT {
     void 冻结前status非DRAFT拒绝() {
         Long groupId = filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "已停用条件组", null, null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
         filterGroupService.addCondition(groupId, new FilterConditionCreateRequest(
                 "amount", "GE", "100.00", 10));
         // 创建一律 DRAFT，停用态只能经 SQL 直置（无业务禁用端点，模拟非 DRAFT 前置状态）
@@ -230,7 +230,7 @@ class ConfigValidateServiceIT {
     private Long createGroup() {
         return filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "校验测试条件组", null, null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
     }
 
     private Long createGroupWithCondition() {
@@ -242,7 +242,7 @@ class ConfigValidateServiceIT {
 
     private Long createMapping() {
         return mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "校验测试映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "校验测试映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
     }
 
     @SuppressWarnings("unchecked")
@@ -255,5 +255,9 @@ class ConfigValidateServiceIT {
 
     private static String randomCode() {
         return "CV_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

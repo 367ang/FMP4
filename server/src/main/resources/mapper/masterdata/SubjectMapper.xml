@@ -19,6 +19,7 @@
             <arg column="effective_from" javaType="java.time.LocalDate"/>
             <arg column="effective_to" javaType="java.time.LocalDate"/>
             <arg column="remark" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
             <arg column="row_version" javaType="java.lang.Long"/>
             <arg column="created_at" javaType="java.time.OffsetDateTime"/>
             <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
@@ -27,7 +28,7 @@
 
     <sql id="baseColumns">
         id, parent_id, code, name, name_en, level, attribute, balance_direction,
-        currency, status, effective_from, effective_to, remark, row_version,
+        currency, status, effective_from, effective_to, remark, request_id, row_version,
         created_at, updated_at
     </sql>
 
@@ -75,7 +76,7 @@
     <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.Subject">
         INSERT INTO subject (
             parent_id, code, name, name_en, level, attribute, balance_direction,
-            currency, status, effective_from, effective_to, remark
+            currency, status, effective_from, effective_to, remark, request_id
         ) VALUES (
             #{parentId,jdbcType=BIGINT},
             #{code},
@@ -88,7 +89,8 @@
             #{status},
             #{effectiveFrom},
             #{effectiveTo,jdbcType=DATE},
-            #{remark,jdbcType=VARCHAR}
+            #{remark,jdbcType=VARCHAR},
+            #{requestId}
         )
     </insert>
 
@@ -112,6 +114,12 @@
         SELECT <include refid="baseColumns"/>
         FROM subject
         WHERE code = #{code}
+    </select>
+
+    <select id="selectByRequestId" resultMap="subjectMap">
+        SELECT <include refid="baseColumns"/>
+        FROM subject
+        WHERE request_id = #{requestId}
     </select>
 
     <select id="countByNameAndCurrency" resultType="long">

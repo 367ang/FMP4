@@ -36,6 +36,11 @@ public interface SubjectMapper {
     Optional<Subject> selectByCode(@Param("code") String code);
 
     /**
+     * 按 requestId 查询（创建幂等重放判定）。
+     */
+    Optional<Subject> selectByRequestId(@Param("requestId") String requestId);
+
+    /**
      * 名称+币种重复校验（PRD §4.2「名称+币种」重复不允许添加）：统计同名同币种科目数。
      *
      * @param excludeId 排除自身（更新时传当前主键，创建/导入时传 {@code null}）

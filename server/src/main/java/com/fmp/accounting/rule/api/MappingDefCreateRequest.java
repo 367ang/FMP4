@@ -28,5 +28,10 @@ public record MappingDefCreateRequest(
         LocalDate effectiveFrom,
 
         @Schema(description = "失效日期（不含当日，空表示长期有效，yyyy-MM-dd）", example = "2027-01-01", nullable = true)
-        LocalDate effectiveTo) {
+        LocalDate effectiveTo,
+
+        @Schema(description = "请求幂等 ID：同一 requestId 重复提交返回首次创建结果", example = "req-20261114-0001", requiredMode = Schema.RequiredMode.REQUIRED)
+        @NotBlank(message = "requestId 不能为空")
+        @Size(max = 64, message = "requestId 最长 64")
+        String requestId) {
 }

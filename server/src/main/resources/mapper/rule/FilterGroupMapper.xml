@@ -14,6 +14,7 @@
             <arg column="status" javaType="java.lang.String"/>
             <arg column="effective_from" javaType="java.time.LocalDate"/>
             <arg column="effective_to" javaType="java.time.LocalDate"/>
+            <arg column="request_id" javaType="java.lang.String"/>
             <arg column="row_version" javaType="java.lang.Long"/>
             <arg column="created_at" javaType="java.time.OffsetDateTime"/>
             <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
@@ -22,7 +23,7 @@
 
     <sql id="baseColumns">
         id, code, name, logic, parent_group_id, status, effective_from, effective_to,
-        row_version, created_at, updated_at
+        request_id, row_version, created_at, updated_at
     </sql>
 
     <select id="selectPage" resultMap="filterGroupMap">
@@ -56,7 +57,7 @@
     <!-- 主键由序列生成，插入后由 service 按 code 重查，不回填 -->
     <insert id="insert" parameterType="com.fmp.accounting.rule.domain.FilterGroup">
         INSERT INTO filter_group (
-            code, name, logic, parent_group_id, status, effective_from, effective_to
+            code, name, logic, parent_group_id, status, effective_from, effective_to, request_id
         ) VALUES (
             #{code},
             #{name},
@@ -64,7 +65,8 @@
             #{parentGroupId,jdbcType=BIGINT},
             #{status},
             #{effectiveFrom},
-            #{effectiveTo,jdbcType=DATE}
+            #{effectiveTo,jdbcType=DATE},
+            #{requestId}
         )
     </insert>
 
@@ -78,6 +80,12 @@
         SELECT <include refid="baseColumns"/>
         FROM filter_group
         WHERE code = #{code}
+    </select>
+
+    <select id="selectByRequestId" resultMap="filterGroupMap">
+        SELECT <include refid="baseColumns"/>
+        FROM filter_group
+        WHERE request_id = #{requestId}
     </select>
 
     <select id="countChildren" resultType="long">

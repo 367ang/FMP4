@@ -103,11 +103,17 @@ public class MappingDefService {
 
     /**
      * 创建映射定义：一律 DRAFT（状态由冻结/解冻专用端点变更，账务红线第 5 条）；
+     * 同一 {@code requestId} 重放返回首次创建结果（概要设计 §10.1，数据库部分唯一索引兜底并发）；
      * {@code code} 全局唯一（先查后插，数据库唯一索引兜底并发）。
      */
     @Transactional
     public MappingDefResponse create(MappingDefCreateRequest request) {
         validatePeriod(request.effectiveFrom(), request.effectiveTo());
+        var existing = mappingDefMapper.selectByRequestId(request.requestId());
+        if (existing.isPresent()) {
+            // 幂等重放：同一 requestId 返回首次创建结果
+            return toResponse(existing.get());
+        }
         if (mappingDefMapper.selectByCode(request.code()).isPresent()) {
             throw BizException.conflict("RULE_MAPPING_CODE_DUPLICATED",
                     "映射编码已存在：" + request.code());
@@ -115,7 +121,7 @@ public class MappingDefService {
 
         try {
             var def = new MappingDef(null, request.code(), request.name(), DEFAULT_STATUS,
-                    request.effectiveFrom(), request.effectiveTo(), null, null, null);
+                    request.effectiveFrom(), request.effectiveTo(), request.requestId(), null, null, null);
             mappingDefMapper.insert(def);
             return toResponse(mappingDefMapper.selectByCode(request.code()).orElseThrow());
         } catch (DuplicateKeyException e) {
@@ -145,7 +151,8 @@ public class MappingDefService {
         }
 
         var updated = new MappingDef(id, request.code(), request.name(), existing.status(),
-                request.effectiveFrom(), request.effectiveTo(), request.rowVersion(), null, null);
+                request.effectiveFrom(), request.effectiveTo(), existing.requestId(), request.rowVersion(),
+                null, null);
         int rows = mappingDefMapper.update(updated);
         if (rows == 0) {
             throw BizException.conflict("RULE_MAPPING_VERSION_CONFLICT",

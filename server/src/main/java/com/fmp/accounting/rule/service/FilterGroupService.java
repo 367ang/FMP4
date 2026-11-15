@@ -81,6 +81,7 @@ public class FilterGroupService {
 
     /**
      * 创建条件组：{@code logic} 缺省 AND、一律 DRAFT（状态由冻结/解冻专用端点变更，账务红线第 5 条）；
+     * 同一 {@code requestId} 重放返回首次创建结果（概要设计 §10.1，数据库部分唯一索引兜底并发）；
      * {@code code} 全局唯一（先查后插，数据库唯一索引兜底并发）；父组必须存在（支持组嵌套）。
      */
     @Transactional
@@ -91,6 +92,11 @@ public class FilterGroupService {
             throw BizException.badRequest("RULE_FILTER_GROUP_INVALID_LOGIC",
                     "logic 须为 AND/OR 之一：" + logic);
         }
+        var existing = filterGroupMapper.selectByRequestId(request.requestId());
+        if (existing.isPresent()) {
+            // 幂等重放：同一 requestId 返回首次创建结果
+            return toResponse(existing.get());
+        }
         if (filterGroupMapper.selectByCode(request.code()).isPresent()) {
             throw BizException.conflict("RULE_FILTER_GROUP_CODE_DUPLICATED",
                     "条件组编码已存在：" + request.code());
@@ -100,7 +106,7 @@ public class FilterGroupService {
         try {
             var group = new FilterGroup(null, request.code(), request.name(), logic,
                     request.parentGroupId(), DEFAULT_STATUS, request.effectiveFrom(), request.effectiveTo(),
-                    null, null, null);
+                    request.requestId(), null, null, null);
             filterGroupMapper.insert(group);
             return toResponse(filterGroupMapper.selectByCode(request.code()).orElseThrow());
         } catch (DuplicateKeyException e) {
@@ -137,7 +143,7 @@ public class FilterGroupService {
 
         var updated = new FilterGroup(id, request.code(), request.name(), request.logic(),
                 request.parentGroupId(), existing.status(), request.effectiveFrom(), request.effectiveTo(),
-                request.rowVersion(), null, null);
+                existing.requestId(), request.rowVersion(), null, null);
         int rows = filterGroupMapper.update(updated);
         if (rows == 0) {
             throw BizException.conflict("RULE_FILTER_GROUP_VERSION_CONFLICT",

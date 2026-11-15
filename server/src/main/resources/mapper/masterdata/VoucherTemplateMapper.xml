@@ -13,6 +13,7 @@
             <arg column="status" javaType="java.lang.String"/>
             <arg column="effective_from" javaType="java.time.LocalDate"/>
             <arg column="effective_to" javaType="java.time.LocalDate"/>
+            <arg column="request_id" javaType="java.lang.String"/>
             <arg column="row_version" javaType="java.lang.Long"/>
             <arg column="created_at" javaType="java.time.OffsetDateTime"/>
             <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
@@ -21,7 +22,7 @@
 
     <sql id="baseColumns">
         id, code, name, description, status, effective_from, effective_to,
-        row_version, created_at, updated_at
+        request_id, row_version, created_at, updated_at
     </sql>
 
     <select id="selectPage" resultMap="voucherTemplateMap">
@@ -55,14 +56,15 @@
     <!-- 主键由序列生成，插入后由 service 按 code 重查，不回填 -->
     <insert id="insert" parameterType="com.fmp.accounting.masterdata.domain.VoucherTemplate">
         INSERT INTO voucher_template (
-            code, name, description, status, effective_from, effective_to
+            code, name, description, status, effective_from, effective_to, request_id
         ) VALUES (
             #{code},
             #{name},
             #{description,jdbcType=VARCHAR},
             #{status},
             #{effectiveFrom},
-            #{effectiveTo,jdbcType=DATE}
+            #{effectiveTo,jdbcType=DATE},
+            #{requestId}
         )
     </insert>
 
@@ -76,6 +78,12 @@
         SELECT <include refid="baseColumns"/>
         FROM voucher_template
         WHERE code = #{code}
+    </select>
+
+    <select id="selectByRequestId" resultMap="voucherTemplateMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher_template
+        WHERE request_id = #{requestId}
     </select>
 
     <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条）。

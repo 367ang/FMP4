@@ -161,7 +161,7 @@ class VoucherTemplateValidationIT {
     void 合法字段行与长期有效保存通过() {
         var created = voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 randomCode(), "长期有效凭证表", null,
-                LocalDate.of(2026, 1, 1), null));
+                LocalDate.of(2026, 1, 1), null, requestId()));
         assertThat(created.effectiveTo()).isNull();
 
         var field = voucherTemplateService.addField(created.id(), new VoucherTemplateFieldCreateRequest(
@@ -174,7 +174,7 @@ class VoucherTemplateValidationIT {
     void 有效期起始等于结束按空区间拒绝400() {
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 randomCode(), "单日区间凭证表", null,
-                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1))))
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1), requestId())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_PERIOD");
@@ -184,7 +184,7 @@ class VoucherTemplateValidationIT {
     void 有效期倒置返回400() {
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 randomCode(), "有效期倒置", null,
-                LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1))))
+                LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1), requestId())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_PERIOD");
@@ -193,7 +193,7 @@ class VoucherTemplateValidationIT {
     private Long createTemplate() {
         return voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 randomCode(), "校验测试凭证表", null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
     }
 
     @SuppressWarnings("unchecked")
@@ -206,5 +206,9 @@ class VoucherTemplateValidationIT {
 
     private static String randomCode() {
         return "VT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

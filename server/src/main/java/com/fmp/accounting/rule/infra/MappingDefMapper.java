@@ -51,6 +51,11 @@ public interface MappingDefMapper {
     Optional<MappingDef> selectByCode(@Param("code") String code);
 
     /**
+     * 按 requestId 查询（创建幂等重放判定）。
+     */
+    Optional<MappingDef> selectByRequestId(@Param("requestId") String requestId);
+
+    /**
      * 乐观锁更新：{@code WHERE id = ? AND row_version = ?}，
      * 影响行数为 0 表示版本冲突（由 service 转 409）。
      *

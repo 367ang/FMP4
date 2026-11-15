@@ -51,6 +51,11 @@ public interface FilterGroupMapper {
     Optional<FilterGroup> selectByCode(@Param("code") String code);
 
     /**
+     * 按 requestId 查询（创建幂等重放判定）。
+     */
+    Optional<FilterGroup> selectByRequestId(@Param("requestId") String requestId);
+
+    /**
      * 统计某父条件组下的直接子组数量（删除保护：有子组不可删除）。
      */
     long countChildren(@Param("parentGroupId") Long parentGroupId);

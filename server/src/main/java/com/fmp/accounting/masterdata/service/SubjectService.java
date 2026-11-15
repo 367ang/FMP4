@@ -93,15 +93,23 @@ public class SubjectService {
      * 新增科目（P2-06）：{@code code} 为本级段，有上级时完整编码 = 父级编码 + 本级段；
      * 无上级（一级科目）时完整编码即 {@code code}。
      *
+     * <p>同一 {@code requestId} 重放返回首次创建结果（概要设计 §10.1，数据库部分唯一索引兜底并发；
+     * 幂等查询置于业务校验之前，避免重放时因 code/名称+币种已存在误报 409）。
+     *
      * <p>校验：有效期、状态、余额方向、级别与上级一致性、编码唯一、名称+币种唯一
      * （数据库唯一索引兜底并发）。
      */
     @Transactional
     public SubjectResponse create(SubjectCreateRequest request) {
+        var existing = subjectMapper.selectByRequestId(request.requestId());
+        if (existing.isPresent()) {
+            // 幂等重放：同一 requestId 返回首次创建结果
+            return toResponse(existing.get());
+        }
         Subject subject = validateAndBuildNew(request.parentId(), request.code(), request.name(),
                 request.nameEn(), request.level(), request.attribute(), request.balanceDirection(),
                 request.currency(), DEFAULT_STATUS, request.effectiveFrom(), request.effectiveTo(),
-                request.remark());
+                request.remark(), request.requestId());
         try {
             subjectMapper.insert(subject);
         } catch (DuplicateKeyException e) {
@@ -136,7 +144,7 @@ public class SubjectService {
         var updated = new Subject(id, existing.parentId(), existing.code(), request.name(),
                 request.nameEn(), existing.level(), existing.attribute(), existing.balanceDirection(),
                 request.currency(), existing.status(), request.effectiveFrom(), request.effectiveTo(),
-                request.remark(), request.rowVersion(), null, null);
+                request.remark(), existing.requestId(), request.rowVersion(), null, null);
         int rows = subjectMapper.update(updated);
         if (rows == 0) {
             throw BizException.conflict("MD_SUBJECT_VERSION_CONFLICT",
@@ -334,7 +342,7 @@ public class SubjectService {
 
         try {
             Subject subject = validateAndBuildNew(parentId, segment, name, nameEn, level, attribute,
-                    balanceDirection, currency, status, effectiveFrom, effectiveTo, remark);
+                    balanceDirection, currency, status, effectiveFrom, effectiveTo, remark, null);
             subjectMapper.insert(subject);
             Subject persisted = requireByCode(subject.code());
             return new SubjectImportResult.Row(lineNo, true, persisted.code(), persisted.id(), null);
@@ -349,12 +357,13 @@ public class SubjectService {
      * 校验并构造待插入的 {@link Subject}（创建与导入共用）：
      * 有效期、状态、余额方向、级别与上级一致性、编码唯一、名称+币种唯一。
      *
-     * @return 待插入科目（{@code id/rowVersion/createdAt/updatedAt} 为 null，完整编码已生成）
+     * @return 待插入科目（{@code id/rowVersion/createdAt/updatedAt} 为 null，完整编码已生成；
+     *         {@code requestId} 仅创建命令携带，导入行传 null）
      */
     private Subject validateAndBuildNew(Long parentId, String segment, String name, String nameEn,
                                         Integer level, String attribute, String balanceDirection,
                                         String currency, String status, LocalDate effectiveFrom,
-                                        LocalDate effectiveTo, String remark) {
+                                        LocalDate effectiveTo, String remark, String requestId) {
         validatePeriod(effectiveFrom, effectiveTo);
         String resolvedStatus = requireStatus(status);
         requireBalanceDirection(balanceDirection);
@@ -389,7 +398,7 @@ public class SubjectService {
                     "该科目已存在，无需增加（名称+币种重复）：" + name + "/" + currency);
         }
         return new Subject(null, parentId, fullCode, name, nameEn, level, attribute, balanceDirection,
-                currency, resolvedStatus, effectiveFrom, effectiveTo, remark, null, null, null);
+                currency, resolvedStatus, effectiveFrom, effectiveTo, remark, requestId, null, null, null);
     }
 
     private static void requireUnchanged(String field, Object expected, Object actual) {

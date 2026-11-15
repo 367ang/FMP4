@@ -57,10 +57,25 @@ class FilterGroupServiceIT {
     private JdbcTemplate jdbcTemplate;
 
     @Test
+    void 同一requestId重放返回首次创建结果() {
+        String requestId = "it-" + UUID.randomUUID();
+        String code = randomCode();
+        var request = new FilterGroupCreateRequest(
+                code, "幂等条件组", null, null, LocalDate.of(2026, 1, 1), null, requestId);
+
+        var first = filterGroupService.create(request);
+        var replayed = filterGroupService.create(request);
+
+        assertThat(replayed.id()).isEqualTo(first.id());
+        assertThat(replayed.code()).isEqualTo(code);
+        assertThat(replayed.rowVersion()).isEqualTo(0L);
+    }
+
+    @Test
     void 条件组嵌套保存与读取() {
         var parent = filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "父条件组", null, null,
-                LocalDate.of(2026, 1, 1), null));
+                LocalDate.of(2026, 1, 1), null, requestId()));
         assertThat(parent.id()).isNotNull();
         assertThat(parent.logic()).isEqualTo("AND");
         assertThat(parent.parentGroupId()).isNull();
@@ -70,7 +85,7 @@ class FilterGroupServiceIT {
         // 子组：父组为 parent，logic=OR
         var child = filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "子条件组", "OR", parent.id(),
-                LocalDate.of(2026, 1, 1), null));
+                LocalDate.of(2026, 1, 1), null, requestId()));
         assertThat(child.parentGroupId()).isEqualTo(parent.id());
         assertThat(child.logic()).isEqualTo("OR");
 
@@ -249,10 +264,14 @@ class FilterGroupServiceIT {
     private Long createGroup() {
         return filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "测试条件组", null, null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
     }
 
     private static String randomCode() {
         return "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

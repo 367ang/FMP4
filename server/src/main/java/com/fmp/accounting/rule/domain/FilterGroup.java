@@ -21,6 +21,7 @@ public record FilterGroup(
         String status,
         LocalDate effectiveFrom,
         LocalDate effectiveTo,
+        String requestId,
         Long rowVersion,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {

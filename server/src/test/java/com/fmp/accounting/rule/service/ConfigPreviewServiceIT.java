@@ -109,7 +109,7 @@ class ConfigPreviewServiceIT {
     void 映射预览计算SOURCE常量值集与拼接目标字段() {
         Long valueSetId = createDirectionValueSet();
         Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
         mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "subject_code", "SOURCE", "biz_no", null, null, null, null, null));
         mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
@@ -136,7 +136,7 @@ class ConfigPreviewServiceIT {
     void 映射预览值集未匹配与来源缺失返回错误明细且目标值为null() {
         Long valueSetId = createDirectionValueSet();
         Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
         mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "direction", "VALUESET", null, null, valueSetId, null, null, null));
         mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
@@ -158,7 +158,7 @@ class ConfigPreviewServiceIT {
         Long groupId = createGroupWithConditions();
         Long valueSetId = createDirectionValueSet();
         Long mappingId = mappingDefService.create(new MappingDefCreateRequest(
-                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null)).id();
+                randomCode(), "付款单映射", LocalDate.of(2026, 1, 1), null, requestId())).id();
         mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "direction", "VALUESET", null, null, valueSetId, null, null, null));
 
@@ -204,7 +204,7 @@ class ConfigPreviewServiceIT {
     private Long createGroupWithConditions() {
         Long groupId = filterGroupService.create(new FilterGroupCreateRequest(
                 randomCode(), "测试条件组", null, null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
         filterGroupService.addCondition(groupId, new FilterConditionCreateRequest(
                 "amount", "GE", "100.00", 10));
         filterGroupService.addCondition(groupId, new FilterConditionCreateRequest(
@@ -226,5 +226,9 @@ class ConfigPreviewServiceIT {
 
     private static String randomCode() {
         return "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

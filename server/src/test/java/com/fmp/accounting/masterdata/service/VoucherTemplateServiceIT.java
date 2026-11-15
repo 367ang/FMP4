@@ -56,12 +56,27 @@ class VoucherTemplateServiceIT {
     private JdbcTemplate jdbcTemplate;
 
     @Test
+    void 同一requestId重放返回首次创建结果() {
+        String requestId = "it-" + UUID.randomUUID();
+        String code = randomCode();
+        var request = new VoucherTemplateCreateRequest(
+                code, "幂等凭证表", null, LocalDate.of(2026, 1, 1), null, requestId);
+
+        var first = voucherTemplateService.create(request);
+        var replayed = voucherTemplateService.create(request);
+
+        assertThat(replayed.id()).isEqualTo(first.id());
+        assertThat(replayed.code()).isEqualTo(code);
+        assertThat(replayed.rowVersion()).isEqualTo(0L);
+    }
+
+    @Test
     void 头CRUD全链路() {
         String code = randomCode();
         // 创建（status 缺省 DRAFT）
         var created = voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 code, "付款凭证", "付款业务记账凭证",
-                LocalDate.of(2026, 1, 1), null));
+                LocalDate.of(2026, 1, 1), null, requestId()));
         assertThat(created.id()).isNotNull();
         assertThat(created.status()).isEqualTo("DRAFT");
         assertThat(created.rowVersion()).isEqualTo(0L);
@@ -227,7 +242,7 @@ class VoucherTemplateServiceIT {
     void 有效期倒置返回400() {
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 randomCode(), "有效期倒置", null,
-                LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1))))
+                LocalDate.of(2027, 1, 1), LocalDate.of(2026, 1, 1), requestId())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_PERIOD");
@@ -237,7 +252,7 @@ class VoucherTemplateServiceIT {
     void 有效期起始等于结束按空区间拒绝400() {
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 randomCode(), "空区间凭证表", null,
-                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1))))
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1), requestId())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_PERIOD");
@@ -260,10 +275,10 @@ class VoucherTemplateServiceIT {
     void 凭证表编码重复返回409() {
         String code = randomCode();
         voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                code, "首次", null, LocalDate.of(2026, 1, 1), null));
+                code, "首次", null, LocalDate.of(2026, 1, 1), null, requestId()));
 
         assertThatThrownBy(() -> voucherTemplateService.create(new VoucherTemplateCreateRequest(
-                code, "重复编码", null, LocalDate.of(2026, 1, 1), null)))
+                code, "重复编码", null, LocalDate.of(2026, 1, 1), null, requestId())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_CODE_DUPLICATED");
@@ -280,7 +295,7 @@ class VoucherTemplateServiceIT {
     private Long createTemplate() {
         return voucherTemplateService.create(new VoucherTemplateCreateRequest(
                 randomCode(), "字段行测试凭证表", null,
-                LocalDate.of(2026, 1, 1), null)).id();
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
     }
 
     private static String randomCode() {
@@ -289,5 +304,9 @@ class VoucherTemplateServiceIT {
 
     private static String randomSuffix() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

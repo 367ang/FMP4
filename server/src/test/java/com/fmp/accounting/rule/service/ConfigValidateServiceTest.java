@@ -49,7 +49,7 @@ class ConfigValidateServiceTest {
     private ConfigValidateService service;
 
     private static final MappingDef DEF = new MappingDef(1L, "M1", "映射", "DRAFT",
-            LocalDate.of(2026, 1, 1), null, 0L, null, null);
+            LocalDate.of(2026, 1, 1), null, null, 0L, null, null);
 
     @Test
     void mapping引用值集不存在转RULE_VALIDATE_VALUE_SET_NOT_FOUND() {

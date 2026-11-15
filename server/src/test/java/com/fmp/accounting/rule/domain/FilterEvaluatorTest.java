@@ -334,7 +334,7 @@ class FilterEvaluatorTest {
     }
 
     private static FilterGroup group(long id, Long parentId, String logic) {
-        return new FilterGroup(id, "G" + id, "组" + id, logic, parentId, "DRAFT", null, null, 0L, null, null);
+        return new FilterGroup(id, "G" + id, "组" + id, logic, parentId, "DRAFT", null, null, null, 0L, null, null);
     }
 
     private static FilterCondition cond(long id, long groupId, String fieldName, String operator, String value) {

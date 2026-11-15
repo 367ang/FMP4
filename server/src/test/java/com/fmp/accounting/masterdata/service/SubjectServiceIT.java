@@ -52,13 +52,30 @@ class SubjectServiceIT {
     private SubjectService subjectService;
 
     @Test
+    void 同一requestId重放返回首次创建结果() {
+        String requestId = "it-" + UUID.randomUUID();
+        String prefix = "ID" + random();
+        String rootCode = prefix + "R";
+        var request = new SubjectCreateRequest(
+                null, rootCode, "幂等科目" + prefix, null, 1, "ASSET", "DEBIT", "CNY",
+                LocalDate.of(2026, 1, 1), null, null, requestId);
+
+        var first = subjectService.create(request);
+        var replayed = subjectService.create(request);
+
+        assertThat(replayed.id()).isEqualTo(first.id());
+        assertThat(replayed.code()).isEqualTo(rootCode);
+        assertThat(replayed.rowVersion()).isEqualTo(0L);
+    }
+
+    @Test
     void 新增成功且子级编码按父级编码加本级段生成() {
         String prefix = "IT" + random();
         String rootCode = prefix + "R";
 
         var root = subjectService.create(new SubjectCreateRequest(
                 null, rootCode, "资产" + prefix, null, 1, "ASSET", "DEBIT", "CNY",
-                LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null, requestId()));
         assertThat(root.id()).isNotNull();
         assertThat(root.code()).isEqualTo(rootCode);
         assertThat(root.level()).isEqualTo(1);
@@ -67,14 +84,14 @@ class SubjectServiceIT {
 
         var child = subjectService.create(new SubjectCreateRequest(
                 root.id(), "01", "流动资产" + prefix, null, 2, "ASSET", "DEBIT", "CNY",
-                LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null, requestId()));
         assertThat(child.parentId()).isEqualTo(root.id());
         assertThat(child.code()).isEqualTo(rootCode + "01");
         assertThat(child.level()).isEqualTo(2);
 
         var grand = subjectService.create(new SubjectCreateRequest(
                 child.id(), "001", "库存现金" + prefix, null, 3, "ASSET", "DEBIT", "CNY",
-                LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null, requestId()));
         assertThat(grand.code()).isEqualTo(rootCode + "01001");
         assertThat(grand.level()).isEqualTo(3);
     }
@@ -85,7 +102,7 @@ class SubjectServiceIT {
         String rootCode = prefix + "R";
         var created = subjectService.create(new SubjectCreateRequest(
                 null, rootCode, "不可改项" + prefix, null, 1, "ASSET", "DEBIT", "CNY",
-                LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null, requestId()));
 
         // 编码
         assertImmutableRejected(created.id(),
@@ -111,12 +128,12 @@ class SubjectServiceIT {
         String name = "库存现金" + prefix;
         subjectService.create(new SubjectCreateRequest(
                 null, prefix + "A", name, null, 1, "ASSET", "DEBIT", "CNY",
-                LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null, requestId()));
 
         // 同名同币种新增 → 409
         assertThatThrownBy(() -> subjectService.create(new SubjectCreateRequest(
                 null, prefix + "B", name, null, 1, "ASSET", "DEBIT", "CNY",
-                LocalDate.of(2026, 1, 1), null, null)))
+                LocalDate.of(2026, 1, 1), null, null, requestId())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_SUBJECT_NAME_CURRENCY_DUPLICATED");
@@ -124,7 +141,7 @@ class SubjectServiceIT {
         // 同名不同币种 → 允许
         var usd = subjectService.create(new SubjectCreateRequest(
                 null, prefix + "C", name, null, 1, "ASSET", "DEBIT", "USD",
-                LocalDate.of(2026, 1, 1), null, null));
+                LocalDate.of(2026, 1, 1), null, null, requestId()));
 
         // 编辑 usd 为 name + CNY（与他人重复）→ 409
         assertThatThrownBy(() -> subjectService.update(usd.id(), new SubjectUpdateRequest(
@@ -141,7 +158,7 @@ class SubjectServiceIT {
         String rootCode = prefix + "R";
         var created = subjectService.create(new SubjectCreateRequest(
                 null, rootCode, "编辑前" + prefix, null, 1, "ASSET", "DEBIT", "CNY",
-                LocalDate.of(2026, 1, 1), null, "原说明"));
+                LocalDate.of(2026, 1, 1), null, "原说明", requestId()));
 
         var updated = subjectService.update(created.id(), new SubjectUpdateRequest(
                 rootCode, "编辑后" + prefix, "Edited", 1, "ASSET", "DEBIT", "CNY",
@@ -215,5 +232,9 @@ class SubjectServiceIT {
 
     private static String random() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+    }
+
+    private static String requestId() {
+        return "it-" + UUID.randomUUID();
     }
 }

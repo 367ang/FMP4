@@ -23,6 +23,7 @@ public record Subject(
         LocalDate effectiveFrom,
         LocalDate effectiveTo,
         String remark,
+        String requestId,
         Long rowVersion,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
