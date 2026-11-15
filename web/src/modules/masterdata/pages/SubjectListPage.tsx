@@ -24,79 +24,23 @@ import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { ErrorResponse } from '@/api/client';
+import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 
-/**
- * 科目树节点（与后端 SubjectTreeNode 契约一致）。
- * 说明：schema.d.ts 由 openapi-typescript 生成，本票未包含契约再生成；
- * 后端 /api/v1/subjects 端点上线后运行 scripts/gen-api.sh 即可替换为生成类型。
- */
-interface SubjectTreeNode {
-    id?: number;
-    parentId?: number | null;
-    code?: string;
-    name?: string;
-    nameEn?: string;
-    level?: number;
-    attribute?: string;
-    balanceDirection?: string;
-    currency?: string;
-    status?: string;
-    effectiveFrom?: string;
-    effectiveTo?: string | null;
-    remark?: string | null;
-    rowVersion?: number;
-    createdAt?: string;
-    updatedAt?: string;
+/** 科目树节点：children 在契约中为 unknown[]，此处递归收窄为页面树转换所需类型 */
+type SubjectTreeNode = components['schemas']['SubjectTreeNode'] & {
     children?: SubjectTreeNode[];
-}
+};
 
-interface SubjectImportResult {
-    total?: number;
-    successCount?: number;
-    failedCount?: number;
-    rows?: SubjectImportRow[];
-}
-
-interface SubjectImportRow {
-    line?: number;
-    success?: boolean;
-    code?: string | null;
-    id?: number | null;
-    message?: string | null;
-}
+type SubjectImportResult = components['schemas']['SubjectImportResult'];
+type SubjectImportRow = components['schemas']['Row'];
+type SubjectCreatePayload = components['schemas']['SubjectCreateRequest'];
+type SubjectUpdatePayload = components['schemas']['SubjectUpdateRequest'];
+type SubjectStatusPayload = components['schemas']['SubjectStatusRequest'];
 
 /** 查询科目树（GET /api/v1/subjects/tree） */
 function fetchSubjectTree(): Promise<SubjectTreeNode[]> {
     return httpClient.get<SubjectTreeNode[]>('/api/v1/subjects/tree');
-}
-
-interface SubjectCreatePayload {
-    parentId?: number | null;
-    code: string;
-    name: string;
-    nameEn?: string;
-    level: number;
-    attribute: string;
-    balanceDirection: string;
-    currency: string;
-    effectiveFrom: string;
-    effectiveTo?: string;
-    remark?: string;
-}
-
-interface SubjectUpdatePayload {
-    code: string;
-    name: string;
-    nameEn?: string;
-    level: number;
-    attribute: string;
-    balanceDirection: string;
-    currency: string;
-    effectiveFrom: string;
-    effectiveTo?: string;
-    remark?: string;
-    rowVersion: number;
 }
 
 function createSubject(payload: SubjectCreatePayload): Promise<SubjectTreeNode> {
@@ -105,10 +49,6 @@ function createSubject(payload: SubjectCreatePayload): Promise<SubjectTreeNode> 
 
 function updateSubject(id: number, payload: SubjectUpdatePayload): Promise<SubjectTreeNode> {
     return httpClient.put<SubjectTreeNode>(`/api/v1/subjects/${id}`, { body: payload });
-}
-
-interface SubjectStatusPayload {
-    rowVersion: number;
 }
 
 function freezeSubject(id: number, rowVersion: number): Promise<SubjectTreeNode> {
@@ -492,7 +432,7 @@ function SubjectListPage() {
             });
         } else {
             createMutation.mutate({
-                parentId: values.parentId ?? null,
+                parentId: values.parentId ?? undefined,
                 code: values.code.trim(),
                 name: values.name.trim(),
                 nameEn: values.nameEn?.trim() || undefined,

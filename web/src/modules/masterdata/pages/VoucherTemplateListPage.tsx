@@ -25,66 +25,13 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
+import type { components } from '@/api/schema';
 
-/**
- * 凭证表与字段行类型（与后端契约一致）。
- * 说明：schema.d.ts 由 openapi-typescript 生成，本票未包含契约再生成；
- * 后端 /api/v1/voucher-templates 端点上线后运行 scripts/gen-api.sh 即可替换为生成类型。
- */
-interface VoucherTemplateRow {
-  id?: number;
-  code?: string;
-  name?: string;
-  description?: string;
-  status?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string | null;
-  rowVersion?: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface VoucherTemplatePage {
-  total?: number;
-  page?: number;
-  pageSize?: number;
-  list?: VoucherTemplateRow[];
-}
-
-interface VoucherTemplateFieldRow {
-  id?: number;
-  templateId?: number;
-  fieldCode?: string;
-  fieldName?: string;
-  fieldType?: string;
-  required?: boolean;
-  length?: number;
-  precision?: number;
-  summaryMethod?: string;
-  reversalFlag?: boolean;
-  displayOrder?: number;
-  rowVersion?: number;
-}
-
-interface VoucherTemplatePayload {
-  code: string;
-  name: string;
-  description?: string;
-  effectiveFrom: string;
-  effectiveTo?: string;
-}
-
-interface VoucherTemplateFieldPayload {
-  fieldCode: string;
-  fieldName: string;
-  fieldType: string;
-  required?: boolean;
-  length?: number;
-  precision?: number;
-  summaryMethod?: string;
-  reversalFlag?: boolean;
-  displayOrder?: number;
-}
+type VoucherTemplateRow = components['schemas']['VoucherTemplateResponse'];
+type VoucherTemplatePage = components['schemas']['PageResponseVoucherTemplateResponse'];
+type VoucherTemplateFieldRow = components['schemas']['VoucherTemplateFieldResponse'];
+type VoucherTemplatePayload = components['schemas']['VoucherTemplateCreateRequest'];
+type VoucherTemplateFieldPayload = components['schemas']['VoucherTemplateFieldCreateRequest'];
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: '草稿',

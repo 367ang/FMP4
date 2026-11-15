@@ -25,65 +25,14 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { httpClient } from '@/api/client';
+import type { components } from '@/api/schema';
 
-/**
- * 值集与值项类型（与后端契约一致）。
- * 说明：schema.d.ts 由 openapi-typescript 生成，本票未包含契约再生成；
- * 后端 /api/v1/value-sets 值项端点上线后运行 scripts/gen-api.sh 即可替换为生成类型。
- */
-interface ValueSetRow {
-  id?: number;
-  code?: string;
-  name?: string;
-  description?: string;
-  definitionType?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string | null;
-  version?: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface ValueSetPage {
-  total?: number;
-  page?: number;
-  pageSize?: number;
-  list?: ValueSetRow[];
-}
-
-interface ValueSetItemRow {
-  id?: number;
-  valueSetId?: number;
-  itemCode?: string;
-  itemLabel?: string;
-  displayOrder?: number;
-  enabled?: boolean;
-  version?: number;
-}
-
-interface ValueSetReferenceRow {
-  objectType?: string;
-  objectCode?: string;
-  objectName?: string;
-  version?: string;
-}
-
-interface ValueSetCreatePayload {
-  code: string;
-  name: string;
-  description?: string;
-  definitionType?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string;
-  requestId: string;
-}
-
-interface ValueSetItemPayload {
-  itemCode: string;
-  itemLabel: string;
-  displayOrder?: number;
-  enabled?: boolean;
-}
+type ValueSetRow = components['schemas']['ValueSetResponse'];
+type ValueSetPage = components['schemas']['PageResponseValueSetResponse'];
+type ValueSetItemRow = components['schemas']['ValueSetItemResponse'];
+type ValueSetReferenceRow = components['schemas']['ValueSetReferenceResponse'];
+type ValueSetCreatePayload = components['schemas']['ValueSetCreateRequest'];
+type ValueSetItemPayload = components['schemas']['ValueSetItemCreateRequest'];
 
 /** 创建命令的 requestId 幂等键：优先 crypto.randomUUID，旧环境回退时间戳 + 随机串 */
 function generateRequestId(): string {

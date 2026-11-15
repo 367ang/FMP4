@@ -24,64 +24,16 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
+import type { components } from '@/api/schema';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
-/**
- * 映射定义与映射行类型（与后端契约一致）。
- * 说明：schema.d.ts 由 openapi-typescript 生成，本票未包含契约再生成；
- * 后端 /api/v1/mappings 端点上线后运行 scripts/gen-api.sh 即可替换为生成类型。
- */
-interface MappingDefRow {
-  id?: number;
-  code?: string;
-  name?: string;
-  status?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string | null;
-  rowVersion?: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface MappingDefPage {
-  total?: number;
-  page?: number;
-  pageSize?: number;
-  list?: MappingDefRow[];
-}
-
-interface MappingItemRow {
-  id?: number;
-  mappingId?: number;
-  targetField?: string;
-  valueMethod?: string;
-  sourceField?: string;
-  constantValue?: string;
-  valueSetId?: number;
-  symbol?: string;
-  concatOrder?: number;
-  displayOrder?: number;
-  rowVersion?: number;
-}
-
-interface MappingDefPayload {
-  code: string;
-  name: string;
-  effectiveFrom: string;
-  effectiveTo?: string;
-}
-
-interface MappingItemPayload {
-  targetField: string;
-  valueMethod: string;
-  sourceField?: string;
-  constantValue?: string;
-  valueSetId?: number;
-  symbol?: string;
-  concatOrder?: number;
-  displayOrder?: number;
-}
+type MappingDefRow = components['schemas']['MappingDefResponse'];
+type MappingDefPage = components['schemas']['PageResponseMappingDefResponse'];
+type MappingItemRow = components['schemas']['MappingItemResponse'];
+type MappingDefPayload = components['schemas']['MappingDefCreateRequest'];
+type MappingItemPayload = components['schemas']['MappingItemCreateRequest'];
+type ValueSetOptionPage = components['schemas']['PageResponseValueSetResponse'];
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: '草稿',
@@ -103,19 +55,6 @@ const VALUE_METHOD_LABELS: Record<string, string> = {
   CONCAT: '拼接',
 };
 
-interface ValueSetOptionRow {
-  id?: number;
-  code?: string;
-  name?: string;
-}
-
-interface ValueSetOptionPage {
-  total?: number;
-  page?: number;
-  pageSize?: number;
-  list?: ValueSetOptionRow[];
-}
-
 function fetchMappings(params: {
   code?: string;
   name?: string;
@@ -129,7 +68,7 @@ function createMapping(payload: MappingDefPayload): Promise<MappingDefRow> {
   return httpClient.post<MappingDefRow>('/api/v1/mappings', { body: payload });
 }
 
-function updateMapping(id: number, payload: MappingDefPayload & { rowVersion: number }): Promise<MappingDefRow> {
+function updateMapping(id: number, payload: components['schemas']['MappingDefUpdateRequest']): Promise<MappingDefRow> {
   return httpClient.put<MappingDefRow>(`/api/v1/mappings/${id}`, { body: payload });
 }
 
@@ -148,7 +87,7 @@ function addItem(mappingId: number, payload: MappingItemPayload): Promise<Mappin
 function updateItem(
   mappingId: number,
   itemId: number,
-  payload: MappingItemPayload & { rowVersion: number },
+  payload: components['schemas']['MappingItemUpdateRequest'],
 ): Promise<MappingItemRow> {
   return httpClient.put<MappingItemRow>(`/api/v1/mappings/${mappingId}/items/${itemId}`, { body: payload });
 }

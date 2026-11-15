@@ -23,6 +23,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { httpClient } from '@/api/client';
+import type { components } from '@/api/schema';
 import ConditionTreeEditor from '@/components/ConditionTreeEditor';
 import type {
   ConditionFieldType,
@@ -40,50 +41,14 @@ import type { StatusMeta } from '@/components/StatusTag';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
-/**
- * 条件组契约类型（与后端 rule/api FilterGroupController 一致）。
- * 说明：schema.d.ts 由 openapi-typescript 生成，本票未重新生成；运行 scripts/gen-api.sh 后
- * 可替换为 components['schemas']['FilterGroupResponse'] 等生成类型（参考 valueSet.ts 做法）。
- */
-interface FilterGroupRow {
-  id?: number;
-  code?: string;
-  name?: string;
-  logic?: string;
-  parentGroupId?: number | null;
-  status?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string | null;
-  rowVersion?: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface FilterGroupPage {
-  total?: number;
-  page?: number;
-  pageSize?: number;
-  list?: FilterGroupRow[];
-}
-
-interface FilterConditionRow {
-  id?: number;
-  groupId?: number;
-  fieldName?: string;
-  operator?: string;
-  value?: string | null;
-  displayOrder?: number;
-  rowVersion?: number;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface FilterFieldMetaRow {
-  id?: number;
+/** fieldType 契约类型为 string，条件树编辑器按 ConditionFieldType 过滤操作符，此处收窄 */
+type FilterGroupRow = components['schemas']['FilterGroupResponse'];
+type FilterGroupPage = components['schemas']['PageResponseFilterGroupResponse'];
+type FilterConditionRow = components['schemas']['FilterConditionResponse'];
+type FilterFieldMetaRow = components['schemas']['FilterFieldMetaResponse'] & {
   fieldName: string;
   fieldType?: ConditionFieldType;
-  description?: string | null;
-}
+};
 
 /** 状态字典（与 rule 模块 ConfigStatus 一致） */
 const STATUS_MAPPING: Record<string, StatusMeta> = {
@@ -123,20 +88,11 @@ function fetchFilterFields(): Promise<FilterFieldMetaRow[]> {
   return httpClient.get<FilterFieldMetaRow[]>('/api/v1/filter-fields');
 }
 
-interface FilterGroupHeadPayload {
-  code: string;
-  name: string;
-  logic: string;
-  parentGroupId?: number | null;
-  effectiveFrom: string;
-  effectiveTo?: string | null;
-}
-
-function createGroup(payload: FilterGroupHeadPayload): Promise<FilterGroupRow> {
+function createGroup(payload: components['schemas']['FilterGroupCreateRequest']): Promise<FilterGroupRow> {
   return httpClient.post<FilterGroupRow>('/api/v1/filter-groups', { body: payload });
 }
 
-function updateGroup(id: number, payload: FilterGroupHeadPayload & { rowVersion: number }): Promise<FilterGroupRow> {
+function updateGroup(id: number, payload: components['schemas']['FilterGroupUpdateRequest']): Promise<FilterGroupRow> {
   return httpClient.put<FilterGroupRow>(`/api/v1/filter-groups/${id}`, { body: payload });
 }
 
@@ -353,7 +309,7 @@ function FilterGroupListPage() {
     if (!effectiveFrom) {
       throw new Error('请选择生效日期');
     }
-    const effectiveTo = head.effectiveRange?.[1]?.format('YYYY-MM-DD') ?? null;
+    const effectiveTo = head.effectiveRange?.[1]?.format('YYYY-MM-DD') ?? undefined;
 
     // 1. 更新头（携带 rowVersion 乐观锁）
     await updateGroup(state.group.id as number, {
@@ -400,7 +356,7 @@ function FilterGroupListPage() {
           logic: child.logic,
           parentGroupId: parentId,
           effectiveFrom: childCtx.effectiveFrom,
-          effectiveTo: childCtx.effectiveTo,
+          effectiveTo: childCtx.effectiveTo ?? undefined,
         });
         await createChildren(created.id as number, child, childCtx);
       } else {
@@ -439,7 +395,7 @@ function FilterGroupListPage() {
       name: values.name,
       logic: values.logic ?? 'AND',
       effectiveFrom,
-      effectiveTo: values.effectiveRange?.[1]?.format('YYYY-MM-DD') ?? null,
+      effectiveTo: values.effectiveRange?.[1]?.format('YYYY-MM-DD') ?? undefined,
     });
   };
 
