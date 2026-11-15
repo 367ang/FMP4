@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
-  Alert,
   Button,
   Card,
   Drawer,
@@ -138,6 +137,17 @@ function extractItemErrorMessages(error: unknown): string[] {
     return [error.message];
   }
   return [error instanceof Error ? error.message : String(error)];
+}
+
+/** 归一化为 ApiError：保留统一错误体 code/details/traceId，普通 Error 包装为内部错误 */
+function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+  return new ApiError(0, {
+    code: 'COMMON_INTERNAL_ERROR',
+    message: error instanceof Error ? error.message : String(error),
+  });
 }
 
 interface MappingFormValues {
@@ -477,7 +487,7 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
   const queryClient = useQueryClient();
   const [itemForm] = Form.useForm<ItemFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [itemError, setItemError] = useState<string[]>([]);
+  const [itemError, setItemError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -500,10 +510,10 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
     onSuccess: () => {
       messageApi.success('映射行已添加', 1);
       itemForm.resetFields();
-      setItemError([]);
+      setItemError(null);
       queryClient.invalidateQueries({ queryKey: ['mappingItems', mappingId] });
     },
-    onError: (error: unknown) => setItemError(extractItemErrorMessages(error)),
+    onError: (error: unknown) => setItemError(toApiError(error)),
   });
 
   const updateMutation = useMutation({
@@ -513,10 +523,10 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
       messageApi.success('映射行已更新', 1);
       itemForm.resetFields();
       setEditingId(null);
-      setItemError([]);
+      setItemError(null);
       queryClient.invalidateQueries({ queryKey: ['mappingItems', mappingId] });
     },
-    onError: (error: unknown) => setItemError(extractItemErrorMessages(error)),
+    onError: (error: unknown) => setItemError(toApiError(error)),
   });
 
   const deleteMutation = useMutation({
@@ -568,7 +578,7 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
 
   const startEdit = (item: MappingItemRow) => {
     setEditingId(item.id ?? null);
-    setItemError([]);
+    setItemError(null);
     itemForm.setFieldsValue({
       targetField: item.targetField,
       valueMethod: item.valueMethod ?? 'SOURCE',
@@ -654,22 +664,17 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
           />
         </div>
       )}
-      {itemError.length > 0 && (
-        <Alert
-          type="error"
-          showIcon
-          closable
-          onClose={() => setItemError([])}
-          style={{ marginBottom: 16 }}
-          message="映射行保存失败"
-          description={
-            <ul style={{ margin: 0, paddingLeft: 20 }}>
-              {itemError.map((item, index) => (
-                <li key={index}>{item}</li>
-              ))}
-            </ul>
-          }
-        />
+      {itemError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={itemError.code}
+            message="映射行保存失败"
+            errorMessages={extractItemErrorMessages(itemError)}
+            traceId={itemError.traceId ?? undefined}
+            closable
+            onClose={() => setItemError(null)}
+          />
+        </div>
       )}
       <Form<ItemFormValues>
         form={itemForm}

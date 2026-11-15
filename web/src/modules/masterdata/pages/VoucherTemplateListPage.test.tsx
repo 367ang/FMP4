@@ -187,6 +187,87 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     expect(postCalls).toHaveLength(0);
   }, 30000);
 
+  it('头编辑保存失败时 ErrorAlert 展示完整错误（code/details.errors/traceId）', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/voucher-templates') && method === 'GET') {
+        return jsonResponse(voucherTemplatePage);
+      }
+      if (url.includes('/api/v1/voucher-templates/1') && method === 'PUT') {
+        return jsonResponse(
+          {
+            code: 'MD_VOUCHER_TEMPLATE_INVALID_PERIOD',
+            message: '凭证表校验失败',
+            traceId: 'trace-voucher-002',
+            details: {
+              errors: [{ fieldCode: 'effectiveFrom', message: '有效期须满足 effectiveFrom <= effectiveTo' }],
+            },
+          },
+          400,
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    fireEvent.change(screen.getByLabelText('凭证表名称'), { target: { value: '付款凭证（改）' } });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    expect(await screen.findByText('凭证表保存失败')).toBeInTheDocument();
+    expect(screen.getByText('MD_VOUCHER_TEMPLATE_INVALID_PERIOD')).toBeInTheDocument();
+    expect(screen.getByText('effectiveFrom：有效期须满足 effectiveFrom <= effectiveTo')).toBeInTheDocument();
+    expect(screen.getByText('trace-voucher-002')).toBeInTheDocument();
+  }, 15000);
+
+  it('字段行保存失败时 ErrorAlert 展示完整错误（code/details.errors/traceId）', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.includes('/api/v1/voucher-templates/1/fields') && method === 'GET') {
+        return jsonResponse(fieldsPayload);
+      }
+      if (url.includes('/api/v1/voucher-templates/1/fields') && method === 'POST') {
+        return jsonResponse(
+          {
+            code: 'MD_VOUCHER_TEMPLATE_FIELD_INVALID',
+            message: '字段行校验失败',
+            traceId: 'trace-voucher-001',
+            details: {
+              errors: [{ fieldCode: 'VALUE2', message: '字段编码已存在' }],
+            },
+          },
+          422,
+        );
+      }
+      if (url.includes('/api/v1/voucher-templates')) {
+        return jsonResponse(voucherTemplatePage);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    expect((await screen.findAllByText('金额')).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'VALUE2' } });
+    fireEvent.change(screen.getByLabelText('字段名称'), { target: { value: '币种' } });
+    fireEvent.change(screen.getByLabelText('长度'), { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+
+    expect(await screen.findByText('字段行保存失败')).toBeInTheDocument();
+    expect(screen.getByText('MD_VOUCHER_TEMPLATE_FIELD_INVALID')).toBeInTheDocument();
+    expect(screen.getByText('VALUE2：字段编码已存在')).toBeInTheDocument();
+    expect(screen.getByText('trace-voucher-001')).toBeInTheDocument();
+  }, 30000);
+
   it('头编辑弹窗有效期：编辑回显生效区间并随提交携带', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
-  Alert,
   Button,
   Card,
   Drawer,
@@ -142,6 +141,17 @@ function extractErrorMessages(error: unknown): string[] {
   return [error instanceof Error ? error.message : String(error)];
 }
 
+/** 归一化为 ApiError：保留统一错误体 code/details/traceId，普通 Error 包装为内部错误 */
+function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+  return new ApiError(0, {
+    code: 'COMMON_INTERNAL_ERROR',
+    message: error instanceof Error ? error.message : String(error),
+  });
+}
+
 interface TemplateFormValues {
   code: string;
   name: string;
@@ -159,7 +169,7 @@ function VoucherTemplateListPage() {
   const [editing, setEditing] = useState<VoucherTemplateRow | null>(null);
   const [fieldsFor, setFieldsFor] = useState<VoucherTemplateRow | null>(null);
   const [templateForm] = Form.useForm<TemplateFormValues>();
-  const [templateError, setTemplateError] = useState<string[]>([]);
+  const [templateError, setTemplateError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -177,7 +187,7 @@ function VoucherTemplateListPage() {
       closeForm();
       queryClient.invalidateQueries({ queryKey: ['voucherTemplates'] });
     },
-    onError: (error: unknown) => setTemplateError(extractErrorMessages(error)),
+    onError: (error: unknown) => setTemplateError(toApiError(error)),
   });
 
   const updateMutation = useMutation({
@@ -187,7 +197,7 @@ function VoucherTemplateListPage() {
       closeForm();
       queryClient.invalidateQueries({ queryKey: ['voucherTemplates'] });
     },
-    onError: (error: unknown) => setTemplateError(extractErrorMessages(error)),
+    onError: (error: unknown) => setTemplateError(toApiError(error)),
   });
 
   const deleteMutation = useMutation({
@@ -208,7 +218,7 @@ function VoucherTemplateListPage() {
   const closeForm = () => {
     setFormOpen(false);
     setEditing(null);
-    setTemplateError([]);
+    setTemplateError(null);
     templateForm.resetFields();
   };
 
@@ -373,22 +383,17 @@ function VoucherTemplateListPage() {
         confirmLoading={createMutation.isPending || updateMutation.isPending}
         destroyOnHidden
       >
-        {templateError.length > 0 && (
-          <Alert
-            type="error"
-            showIcon
-            closable
-            onClose={() => setTemplateError([])}
-            style={{ marginTop: 16 }}
-            message="凭证表保存失败"
-            description={
-              <ul style={{ margin: 0, paddingLeft: 20 }}>
-                {templateError.map((item, index) => (
-                  <li key={index}>{item}</li>
-                ))}
-              </ul>
-            }
-          />
+        {templateError && (
+          <div style={{ marginTop: 16 }}>
+            <ErrorAlert
+              code={templateError.code}
+              message="凭证表保存失败"
+              errorMessages={extractErrorMessages(templateError)}
+              traceId={templateError.traceId ?? undefined}
+              closable
+              onClose={() => setTemplateError(null)}
+            />
+          </div>
         )}
         <TemplateForm
           form={templateForm}
@@ -466,7 +471,7 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
   const queryClient = useQueryClient();
   const [fieldForm] = Form.useForm<FieldFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [fieldError, setFieldError] = useState<string[]>([]);
+  const [fieldError, setFieldError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
   const fieldType = Form.useWatch('fieldType', fieldForm) as string | undefined;
@@ -484,10 +489,10 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
     onSuccess: () => {
       messageApi.success('字段行已添加', 1);
       fieldForm.resetFields();
-      setFieldError([]);
+      setFieldError(null);
       queryClient.invalidateQueries({ queryKey: ['voucherTemplateFields', templateId] });
     },
-    onError: (error: unknown) => setFieldError(extractErrorMessages(error)),
+    onError: (error: unknown) => setFieldError(toApiError(error)),
   });
 
   const updateMutation = useMutation({
@@ -497,10 +502,10 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
       messageApi.success('字段行已更新', 1);
       fieldForm.resetFields();
       setEditingId(null);
-      setFieldError([]);
+      setFieldError(null);
       queryClient.invalidateQueries({ queryKey: ['voucherTemplateFields', templateId] });
     },
-    onError: (error: unknown) => setFieldError(extractErrorMessages(error)),
+    onError: (error: unknown) => setFieldError(toApiError(error)),
   });
 
   const deleteMutation = useMutation({
@@ -540,7 +545,7 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
 
   const startEdit = (field: VoucherTemplateFieldRow) => {
     setEditingId(field.id ?? null);
-    setFieldError([]);
+    setFieldError(null);
     fieldForm.setFieldsValue({
       fieldCode: field.fieldCode,
       fieldName: field.fieldName,
@@ -636,22 +641,17 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
           />
         </div>
       )}
-      {fieldError.length > 0 && (
-        <Alert
-          type="error"
-          showIcon
-          closable
-          onClose={() => setFieldError([])}
-          style={{ marginBottom: 16 }}
-          message="字段行保存失败"
-          description={
-            <ul style={{ margin: 0, paddingLeft: 20 }}>
-              {fieldError.map((item, index) => (
-                <li key={index}>{item}</li>
-              ))}
-            </ul>
-          }
-        />
+      {fieldError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={fieldError.code}
+            message="字段行保存失败"
+            errorMessages={extractErrorMessages(fieldError)}
+            traceId={fieldError.traceId ?? undefined}
+            closable
+            onClose={() => setFieldError(null)}
+          />
+        </div>
       )}
       <Form<FieldFormValues>
         form={fieldForm}
@@ -708,7 +708,7 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
                 htmlType="button"
                 onClick={() => {
                   setEditingId(null);
-                  setFieldError([]);
+                  setFieldError(null);
                   fieldForm.resetFields();
                 }}
               >

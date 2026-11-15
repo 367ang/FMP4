@@ -234,7 +234,7 @@ describe('MappingDefListPage 映射定义页', () => {
     expect(postCalls).toHaveLength(0);
   }, 15000);
 
-  it('映射行保存失败时 Alert 展示 details.errors', async () => {
+  it('映射行保存失败时 ErrorAlert 展示完整错误（code/details.errors/traceId）', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? 'GET').toUpperCase();
@@ -246,6 +246,7 @@ describe('MappingDefListPage 映射定义页', () => {
           {
             code: 'RULE_MAPPING_ITEM_INVALID',
             message: '映射行校验失败',
+            traceId: 'trace-map-001',
             details: {
               errors: [
                 {
@@ -280,6 +281,8 @@ describe('MappingDefListPage 映射定义页', () => {
     fireEvent.click(screen.getByRole('button', { name: '添 加' }));
 
     expect(await screen.findByText('映射行保存失败')).toBeInTheDocument();
+    expect(screen.getByText('RULE_MAPPING_ITEM_INVALID')).toBeInTheDocument();
     expect(screen.getByText('amount[SOURCE_FIELD_REQUIRED]：取值方式 SOURCE 需要来源字段 sourceField')).toBeInTheDocument();
+    expect(screen.getByText('trace-map-001')).toBeInTheDocument();
   }, 15000);
 });

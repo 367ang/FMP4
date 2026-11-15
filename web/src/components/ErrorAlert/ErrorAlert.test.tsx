@@ -42,6 +42,12 @@ describe('ErrorAlert', () => {
     expect(screen.getByText(/"expected": "NUMERIC\(28,2\)"/)).toBeInTheDocument();
   });
 
+  it('传入 errorMessages 时按条展示错误明细', () => {
+    render(<ErrorAlert message="保存失败" errorMessages={['amount：必输', 'payer：长度超限']} />);
+    expect(screen.getByText('amount：必输')).toBeInTheDocument();
+    expect(screen.getByText('payer：长度超限')).toBeInTheDocument();
+  });
+
   it('传入 onClose 时渲染关闭按钮且点击触发回调', () => {
     const onClose = vi.fn();
     const { container } = render(<ErrorAlert message="保存失败" onClose={onClose} />);

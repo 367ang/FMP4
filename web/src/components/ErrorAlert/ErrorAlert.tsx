@@ -13,6 +13,8 @@ export interface ErrorAlertProps {
   message: string;
   /** 结构化错误详情（统一错误体 details），原样 key/value 列出 */
   details?: Record<string, unknown>;
+  /** 记录级错误明细（如 details.errors 提取后的可读列表），按条展示 */
+  errorMessages?: string[];
   /** 链路追踪 ID（统一错误体 traceId） */
   traceId?: string;
   /** 记录级错误的完整 remark */
@@ -31,6 +33,7 @@ function ErrorAlert({
   code,
   message,
   details,
+  errorMessages,
   traceId,
   remark,
   rulePath,
@@ -53,6 +56,13 @@ function ErrorAlert({
       }
       description={
         <div>
+          {errorMessages && errorMessages.length > 0 ? (
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {errorMessages.map((item, index) => (
+                <li key={index}>{item}</li>
+              ))}
+            </ul>
+          ) : null}
           {remark ? (
             <div>
               <Typography.Text strong>remark：</Typography.Text>
