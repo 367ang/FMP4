@@ -30,9 +30,9 @@ FMP4/
 ├── web/                   # 前端：React SPA
 │   ├── public/
 │   ├── src/               # app / api / modules / components / styles / tests
-│   └── e2e/               # Playwright 端到端（ATS-1～ATS-5）
+│   └── e2e/               # Playwright 骨架（ATS-1～ATS-5 随 P4/P5 补齐）
 ├── deploy/                # nginx/ 反代与静态资源配置 · docker/ 构建上下文与 compose
-├── config/pay-order/      # PAY_ORDER 可重复导入演示配置包
+├── config/pay-order/      # PAY_ORDER 演示配置包（占位，P0 后落配置）
 ├── scripts/               # 本地开发辅助脚本（OpenAPI 契约刷新、环境初始化等）
 └── .gitignore · .editorconfig · README.md
 ```
@@ -41,18 +41,20 @@ FMP4/
 
 调用方向：配置与主数据被数据引擎和会计引擎引用；会计执行调用凭证投影；报表只读事实和投影；任务模块只编排应用服务。边界由 `server/src/test/.../arch/` 的 ArchUnit 测试固化。
 
-| 模块 | 职责 | 表所有权 |
+下表为**当前已建表**归属（截至 P2）；P3～P5 规划表（`interface_*`、`data_rule*`、`ingest_request`、`tgt_*`、`event_source`、`accounting_*`、`voucher`/`entry_line`/投影三表、`close_check_*`、`accounting_attempt` 等）随对应阶段迁移创建，目标清单见[概要设计 §7.3](docs/design/会计中台系统概要设计.md)与各模块 README。`batch_job`/`batch_item` 当前由 P1 任务框架建表并由 `job` 承载。
+
+| 模块 | 职责 | 已建表 |
 | --- | --- | --- |
 | `shared` | 横切契约：统一错误体、分页约定、全局配置、traceId/幂等支撑 | — |
-| `iam` | 登录、会话、基础权限、上游客户端认证 | `app_user` · `app_role` |
-| `masterdata` | 科目、值集、凭证表及引用约束 | `subject` · `value_set` 系列 · `voucher_template` 系列 |
-| `ingestion` | 接口定义、原始报文、防重、验证、目标层同步 | `interface_*` · `data_rule*` · `ingest_request` · `target_record` · `tgt_*` |
-| `rule` | 条件、映射、事件、分类、分录规则及发布快照 | `filter_*` · `mapping_*` · `rule_release` · `event_source` · `accounting_*` |
-| `accounting` | 事件选数、规则匹配、借贷校验、执行批次和状态机 | `batch_job` · `batch_item` · `accounting_attempt` |
-| `posting` | 凭证、手工复核、红冲、回滚、汇总投影、编号 | `voucher` · `entry_line` · 投影三表 · `voucher_sequence` |
-| `reporting` | 凭证、账表、对账、关账检查、导出（只读） | `close_check_*` |
-| `job` | 计划、认领、租约、并发限制、重试、运行日志 | `scheduled_job` · `job_run` |
-| `audit` | 操作日志、附件、原始数据清理留痕 | `audit_log` |
+| `iam` | 登录、会话、基础权限、上游客户端认证 | `app_user` · `app_role` · `app_user_role` |
+| `masterdata` | 科目、值集、凭证表及引用约束 | `subject` · `value_set` · `value_set_item` · `voucher_template` · `voucher_template_field` |
+| `ingestion` | 接口定义、原始报文、防重、验证、目标层同步 | `ingestion_source_record` · `target_record` |
+| `rule` | 条件、映射、事件、分类、分录规则及发布快照 | `filter_group` · `filter_condition` · `filter_field_meta` · `mapping_def` · `mapping_item` · `rule_release` |
+| `accounting` | 事件选数、规则匹配、借贷校验、执行批次和状态机 | —（P4） |
+| `posting` | 凭证、手工复核、红冲、回滚、汇总投影、编号 | —（P4） |
+| `reporting` | 凭证、账表、对账、关账检查、导出（只读） | —（P5） |
+| `job` | 计划、认领、租约、并发限制、重试、运行日志 | `scheduled_job` · `job_run` · `job_permit` · `batch_job` · `batch_item` |
+| `audit` | 操作日志、附件、原始数据清理留痕 | `audit_log` · `attachment` |
 
 ## 前端模块速查
 

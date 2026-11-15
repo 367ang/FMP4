@@ -4,7 +4,7 @@
 | --- | --- |
 | 职责 | Cron 计划、批次认领、租约与心跳、并发限制、超时中断与重试、运行日志 |
 | 不承担 | 具体会计算法（只编排应用服务） |
-| 表所有权 | `scheduled_job` · `job_run` |
+| 表所有权 | `scheduled_job` · `job_run` · `job_permit` · `batch_job` · `batch_item` |
 | 建设阶段 | P1（W3，框架 P1-07）；P3 接口任务（W9，P3-08） |
 
 ## 分层

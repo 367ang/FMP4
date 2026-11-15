@@ -13,7 +13,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 **双引擎定位**（产品能力域，非后端模块）：数据引擎与会计引擎以**目标表**为界——数据引擎止于目标表（上游接入 → 条件组/数据映射 → 目标层），会计引擎始于目标表（事件来源 → 会计事件 → 会计分类 → 会计规则 → 凭证生成），会计引擎止于凭证生成；凭证落库/投影/回滚/红冲/手工/关账归「账务处理」独立域。
 
-**当前仓库状态**：P1 平台骨架与 P2 配置基础已交付——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit` 六模块已实现，`accounting`/`posting`/`reporting` 仍为占位。纯占位目录以 `.gitkeep` 保留——这是刻意的目录预留约定，**不要清理它们**；开发到对应模块时以实际文件替换。
+**当前仓库状态**：P1 平台骨架与 P2 配置基础已交付——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit` 六模块已实现，`accounting`/`posting`/`reporting` 仍为占位。占位包与占位目录是刻意的预留约定（模块包用 `package-info.java` 与 README，`mapper/`、`test/` 子目录用 `.gitkeep`），**不要清理它们**；开发到对应模块时以实际文件替换。
 
 ## 权威文档与决策顺序
 
@@ -23,6 +23,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 | 2 | [docs/requirements/财务中台BRD.md](docs/requirements/财务中台BRD.md) | 范围口径（第十章分期表）；需求编号 `BR-*` |
 | 3 | [docs/plan/会计中台系统实施计划.md](docs/plan/会计中台系统实施计划.md) | 任务拆分、DoR/DoD、质量门禁、需求追踪矩阵 |
 | 4 | [docs/requirements/会计中台PRD.md](docs/requirements/会计中台PRD.md) | 页面、字段、交互与领域细节补充 |
+| 5 | [docs/requirements/会计中台产品设计书.md](docs/requirements/会计中台产品设计书.md) | 产品设计基线（派生）：双引擎分界、条件组/筛选组分列；与概要设计冲突时以概要设计为准 |
 
 规则：
 
@@ -30,6 +31,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 - 修改核心数据模型或事务语义时，同步更新概要设计对应章节——文档是共同基线，不是事后补写的说明。
 - 需求、错误码、页面清单、追踪矩阵随代码变更同步更新（DoD 第 4 条）。
 - 当工作任务、项目状态、构建命令、模块边界等工程事实发生变化时，须同步更新本文件（AGENTS.md）与 README.md 的对应描述，保持文档基线不过期。
+- 术语定义以 [GLOSSARY.md](GLOSSARY.md) 为准；架构决策见 [docs/adr/](docs/adr/)（0001 目标表强类型、0002 Kafka 上游接入）；文档分类索引见 [docs/README.md](docs/README.md)。
 
 ## 技术栈
 
@@ -49,7 +51,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 ```text
 server/                                  # 后端模块化单体（单 Maven 工程，包级模块隔离）
-  src/main/java/com/fmp/accounting/      # 9 个业务模块 + shared，每模块内 api/service/domain/infra 四层
+  src/main/java/com/fmp/accounting/      # 9 个业务模块（各含 api/service/domain/infra 四层）+ shared（api/config/support）
   src/main/resources/db/migration/       # Flyway 迁移：V<version>__<desc>.sql
   src/main/resources/mapper/<module>/    # MyBatis XML，按模块分目录
   src/test/java/com/fmp/accounting/      # 镜像 main 包；arch/ 为 ArchUnit 模块边界测试
@@ -58,10 +60,10 @@ web/
   src/api/                               # OpenAPI 生成类型与请求客户端（openapi-typescript）
   src/modules/<module>/                  # masterdata / ingestion / rules / accounting / reports / jobs
   src/components/ · src/styles/ · src/tests/
-  e2e/                                   # Playwright（ATS-1～ATS-5）
+  e2e/                                   # Playwright 骨架（ATS-1～ATS-5 随 P4/P5 补齐）
 docs/                                    # 按类别分目录：requirements（BRD/PRD + 原型图 assets/）/ design / plan
 deploy/nginx/ · deploy/docker/           # 反代配置 · 构建上下文与 compose
-config/pay-order/                        # PAY_ORDER 可重复导入演示配置包
+config/pay-order/                        # PAY_ORDER 演示配置包（占位，P0 后落配置）
 scripts/                                 # 本地开发辅助脚本（OpenAPI 契约刷新、环境初始化等）
 ```
 
@@ -98,7 +100,7 @@ scripts/                                 # 本地开发辅助脚本（OpenAPI �
 | `audit` | 操作日志（追加式）、附件、原始数据清理留痕 | 业务状态判断 |
 
 - 调用方向：配置与主数据被数据引擎和会计引擎引用；会计执行调用凭证投影；报表只读事实和投影。**禁止报表反向修改会计模块、禁止跨模块直接更新他方表**——每张表有唯一属主模块。
-- 每模块内分层：`api/`（端点）→ `service/`（用例编排）→ `domain/`（模型与算法）→ `infra/`（Mapper 等实现细节）。
+- 业务模块内分层：`api/`（端点）→ `service/`（用例编排）→ `domain/`（模型与算法）→ `infra/`（Mapper 等实现细节）；`shared` 只有 `api/`、`config/`、`support/`。
 - 单一模块专用的类型不得放入 shared；出现第二个使用方之前留在所属模块内。
 
 ### 账务正确性红线（违反即 S1 缺陷）
@@ -147,7 +149,7 @@ mvn verify                      # 单元 + 集成 + ArchUnit 边界测试
 pnpm lint                       # ESLint
 pnpm typecheck                  # 类型检查
 pnpm test                       # Vitest 组件测试
-pnpm e2e                        # Playwright（ATS-1～ATS-5）
+pnpm e2e                        # Playwright 骨架（ATS-1～ATS-5 随 P4/P5 补齐）
 ```
 
 测试要求（DoD 摘要）：
