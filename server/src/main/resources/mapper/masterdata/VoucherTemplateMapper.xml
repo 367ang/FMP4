@@ -29,10 +29,10 @@
         FROM voucher_template
         <where>
             <if test="codeLike != null and codeLike != ''">
-                AND code LIKE '%' || #{codeLike} || '%'
+                AND POSITION(#{codeLike} IN code) > 0
             </if>
             <if test="nameLike != null and nameLike != ''">
-                AND name LIKE '%' || #{nameLike} || '%'
+                AND POSITION(#{nameLike} IN name) > 0
             </if>
         </where>
         ORDER BY code
@@ -44,10 +44,10 @@
         FROM voucher_template
         <where>
             <if test="codeLike != null and codeLike != ''">
-                AND code LIKE '%' || #{codeLike} || '%'
+                AND POSITION(#{codeLike} IN code) > 0
             </if>
             <if test="nameLike != null and nameLike != ''">
-                AND name LIKE '%' || #{nameLike} || '%'
+                AND POSITION(#{nameLike} IN name) > 0
             </if>
         </where>
     </select>

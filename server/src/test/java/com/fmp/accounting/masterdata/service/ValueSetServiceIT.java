@@ -132,4 +132,21 @@ class ValueSetServiceIT {
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VALUE_SET_INVALID_PERIOD");
     }
+
+    @Test
+    void 模糊搜索通配符按字面匹配() {
+        String code = "IT_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+        valueSetService.create(new ValueSetCreateRequest(code, "通配符验证", null, "FREE", null, null, "it-" + UUID.randomUUID()));
+
+        var pageRequest = new PageRequest();
+        pageRequest.setPage(1);
+        pageRequest.setPageSize(100);
+
+        // 查询实现为 POSITION（字面包含）：% 只匹配含 % 的 code，_ 只匹配含 _ 的 code；
+        // 不得像 LIKE '%...%' 那样把 %/_ 解释为通配符
+        assertThat(valueSetService.page("%", pageRequest).list())
+                .allMatch(v -> v.code().contains("%"));
+        assertThat(valueSetService.page("_", pageRequest).list())
+                .allMatch(v -> v.code().contains("_"));
+    }
 }

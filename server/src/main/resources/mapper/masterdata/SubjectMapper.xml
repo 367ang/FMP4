@@ -48,10 +48,10 @@
         FROM subject
         <where>
             <if test="code != null and code != ''">
-                AND code LIKE '%' || #{code} || '%'
+                AND POSITION(#{code} IN code) > 0
             </if>
             <if test="name != null and name != ''">
-                AND name LIKE '%' || #{name} || '%'
+                AND POSITION(#{name} IN name) > 0
             </if>
         </where>
         ORDER BY code
@@ -63,10 +63,10 @@
         FROM subject
         <where>
             <if test="code != null and code != ''">
-                AND code LIKE '%' || #{code} || '%'
+                AND POSITION(#{code} IN code) > 0
             </if>
             <if test="name != null and name != ''">
-                AND name LIKE '%' || #{name} || '%'
+                AND POSITION(#{name} IN name) > 0
             </if>
         </where>
     </select>

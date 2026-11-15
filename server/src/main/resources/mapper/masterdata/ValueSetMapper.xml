@@ -30,7 +30,7 @@
         FROM value_set
         <where>
             <if test="codeLike != null and codeLike != ''">
-                code LIKE '%' || #{codeLike} || '%'
+                POSITION(#{codeLike} IN code) > 0
             </if>
         </where>
         ORDER BY code
@@ -42,7 +42,7 @@
         FROM value_set
         <where>
             <if test="codeLike != null and codeLike != ''">
-                code LIKE '%' || #{codeLike} || '%'
+                POSITION(#{codeLike} IN code) > 0
             </if>
         </where>
     </select>
