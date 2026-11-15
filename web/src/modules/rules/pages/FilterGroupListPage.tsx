@@ -22,8 +22,9 @@ import type { Dayjs } from 'dayjs';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { httpClient } from '@/api/client';
+import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
+import ErrorAlert from '@/components/ErrorAlert';
 import ConditionTreeEditor from '@/components/ConditionTreeEditor';
 import type {
   ConditionFieldType,
@@ -222,6 +223,7 @@ function FilterGroupListPage() {
   const [historyFor, setHistoryFor] = useState<FilterGroupRow | null>(null);
   const [previewFor, setPreviewFor] = useState<FilterGroupRow | null>(null);
   const [editorLoading, setEditorLoading] = useState(false);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
   const [createForm] = Form.useForm<HeadFormValues>();
   const [headForm] = Form.useForm<HeadFormValues>();
   const queryClient = useQueryClient();
@@ -249,9 +251,15 @@ function FilterGroupListPage() {
     mutationFn: deleteGroup,
     onSuccess: () => {
       messageApi.success('条件组已删除', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['filterGroups'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const createMutation = useMutation({
@@ -259,11 +267,17 @@ function FilterGroupListPage() {
     onSuccess: (created) => {
       messageApi.success('条件组已创建，请继续配置条件树', 2);
       setCreateOpen(false);
+      setActionError(null);
       createForm.resetFields();
       queryClient.invalidateQueries({ queryKey: ['filterGroups'] });
       openEditor(created);
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const saveMutation = useMutation({
@@ -271,12 +285,19 @@ function FilterGroupListPage() {
     onSuccess: () => {
       messageApi.success('条件组已保存', 1);
       setEditorState(null);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['filterGroups'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   async function openEditor(group: FilterGroupRow) {
+    setActionError(null);
     setEditorLoading(true);
     try {
       const [allPage, conditions] = await Promise.all([fetchAllGroups(), fetchGroupConditions(group.id as number)]);
@@ -468,6 +489,18 @@ function FilterGroupListPage() {
     <Card>
       {messageContextHolder}
       <Typography.Title level={4}>条件组配置</Typography.Title>
+      {!createOpen && !editorState && actionError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        </div>
+      )}
       <Form
         layout="inline"
         onFinish={handleSearch}
@@ -488,7 +521,14 @@ function FilterGroupListPage() {
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
             </Button>
-            <Button type="primary" ghost onClick={() => setCreateOpen(true)}>
+            <Button
+              type="primary"
+              ghost
+              onClick={() => {
+                setActionError(null);
+                setCreateOpen(true);
+              }}
+            >
               新建条件组
             </Button>
           </Space>
@@ -520,11 +560,24 @@ function FilterGroupListPage() {
       <Modal
         title="新建条件组"
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => {
+          setCreateOpen(false);
+          setActionError(null);
+        }}
         onOk={() => createForm.submit()}
         confirmLoading={createMutation.isPending}
         destroyOnHidden
       >
+        {actionError && (
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        )}
         <Form<HeadFormValues>
           form={createForm}
           layout="vertical"
@@ -564,10 +617,25 @@ function FilterGroupListPage() {
       <Drawer
         title={editorState ? `条件组编辑 · ${editorState.group.code ?? ''} ${editorState.group.name ?? ''}` : '条件组编辑'}
         open={editorState !== null}
-        onClose={() => setEditorState(null)}
+        onClose={() => {
+          setEditorState(null);
+          setActionError(null);
+        }}
         width={880}
       >
         <Spin spinning={editorLoading}>
+          {actionError && (
+            <div style={{ marginBottom: 16 }}>
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            </div>
+          )}
           <Form<HeadFormValues>
             form={headForm}
             layout="inline"
@@ -618,7 +686,14 @@ function FilterGroupListPage() {
             <Button type="primary" loading={saveMutation.isPending} onClick={handleSave}>
               保存
             </Button>
-            <Button onClick={() => setEditorState(null)}>取消</Button>
+            <Button
+              onClick={() => {
+                setEditorState(null);
+                setActionError(null);
+              }}
+            >
+              取消
+            </Button>
           </Space>
         </Spin>
       </Drawer>

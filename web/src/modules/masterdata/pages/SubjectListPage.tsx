@@ -26,6 +26,7 @@ import { ApiError, httpClient } from '@/api/client';
 import type { ErrorResponse } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
+import ErrorAlert from '@/components/ErrorAlert';
 
 /** 科目树节点：children 在契约中为 unknown[]，此处递归收窄为页面树转换所需类型 */
 type SubjectTreeNode = components['schemas']['SubjectTreeNode'] & {
@@ -254,6 +255,7 @@ function SubjectListPage() {
         type: 'freeze' | 'unfreeze' | 'delete';
         node: SubjectTreeNode;
     } | null>(null);
+    const [actionError, setActionError] = useState<ApiError | null>(null);
 
     const treeQuery = useQuery({
         queryKey: ['subjects', 'tree'],
@@ -284,7 +286,12 @@ function SubjectListPage() {
             closeForm();
             queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
         },
-        onError: (error: Error) => messageApi.error(error.message),
+        onError: (error: Error) =>
+            setActionError(
+                error instanceof ApiError
+                    ? error
+                    : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+            ),
     });
 
     const updateMutation = useMutation({
@@ -294,13 +301,26 @@ function SubjectListPage() {
             closeForm();
             queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
         },
-        onError: (error: Error) => messageApi.error(error.message),
+        onError: (error: Error) =>
+            setActionError(
+                error instanceof ApiError
+                    ? error
+                    : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+            ),
     });
 
     const importMutation = useMutation({
         mutationFn: importSubjects,
-        onSuccess: (result) => setImportResult(result),
-        onError: (error: Error) => messageApi.error(error.message),
+        onSuccess: (result) => {
+            setImportResult(result);
+            setActionError(null);
+        },
+        onError: (error: Error) =>
+            setActionError(
+                error instanceof ApiError
+                    ? error
+                    : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+            ),
     });
 
     const freezeMutation = useMutation({
@@ -308,9 +328,15 @@ function SubjectListPage() {
         onSuccess: () => {
             messageApi.success('科目已冻结', 1);
             setDangerAction(null);
+            setActionError(null);
             queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
         },
-        onError: (error: Error) => messageApi.error(error.message),
+        onError: (error: Error) =>
+            setActionError(
+                error instanceof ApiError
+                    ? error
+                    : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+            ),
     });
 
     const unfreezeMutation = useMutation({
@@ -318,9 +344,15 @@ function SubjectListPage() {
         onSuccess: () => {
             messageApi.success('科目已解冻', 1);
             setDangerAction(null);
+            setActionError(null);
             queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
         },
-        onError: (error: Error) => messageApi.error(error.message),
+        onError: (error: Error) =>
+            setActionError(
+                error instanceof ApiError
+                    ? error
+                    : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+            ),
     });
 
     const deleteMutation = useMutation({
@@ -328,9 +360,15 @@ function SubjectListPage() {
         onSuccess: () => {
             messageApi.success('科目已删除', 1);
             setDangerAction(null);
+            setActionError(null);
             queryClient.invalidateQueries({ queryKey: ['subjects', 'tree'] });
         },
-        onError: (error: Error) => messageApi.error(error.message),
+        onError: (error: Error) =>
+            setActionError(
+                error instanceof ApiError
+                    ? error
+                    : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+            ),
     });
 
     function requestFreeze(node: SubjectTreeNode) {
@@ -396,22 +434,26 @@ function SubjectListPage() {
     function closeForm() {
         setFormOpen(false);
         setEditing(null);
+        setActionError(null);
         subjectForm.resetFields();
     }
 
     function openCreate() {
         setEditing(null);
+        setActionError(null);
         setFormOpen(true);
     }
 
     function openEdit(node: SubjectTreeNode) {
         setEditing(node);
+        setActionError(null);
         setFormOpen(true);
     }
 
     function openImport() {
         setImportResult(null);
         setImportFileList([]);
+        setActionError(null);
         setImportOpen(true);
     }
 
@@ -533,6 +575,16 @@ function SubjectListPage() {
                 confirmLoading={createMutation.isPending || updateMutation.isPending}
                 destroyOnHidden
             >
+                {actionError && (
+                    <ErrorAlert
+                        code={actionError.code}
+                        message={actionError.message}
+                        details={actionError.details ?? undefined}
+                        traceId={actionError.traceId ?? undefined}
+                        closable
+                        onClose={() => setActionError(null)}
+                    />
+                )}
                 <SubjectForm
                     form={subjectForm}
                     editing={editing}
@@ -545,7 +597,10 @@ function SubjectListPage() {
             <Modal
                 title="初始化导入"
                 open={importOpen}
-                onCancel={() => setImportOpen(false)}
+                onCancel={() => {
+                    setImportOpen(false);
+                    setActionError(null);
+                }}
                 footer={null}
                 destroyOnHidden
             >
@@ -563,6 +618,16 @@ function SubjectListPage() {
                     >
                         <Button loading={importMutation.isPending}>选择 CSV 文件</Button>
                     </Upload>
+                    {actionError && (
+                        <ErrorAlert
+                            code={actionError.code}
+                            message={actionError.message}
+                            details={actionError.details ?? undefined}
+                            traceId={actionError.traceId ?? undefined}
+                            closable
+                            onClose={() => setActionError(null)}
+                        />
+                    )}
                     {importResult && (
                         <>
                             <Typography.Text>
@@ -585,9 +650,26 @@ function SubjectListPage() {
                 open={dangerAction !== null}
                 title={dangerTitle()}
                 description={dangerDescription()}
-                impact={dangerImpact()}
+                impact={
+                    <>
+                        {dangerImpact()}
+                        {actionError && (
+                            <ErrorAlert
+                                code={actionError.code}
+                                message={actionError.message}
+                                details={actionError.details ?? undefined}
+                                traceId={actionError.traceId ?? undefined}
+                                closable
+                                onClose={() => setActionError(null)}
+                            />
+                        )}
+                    </>
+                }
                 confirmText={dangerAction?.type === 'delete' ? '确认删除' : '确认执行'}
-                onCancel={() => setDangerAction(null)}
+                onCancel={() => {
+                    setDangerAction(null);
+                    setActionError(null);
+                }}
                 onConfirm={confirmDanger}
             />
         </Card>

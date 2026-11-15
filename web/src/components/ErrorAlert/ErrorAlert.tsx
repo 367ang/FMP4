@@ -21,13 +21,29 @@ export interface ErrorAlertProps {
   rulePath?: string;
   /** Alert 类型，默认 error */
   type?: 'error' | 'warning';
+  /** 是否显示关闭按钮；传入 onClose 时默认 true */
+  closable?: boolean;
+  /** 关闭回调；传入后向 AntD Alert 透传 closable 与 onClose */
+  onClose?: () => void;
 }
 
-function ErrorAlert({ code, message, details, traceId, remark, rulePath, type = 'error' }: ErrorAlertProps) {
+function ErrorAlert({
+  code,
+  message,
+  details,
+  traceId,
+  remark,
+  rulePath,
+  type = 'error',
+  closable,
+  onClose,
+}: ErrorAlertProps) {
   return (
     <Alert
       type={type}
       showIcon
+      closable={onClose ? (closable ?? true) : closable}
+      onClose={onClose}
       message={
         <span>
           {code ? <Typography.Text code>{code}</Typography.Text> : null}

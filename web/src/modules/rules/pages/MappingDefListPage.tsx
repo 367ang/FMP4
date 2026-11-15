@@ -25,6 +25,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
+import ErrorAlert from '@/components/ErrorAlert';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
@@ -149,6 +150,7 @@ function MappingDefListPage() {
   const [historyFor, setHistoryFor] = useState<MappingDefRow | null>(null);
   const [previewFor, setPreviewFor] = useState<MappingDefRow | null>(null);
   const [mappingForm] = Form.useForm<MappingFormValues>();
+  const [actionError, setActionError] = useState<ApiError | null>(null);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -165,7 +167,12 @@ function MappingDefListPage() {
       closeForm();
       queryClient.invalidateQueries({ queryKey: ['mappings'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const updateMutation = useMutation({
@@ -176,31 +183,45 @@ function MappingDefListPage() {
       closeForm();
       queryClient.invalidateQueries({ queryKey: ['mappings'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const deleteMutation = useMutation({
     mutationFn: deleteMapping,
     onSuccess: () => {
       messageApi.success('映射定义已删除', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['mappings'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const closeForm = () => {
     setFormOpen(false);
     setEditing(null);
+    setActionError(null);
     mappingForm.resetFields();
   };
 
   const openCreate = () => {
     setEditing(null);
+    setActionError(null);
     setFormOpen(true);
   };
 
   const openEdit = (row: MappingDefRow) => {
     setEditing(row);
+    setActionError(null);
     setFormOpen(true);
   };
 
@@ -290,6 +311,18 @@ function MappingDefListPage() {
     <Card>
       {messageContextHolder}
       <Typography.Title level={4}>映射定义</Typography.Title>
+      {!formOpen && actionError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        </div>
+      )}
       <Form
         layout="inline"
         onFinish={handleSearch}
@@ -347,6 +380,16 @@ function MappingDefListPage() {
         confirmLoading={createMutation.isPending || updateMutation.isPending}
         destroyOnHidden
       >
+        {actionError && (
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        )}
         <MappingForm form={mappingForm} editing={editing} onFinish={handleSubmit} />
       </Modal>
 
@@ -427,6 +470,7 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
   const [itemForm] = Form.useForm<ItemFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [itemError, setItemError] = useState<string[]>([]);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const mappingId = mapping?.id;
@@ -471,9 +515,15 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
     mutationFn: (itemId: number) => deleteItem(mappingId as number, itemId),
     onSuccess: () => {
       messageApi.success('映射行已删除', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['mappingItems', mappingId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const buildPayload = (values: ItemFormValues): MappingItemPayload & { rowVersion?: number } => {
@@ -577,10 +627,25 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
     <Drawer
       title={mapping ? `映射行维护 · ${mapping.code ?? ''} ${mapping.name ?? ''}` : '映射行维护'}
       open={mapping !== null}
-      onClose={onClose}
+      onClose={() => {
+        setActionError(null);
+        onClose();
+      }}
       width={1080}
     >
       {messageContextHolder}
+      {actionError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        </div>
+      )}
       {itemError.length > 0 && (
         <Alert
           type="error"

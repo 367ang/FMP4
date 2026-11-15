@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import ErrorAlert from './ErrorAlert';
 
@@ -40,5 +40,14 @@ describe('ErrorAlert', () => {
     );
     expect(screen.getByText(/"field": "amount"/)).toBeInTheDocument();
     expect(screen.getByText(/"expected": "NUMERIC\(28,2\)"/)).toBeInTheDocument();
+  });
+
+  it('传入 onClose 时渲染关闭按钮且点击触发回调', () => {
+    const onClose = vi.fn();
+    const { container } = render(<ErrorAlert message="保存失败" onClose={onClose} />);
+    const closeButton = container.querySelector('.ant-alert-close-icon');
+    expect(closeButton).not.toBeNull();
+    fireEvent.click(closeButton as Element);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

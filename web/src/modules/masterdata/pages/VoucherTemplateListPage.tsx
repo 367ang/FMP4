@@ -26,6 +26,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
+import ErrorAlert from '@/components/ErrorAlert';
 
 type VoucherTemplateRow = components['schemas']['VoucherTemplateResponse'];
 type VoucherTemplatePage = components['schemas']['PageResponseVoucherTemplateResponse'];
@@ -151,6 +152,7 @@ function VoucherTemplateListPage() {
   const [fieldsFor, setFieldsFor] = useState<VoucherTemplateRow | null>(null);
   const [templateForm] = Form.useForm<TemplateFormValues>();
   const [templateError, setTemplateError] = useState<string[]>([]);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -184,9 +186,15 @@ function VoucherTemplateListPage() {
     mutationFn: deleteVoucherTemplate,
     onSuccess: () => {
       messageApi.success('凭证表已删除', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['voucherTemplates'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const closeForm = () => {
@@ -288,6 +296,18 @@ function VoucherTemplateListPage() {
     <Card>
       {messageContextHolder}
       <Typography.Title level={4}>凭证表定义</Typography.Title>
+      {actionError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        </div>
+      )}
       <Form
         layout="inline"
         onFinish={handleSearch}
@@ -439,6 +459,7 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
   const [fieldForm] = Form.useForm<FieldFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [fieldError, setFieldError] = useState<string[]>([]);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
   const fieldType = Form.useWatch('fieldType', fieldForm) as string | undefined;
 
@@ -478,9 +499,15 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
     mutationFn: (fieldId: number) => deleteField(templateId as number, fieldId),
     onSuccess: () => {
       messageApi.success('字段行已删除', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['voucherTemplateFields', templateId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const handleSubmitField = (values: FieldFormValues) => {
@@ -582,10 +609,25 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
     <Drawer
       title={template ? `字段行维护 · ${template.code ?? ''} ${template.name ?? ''}` : '字段行维护'}
       open={template !== null}
-      onClose={onClose}
+      onClose={() => {
+        setActionError(null);
+        onClose();
+      }}
       width={1080}
     >
       {messageContextHolder}
+      {actionError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        </div>
+      )}
       {fieldError.length > 0 && (
         <Alert
           type="error"

@@ -24,8 +24,9 @@ import type { Dayjs } from 'dayjs';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { httpClient } from '@/api/client';
+import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
+import ErrorAlert from '@/components/ErrorAlert';
 
 type ValueSetRow = components['schemas']['ValueSetResponse'];
 type ValueSetPage = components['schemas']['PageResponseValueSetResponse'];
@@ -125,6 +126,7 @@ function ValueSetListPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [itemsFor, setItemsFor] = useState<ValueSetRow | null>(null);
   const [referencesFor, setReferencesFor] = useState<ValueSetRow | null>(null);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
   const [createForm] = Form.useForm<CreateFormValues>();
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -140,37 +142,61 @@ function ValueSetListPage() {
     onSuccess: () => {
       messageApi.success('值集已创建', 1);
       setCreateOpen(false);
+      setActionError(null);
       createForm.resetFields();
       queryClient.invalidateQueries({ queryKey: ['valueSets'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const disableMutation = useMutation({
     mutationFn: ({ id, version }: { id: number; version: number }) => disableValueSet(id, version),
     onSuccess: () => {
       messageApi.success('值集已停用', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['valueSets'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const enableMutation = useMutation({
     mutationFn: ({ id, version }: { id: number; version: number }) => enableValueSet(id, version),
     onSuccess: () => {
       messageApi.success('值集已启用', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['valueSets'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const deleteMutation = useMutation({
     mutationFn: deleteValueSet,
     onSuccess: () => {
       messageApi.success('值集已删除', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['valueSets'] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const columns: TableProps<ValueSetRow>['columns'] = [
@@ -266,6 +292,18 @@ function ValueSetListPage() {
     <Card>
       {messageContextHolder}
       <Typography.Title level={4}>值集字典</Typography.Title>
+      {!createOpen && actionError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        </div>
+      )}
       <Form
         layout="inline"
         onFinish={(values: { codeLike?: string }) => handleSearch(values.codeLike ?? '')}
@@ -283,7 +321,14 @@ function ValueSetListPage() {
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
             </Button>
-            <Button type="primary" ghost onClick={() => setCreateOpen(true)}>
+            <Button
+              type="primary"
+              ghost
+              onClick={() => {
+                setActionError(null);
+                setCreateOpen(true);
+              }}
+            >
               新建值集
             </Button>
           </Space>
@@ -315,11 +360,24 @@ function ValueSetListPage() {
       <Modal
         title="新建值集"
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => {
+          setCreateOpen(false);
+          setActionError(null);
+        }}
         onOk={() => createForm.submit()}
         confirmLoading={createMutation.isPending}
         destroyOnHidden
       >
+        {actionError && (
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        )}
         <Form<CreateFormValues>
           form={createForm}
           layout="vertical"
@@ -362,6 +420,7 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
   const queryClient = useQueryClient();
   const [itemForm] = Form.useForm<ItemFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const valueSetId = valueSet?.id;
@@ -376,10 +435,16 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
     mutationFn: (payload: ValueSetItemPayload) => addItem(valueSetId as number, payload),
     onSuccess: () => {
       messageApi.success('值项已添加', 1);
+      setActionError(null);
       itemForm.resetFields();
       queryClient.invalidateQueries({ queryKey: ['valueSetItems', valueSetId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const updateMutation = useMutation({
@@ -387,20 +452,32 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
       updateItem(valueSetId as number, editingId as number, payload),
     onSuccess: () => {
       messageApi.success('值项已更新', 1);
+      setActionError(null);
       itemForm.resetFields();
       setEditingId(null);
       queryClient.invalidateQueries({ queryKey: ['valueSetItems', valueSetId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (itemId: number) => deleteItem(valueSetId as number, itemId),
     onSuccess: () => {
       messageApi.success('值项已删除', 1);
+      setActionError(null);
       queryClient.invalidateQueries({ queryKey: ['valueSetItems', valueSetId] });
     },
-    onError: (error: Error) => messageApi.error(error.message),
+    onError: (error: Error) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message }),
+      ),
   });
 
   const handleSubmitItem = (values: ItemFormValues) => {
@@ -421,6 +498,7 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
 
   const startEdit = (item: ValueSetItemRow) => {
     setEditingId(item.id ?? null);
+    setActionError(null);
     itemForm.setFieldsValue({
       itemCode: item.itemCode,
       itemLabel: item.itemLabel,
@@ -469,10 +547,25 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
     <Drawer
       title={valueSet ? `值项维护 · ${valueSet.code ?? ''} ${valueSet.name ?? ''}` : '值项维护'}
       open={valueSet !== null}
-      onClose={onClose}
+      onClose={() => {
+        setActionError(null);
+        onClose();
+      }}
       width={720}
     >
       {messageContextHolder}
+      {actionError && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={actionError.code}
+            message={actionError.message}
+            details={actionError.details ?? undefined}
+            traceId={actionError.traceId ?? undefined}
+            closable
+            onClose={() => setActionError(null)}
+          />
+        </div>
+      )}
       <Form<ItemFormValues>
         form={itemForm}
         layout="inline"
@@ -501,6 +594,7 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
                 htmlType="button"
                 onClick={() => {
                   setEditingId(null);
+                  setActionError(null);
                   itemForm.resetFields();
                 }}
               >
