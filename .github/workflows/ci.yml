@@ -162,6 +162,62 @@ jobs:
         working-directory: ${{ github.workspace }}/web
         run: pnpm build
 
+  # -------------------------------------------------------------------- e2e
+  e2e:
+    name: Playwright E2E（内置 Chromium）
+    runs-on: ubuntu-latest
+    needs: frontend
+    env:
+      # 本地默认复用系统 Chrome；CI 显式切换为 Playwright 内置 chromium
+      PLAYWRIGHT_CHANNEL: chromium
+    steps:
+      - name: Checkout（手写 clone，兼容 local_only）
+        working-directory: /home/runner/work
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          if [ -d "$GITHUB_WORKSPACE/.git" ]; then
+            git -C "$GITHUB_WORKSPACE" fetch --depth 1 origin "$GITHUB_SHA"
+            git -C "$GITHUB_WORKSPACE" checkout --detach --force "$GITHUB_SHA"
+          else
+            git init "$GITHUB_WORKSPACE"
+            git -C "$GITHUB_WORKSPACE" remote add origin \
+              "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            git -C "$GITHUB_WORKSPACE" fetch --depth 1 origin "$GITHUB_SHA"
+            git -C "$GITHUB_WORKSPACE" checkout --detach --force "$GITHUB_SHA"
+          fi
+          git -C "$GITHUB_WORKSPACE" log --oneline -1
+
+      - name: Verify Node 22+
+        run: |
+          echo "node: $(node -v)"
+          node -v | grep -qE '^v(2[2-9]|[3-9][0-9])' || { echo "需要 Node >= 22，实际 $(node -v)"; exit 1; }
+
+      - name: Install pnpm
+        run: npm install -g "pnpm@$PNPM_VERSION"
+
+      - name: Install dependencies（frozen lockfile）
+        working-directory: ${{ github.workspace }}/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium 与系统依赖
+        working-directory: ${{ github.workspace }}/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        working-directory: ${{ github.workspace }}/web
+        run: pnpm e2e
+
+      # local_only 无 actions/upload-artifact，失败时打印产物摘要便于定位
+      - name: 输出失败产物摘要
+        if: failure()
+        working-directory: ${{ github.workspace }}/web
+        run: |
+          echo "=== test-results / playwright-report 文件 ==="
+          find test-results playwright-report -maxdepth 3 -type f 2>/dev/null | head -50 || true
+          echo "=== 失败日志摘要 ==="
+          grep -R "Error" test-results 2>/dev/null | head -30 || true
+
   # ------------------------------------------------------------------ docker
   docker:
     name: Docker 镜像构建验证（不推送）
