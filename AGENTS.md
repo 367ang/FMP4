@@ -13,7 +13,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 **双引擎定位**（产品能力域，非后端模块）：数据引擎与会计引擎以**目标表**为界——数据引擎止于目标表（上游接入 → 条件组/数据映射 → 目标层），会计引擎始于目标表（事件来源 → 会计事件 → 会计分类 → 会计规则 → 凭证生成），会计引擎止于凭证生成；凭证落库/投影/回滚/红冲/手工/关账归「账务处理」独立域。
 
-**当前仓库状态**：P1 平台骨架与 P2 配置基础已交付——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit` 六模块已实现，`accounting`/`posting`/`reporting` 仍为占位。P3 数据引擎已拆分 12 张票、开发中（见 `docs/plan/p3-data-engine/issues/`）。纯占位目录以 `.gitkeep` 保留——这是刻意的目录预留约定，**不要清理它们**；开发到对应模块时以实际文件替换。
+**当前仓库状态**：P1 平台骨架与 P2 配置基础已交付——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit` 六模块已实现，`accounting`/`posting`/`reporting` 仍为占位。纯占位目录以 `.gitkeep` 保留——这是刻意的目录预留约定，**不要清理它们**；开发到对应模块时以实际文件替换。
 
 ## 权威文档与决策顺序
 

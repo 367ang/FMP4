@@ -75,7 +75,6 @@ FMP4/
 | [docs/design/会计中台系统概要设计.md](docs/design/会计中台系统概要设计.md) | 产品与技术基线：模块边界、数据模型、API、测试与验收 |
 | [docs/plan/会计中台系统实施计划.md](docs/plan/会计中台系统实施计划.md) | 18 周实施计划、质量门禁与需求追踪矩阵 |
 | [docs/plan/p2-config-base/](docs/plan/p2-config-base/) | P2 配置基础：18 张票清单与 M2 验收报告 |
-| [docs/plan/p3-data-engine/](docs/plan/p3-data-engine/) | P3 数据引擎：12 张票清单（开发中） |
 | [GLOSSARY.md](GLOSSARY.md) | 领域术语表 |
 | [docs/adr/](docs/adr/) | 决策记录：目标表强类型、Kafka 上游接入 |
 
