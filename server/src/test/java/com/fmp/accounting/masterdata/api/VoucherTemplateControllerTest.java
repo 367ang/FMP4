@@ -63,7 +63,7 @@ class VoucherTemplateControllerTest {
     void 创建缺effectiveFrom返回统一错误体() throws Exception {
         mockMvc.perform(post("/api/v1/voucher-templates")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\"}"))
+                        .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
                 .andExpect(jsonPath("$.details.fields.effectiveFrom").isString());
@@ -77,7 +77,7 @@ class VoucherTemplateControllerTest {
 
         mockMvc.perform(post("/api/v1/voucher-templates")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\",\"effectiveFrom\":\"2026-01-01\"}"))
+                        .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\",\"effectiveFrom\":\"2026-01-01\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("PAY_VOUCHER"))
                 .andExpect(jsonPath("$.status").value("DRAFT"));
@@ -90,7 +90,7 @@ class VoucherTemplateControllerTest {
 
         mockMvc.perform(post("/api/v1/voucher-templates")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\",\"effectiveFrom\":\"2026-01-01\"}"))
+                        .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\",\"effectiveFrom\":\"2026-01-01\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MD_VOUCHER_TEMPLATE_CODE_DUPLICATED"));
     }
@@ -206,7 +206,8 @@ class VoucherTemplateControllerTest {
         mockMvc.perform(post("/api/v1/voucher-templates")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"PAY_VOUCHER\",\"name\":\"付款凭证\","
-                                + "\"effectiveFrom\":\"2027-01-01\",\"effectiveTo\":\"2026-01-01\"}"))
+                                + "\"effectiveFrom\":\"2027-01-01\",\"effectiveTo\":\"2026-01-01\","
+                                + "\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MD_VOUCHER_TEMPLATE_INVALID_PERIOD"));
     }

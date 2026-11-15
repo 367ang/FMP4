@@ -99,7 +99,7 @@ class SubjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"1001\",\"name\":\"库存现金\",\"level\":1,"
                                 + "\"attribute\":\"ASSET\",\"balanceDirection\":\"DEBIT\",\"currency\":\"CNY\","
-                                + "\"effectiveFrom\":\"2026-01-01\"}"))
+                                + "\"effectiveFrom\":\"2026-01-01\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("1001"))
                 .andExpect(jsonPath("$.status").value("DRAFT"));
@@ -110,7 +110,8 @@ class SubjectControllerTest {
         mockMvc.perform(post("/api/v1/subjects")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"1001\",\"level\":1,\"attribute\":\"ASSET\","
-                                + "\"balanceDirection\":\"DEBIT\",\"currency\":\"CNY\",\"effectiveFrom\":\"2026-01-01\"}"))
+                                + "\"balanceDirection\":\"DEBIT\",\"currency\":\"CNY\",\"effectiveFrom\":\"2026-01-01\","
+                                + "\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
                 .andExpect(jsonPath("$.details.fields.name").isString());
@@ -126,7 +127,7 @@ class SubjectControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"1002\",\"name\":\"库存现金\",\"level\":1,"
                                 + "\"attribute\":\"ASSET\",\"balanceDirection\":\"DEBIT\",\"currency\":\"CNY\","
-                                + "\"effectiveFrom\":\"2026-01-01\"}"))
+                                + "\"effectiveFrom\":\"2026-01-01\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MD_SUBJECT_NAME_CURRENCY_DUPLICATED"));
     }

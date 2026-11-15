@@ -63,7 +63,7 @@ class FilterGroupControllerTest {
     void 创建缺effectiveFrom返回统一错误体() throws Exception {
         mockMvc.perform(post("/api/v1/filter-groups")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"PAY_ORDER_FILTER\",\"name\":\"付款单筛选\"}"))
+                        .content("{\"code\":\"PAY_ORDER_FILTER\",\"name\":\"付款单筛选\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
                 .andExpect(jsonPath("$.details.fields.effectiveFrom").isString());
@@ -77,7 +77,7 @@ class FilterGroupControllerTest {
 
         mockMvc.perform(post("/api/v1/filter-groups")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"PAY_ORDER_FILTER\",\"name\":\"付款单筛选\",\"effectiveFrom\":\"2026-01-01\"}"))
+                        .content("{\"code\":\"PAY_ORDER_FILTER\",\"name\":\"付款单筛选\",\"effectiveFrom\":\"2026-01-01\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("PAY_ORDER_FILTER"))
                 .andExpect(jsonPath("$.logic").value("AND"))
@@ -91,7 +91,7 @@ class FilterGroupControllerTest {
 
         mockMvc.perform(post("/api/v1/filter-groups")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"code\":\"PAY_ORDER_FILTER\",\"name\":\"付款单筛选\",\"effectiveFrom\":\"2026-01-01\"}"))
+                        .content("{\"code\":\"PAY_ORDER_FILTER\",\"name\":\"付款单筛选\",\"effectiveFrom\":\"2026-01-01\",\"requestId\":\"req-test-001\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RULE_FILTER_GROUP_CODE_DUPLICATED"));
     }
