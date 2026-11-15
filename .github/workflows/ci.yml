@@ -58,6 +58,26 @@ jobs:
       DB_URL: jdbc:postgresql://localhost:5432/fmp_dev
       DB_USERNAME: fmp_ci
       DB_PASSWORD: fmp4_ci
+      # 本地直连 PG/Redis 的 *IT 集成测试开关：让 failsafe 在 CI 真实执行（S1 测试盲区修复）。
+      # 不开启 ATTACHMENT_IT_LOCAL（CI 无 MinIO）与 FMP_IT_LOCAL_PG/AUDIT_IT_LOCAL_PG
+      # （这两类集成测试在 CI 走 Docker Testcontainers 路径）。
+      INGESTION_IT_LOCAL_PG: "true"
+      SUBJECT_IT_LOCAL: "true"
+      SUBJECT_FREEZE_IT_LOCAL: "true"
+      SUBJECT_MAINT_IT_LOCAL: "true"
+      VALUE_SET_IT_LOCAL: "true"
+      VALUE_SET_REF_IT_LOCAL: "true"
+      VOUCHER_TEMPLATE_IT_LOCAL: "true"
+      VOUCHER_VALIDATE_IT_LOCAL: "true"
+      RULE_RELEASE_IT_LOCAL: "true"
+      RELEASE_FREEZE_IT_LOCAL: "true"
+      CONFIG_PREVIEW_IT_LOCAL: "true"
+      CONFIG_VALIDATE_IT_LOCAL: "true"
+      FILTER_GROUP_IT_LOCAL: "true"
+      MAPPING_IT_LOCAL: "true"
+      MAPPING_VALIDATE_IT_LOCAL: "true"
+      IDEMPOTENCY_IT_LOCAL: "true"
+      TRACE_IT_LOCAL: "true"
     steps:
       # 替代 actions/checkout：按事件 sha 手写 clone（push/PR/dispatch 统一覆盖）
       - name: Checkout（手写 clone，兼容 local_only）
