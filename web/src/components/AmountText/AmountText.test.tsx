@@ -20,4 +20,16 @@ describe('AmountText 组件', () => {
     render(<AmountText value="100" currencySymbol="¥" />);
     expect(screen.getByTestId('amount-text')).toHaveTextContent('¥100.00');
   });
+
+  it('负数金额用 --danger 红（设计规范 §7/§8）', () => {
+    render(<AmountText value="-36000" />);
+    const el = screen.getByTestId('amount-text');
+    expect(el).toHaveTextContent('-36,000.00');
+    expect(el).toHaveStyle({ color: 'var(--danger)' });
+  });
+
+  it('正数金额不着红色', () => {
+    render(<AmountText value="36000" />);
+    expect(screen.getByTestId('amount-text')).not.toHaveStyle({ color: 'var(--danger)' });
+  });
 });
