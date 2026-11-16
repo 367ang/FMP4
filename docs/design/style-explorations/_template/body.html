@@ -1,0 +1,245 @@
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">账</span>
+      <span class="brand-name">FMP4 会计中台</span>
+    </div>
+    <nav class="nav">
+      <div class="nav-group">配置</div>
+      <a class="nav-item" href="#"><span>基础管理</span></a>
+      <a class="nav-item" href="#"><span>数据引擎</span></a>
+      <a class="nav-item" href="#"><span>会计引擎</span></a>
+      <div class="nav-group">账务</div>
+      <a class="nav-item" href="#"><span>账务处理</span></a>
+      <a class="nav-item is-active" href="#"><span>查询报表</span></a>
+      <a class="nav-item" href="#"><span>任务中心</span></a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="avatar">陈</div>
+      <div class="user-meta">
+        <div class="user-name">演示账号</div>
+        <div class="user-role">查询员</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="breadcrumb">查询报表 <span class="crumb-sep">/</span> 凭证分录</div>
+      <div class="topbar-actions">
+        <input class="search" type="text" placeholder="搜索凭证号 / traceId / 摘要">
+        <button class="btn btn-ghost" type="button">导出</button>
+        <button class="btn btn-primary" type="button">新建手工凭证</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-head">
+        <h1 class="page-title">凭证分录</h1>
+        <p class="page-desc">2026-11 期间 · 来源：事件账务执行批 B-20261103-0417</p>
+      </div>
+
+      <section class="kpi-row">
+        <div class="kpi">
+          <div class="kpi-label">借方合计（元）</div>
+          <div class="kpi-value">4,286,300.00</div>
+          <div class="kpi-sub">86 张凭证</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">贷方合计（元）</div>
+          <div class="kpi-value">4,286,300.00</div>
+          <div class="kpi-sub">86 张凭证</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">借贷平衡</div>
+          <div class="kpi-value is-ok">通过</div>
+          <div class="kpi-sub">差异 0.00</div>
+        </div>
+        <div class="kpi is-danger">
+          <div class="kpi-label">生成失败</div>
+          <div class="kpi-value">2 张</div>
+          <div class="kpi-sub">需修正规则后新建执行批</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="filters">
+          <label class="field">
+            <span class="field-label">会计期间</span>
+            <div class="field-control range">2026-11-01 ~ 2026-11-30</div>
+          </label>
+          <label class="field">
+            <span class="field-label">凭证字号</span>
+            <input class="field-control" type="text" value="记-">
+          </label>
+          <label class="field">
+            <span class="field-label">状态</span>
+            <div class="field-control select">全部</div>
+          </label>
+          <div class="filter-actions">
+            <button class="btn btn-primary" type="button">查询</button>
+            <button class="btn btn-ghost" type="button">重置</button>
+          </div>
+        </div>
+
+        <table class="table">
+          <thead>
+            <tr>
+              <th>记账日期</th>
+              <th>凭证字号</th>
+              <th>摘要</th>
+              <th>科目</th>
+              <th class="num">借方金额</th>
+              <th class="num">贷方金额</th>
+              <th>状态</th>
+              <th class="ops">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>2026-11-03</td>
+              <td class="strong">记-0112</td>
+              <td>支付订单结算-批量</td>
+              <td>1002.01 银行存款-工行</td>
+              <td class="num amount">128,400.00</td>
+              <td class="num amount"></td>
+              <td><span class="badge is-success">已记账</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">穿透</a></td>
+            </tr>
+            <tr>
+              <td>2026-11-03</td>
+              <td class="strong">记-0111</td>
+              <td>支付订单结算-批量</td>
+              <td>6001.01 主营业务收入</td>
+              <td class="num amount"></td>
+              <td class="num amount">128,400.00</td>
+              <td><span class="badge is-success">已记账</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">穿透</a></td>
+            </tr>
+            <tr>
+              <td>2026-11-02</td>
+              <td class="strong">记-0108</td>
+              <td>手工计提-11月佣金</td>
+              <td>6602.03 销售费用-佣金</td>
+              <td class="num amount">36,000.00</td>
+              <td class="num amount"></td>
+              <td><span class="badge is-warning">待复核</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">复核</a></td>
+            </tr>
+            <tr>
+              <td>2026-11-02</td>
+              <td class="strong">记-0098</td>
+              <td>红冲 · 原凭证 记-0076</td>
+              <td>6001.01 主营业务收入</td>
+              <td class="num amount is-negative">-36,000.00</td>
+              <td class="num amount"></td>
+              <td><span class="badge is-muted">已红冲</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">原凭证</a></td>
+            </tr>
+            <tr>
+              <td>2026-11-01</td>
+              <td class="strong">记-0091</td>
+              <td>会员订阅分摊-10月</td>
+              <td>1002.02 银行存款-招行</td>
+              <td class="num amount">89,200.00</td>
+              <td class="num amount"></td>
+              <td><span class="badge is-success">已记账</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">穿透</a></td>
+            </tr>
+            <tr>
+              <td>2026-11-01</td>
+              <td class="strong">记-0089</td>
+              <td>渠道分润-10月结算</td>
+              <td>6602.01 销售费用-渠道费</td>
+              <td class="num amount">12,600.00</td>
+              <td class="num amount"></td>
+              <td><span class="badge is-danger">生成失败</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">重试批</a></td>
+            </tr>
+            <tr>
+              <td>2026-10-31</td>
+              <td class="strong">记-0085</td>
+              <td>支付订单结算-批量</td>
+              <td>2221.05 应交税费-销项</td>
+              <td class="num amount"></td>
+              <td class="num amount">17,357.28</td>
+              <td><span class="badge is-muted">已回滚</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">回滚详情</a></td>
+            </tr>
+            <tr>
+              <td>2026-10-31</td>
+              <td class="strong">记-0084</td>
+              <td>支付订单结算-批量</td>
+              <td>1403.01 应收账款-平台</td>
+              <td class="num amount">254,013.72</td>
+              <td class="num amount"></td>
+              <td><span class="badge is-info">已复核</span></td>
+              <td class="ops"><a class="link" href="#">查看</a><a class="link" href="#">穿透</a></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="table-footer">
+          <span class="table-total">共 86 条 · 平衡校验通过</span>
+          <div class="pagination">
+            <span class="page-info">第 1 / 9 页</span>
+            <button class="btn btn-ghost" type="button">上一页</button>
+            <button class="btn btn-ghost" type="button">下一页</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <aside class="drawer">
+    <div class="drawer-head">
+      <div class="drawer-title">凭证详情 · 记-0112</div>
+      <button class="drawer-close" type="button">×</button>
+    </div>
+    <div class="drawer-body">
+      <dl class="meta-grid">
+        <div class="meta-item"><dt>凭证字号</dt><dd>记-0112</dd></div>
+        <div class="meta-item"><dt>记账日期</dt><dd>2026-11-03</dd></div>
+        <div class="meta-item"><dt>来源事件</dt><dd>PAY_ORDER_SETTLED</dd></div>
+        <div class="meta-item"><dt>执行批次</dt><dd>B-20261103-0417</dd></div>
+      </dl>
+
+      <table class="table entries">
+        <thead>
+          <tr>
+            <th>科目</th>
+            <th class="num">借方</th>
+            <th class="num">贷方</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1002.01 银行存款-工行</td>
+            <td class="num amount">128,400.00</td>
+            <td class="num amount"></td>
+          </tr>
+          <tr>
+            <td>6001.01 主营业务收入</td>
+            <td class="num amount"></td>
+            <td class="num amount">128,400.00</td>
+          </tr>
+          <tr>
+            <td>合计</td>
+            <td class="num amount is-strong">128,400.00</td>
+            <td class="num amount is-strong">128,400.00</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="error-block">
+        <div class="error-title">生成失败 · 借贷不平（示例来自 记-0089）</div>
+        <div class="error-detail">remark: 分录借贷方差额 360.00，规则路径：会计分类 ACC-PAY-01 → 分录规则 R-012</div>
+        <div class="error-trace">traceId: 3f9c2a8e-1b7d-4c2f-9a41-8c0b8a76d554</div>
+      </div>
+    </div>
+    <div class="drawer-foot">
+      <button class="btn btn-danger" type="button">红冲此凭证</button>
+      <button class="btn btn-ghost" type="button">穿透至原始单据</button>
+    </div>
+  </aside>
+</div>

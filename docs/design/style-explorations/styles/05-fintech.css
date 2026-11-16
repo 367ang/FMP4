@@ -1,0 +1,228 @@
+/* 05 · Ramp / Mercury — 暖纸白、墨黑 + 荧光柠檬单主 CTA、大圆角、宽松亲和 */
+:root {
+  --bg: #faf9f7;
+  --card: #ffffff;
+  --fg: #0c0a08;
+  --fg-secondary: #6b6560;
+  --fg-tertiary: #8f8982;
+  --border: #e7e4df;
+  --border-strong: #d8d4cd;
+  --accent: #e4f222;
+  --accent-hover: #d8e41f;
+  --success: #0e7a3c;
+  --warning: #9a6b15;
+  --danger: #b3261e;
+  --info: #2b5fd9;
+  --radius: 12px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: Inter, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app { display: flex; height: 100vh; overflow: hidden; }
+
+/* ---------- 侧栏 ---------- */
+.sidebar {
+  width: 232px; flex: none; display: flex; flex-direction: column;
+  background: var(--bg); border-right: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px 16px; }
+.brand-mark {
+  width: 30px; height: 30px; border-radius: 10px; background: var(--fg);
+  color: var(--accent); display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; flex: none;
+}
+.brand-name { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.nav { flex: 1; padding: 4px 8px 12px; overflow-y: auto; }
+.nav-group {
+  padding: 16px 8px 8px; font-size: 12px; font-weight: 600; color: var(--fg-tertiary);
+  letter-spacing: 0.04em;
+}
+.nav-item {
+  display: flex; align-items: center; padding: 7px 10px; margin-bottom: 2px;
+  border-radius: 10px; color: var(--fg-secondary); text-decoration: none;
+  font-size: 14px; transition: background 0.12s, color 0.12s;
+}
+.nav-item:hover { background: #f0efec; color: var(--fg); }
+.nav-item.is-active {
+  background: #f0efec; color: var(--fg); font-weight: 500;
+  box-shadow: inset 2px 0 0 var(--fg);
+}
+.sidebar-footer { display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  border-top: 1px solid var(--border); }
+.avatar {
+  width: 30px; height: 30px; border-radius: 50%; background: #eae7e1; color: var(--fg);
+  display: flex; align-items: center; justify-content: center; font-size: 13px; flex: none;
+}
+.user-meta { display: flex; flex-direction: column; min-width: 0; }
+.user-name { font-size: 13px; font-weight: 600; }
+.user-role { font-size: 12px; color: var(--fg-tertiary); }
+
+/* ---------- 顶栏 ---------- */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 24px; background: var(--bg); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 5;
+}
+.breadcrumb { font-size: 14px; color: var(--fg-secondary); }
+.crumb-sep { color: var(--border-strong); margin: 0 6px; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.search {
+  width: 220px; padding: 7px 12px; font-size: 14px; color: var(--fg);
+  background: var(--card); border: 1px solid var(--border-strong); border-radius: 10px;
+  outline: none; transition: box-shadow 0.12s, border-color 0.12s;
+}
+.search::placeholder { color: var(--fg-tertiary); }
+.search:focus { border-color: var(--fg); box-shadow: 0 0 0 2px rgba(12,10,8,0.15); }
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 16px; font-size: 14px; font-weight: 500; font-family: inherit;
+  border-radius: 10px; border: 1px solid transparent; cursor: pointer;
+  text-decoration: none; transition: background 0.12s, border-color 0.12s;
+}
+/* Ramp 纪律：每视图唯一柠檬主 CTA —— 顶栏「新建手工凭证」 */
+.btn-primary { background: var(--accent); color: var(--fg); font-weight: 600; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-ghost { background: var(--card); border-color: var(--border-strong); color: var(--fg); }
+.btn-ghost:hover { background: #f0efec; }
+.btn-danger { background: var(--card); border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover { background: #fdeaea; }
+
+/* ---------- 内容区 ---------- */
+.content { padding: 28px; display: flex; flex-direction: column; gap: 20px; }
+.page-head { display: flex; align-items: baseline; gap: 12px; }
+.page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.page-desc { font-size: 14px; color: var(--fg-tertiary); }
+
+/* ---------- KPI ---------- */
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.kpi {
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(12,10,8,0.04), 0 8px 24px rgba(12,10,8,0.05);
+  padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;
+}
+.kpi-label { font-size: 13px; color: var(--fg-secondary); }
+.kpi-value {
+  font-size: 26px; font-weight: 700; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-sub { font-size: 12px; color: var(--fg-tertiary); }
+.kpi-value.is-ok { color: var(--success); }
+.kpi.is-danger { border-color: #eccbc6; }
+.kpi.is-danger .kpi-value { color: var(--danger); }
+
+/* ---------- 面板/筛选 ---------- */
+.panel {
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(12,10,8,0.03), 0 8px 24px rgba(12,10,8,0.04); overflow: hidden;
+}
+.filters { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 16px;
+  border-bottom: 1px solid var(--border); }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 13px; color: var(--fg-secondary); font-weight: 500; }
+.field-control {
+  height: 34px; padding: 5px 12px; font-size: 14px; font-family: inherit; color: var(--fg);
+  background: var(--card); border: 1px solid var(--border-strong); border-radius: 10px;
+  display: flex; align-items: center;
+}
+.field-control.range { background: var(--bg); }
+.field-control.select { cursor: default; }
+/* 筛选区「查询」用墨色描边强调按钮，保证柠檬唯一 */
+.filter-actions { display: flex; gap: 8px; margin-left: auto; }
+.filter-actions .btn-primary {
+  background: var(--card); border: 1.5px solid var(--fg); color: var(--fg); font-weight: 600;
+}
+.filter-actions .btn-primary:hover { background: var(--fg); color: var(--card); }
+
+/* ---------- 表格 ---------- */
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th {
+  text-align: left; font-size: 12px; font-weight: 600; color: var(--fg-tertiary);
+  padding: 12px 16px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.table td { padding: 13px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table tbody tr:hover { background: #f5f4f1; }
+.table .strong { font-weight: 600; color: var(--fg); }
+.table .num, .table .amount { text-align: right; font-variant-numeric: tabular-nums; }
+.amount.is-negative { color: var(--danger); }
+.amount.is-strong { font-weight: 700; }
+.ops { white-space: nowrap; }
+.link { color: var(--fg); font-size: 14px; margin-right: 12px; text-decoration: none; font-weight: 500; }
+.link:hover { text-decoration: underline; }
+.link:last-child { margin-right: 0; }
+
+/* ---------- 徽章 ---------- */
+.badge {
+  display: inline-flex; align-items: center; padding: 3px 10px; font-size: 12px;
+  font-weight: 600; border-radius: 999px; white-space: nowrap;
+}
+.badge.is-success { color: var(--success); background: #e9f9ef; }
+.badge.is-warning { color: var(--warning); background: #fdf3e0; }
+.badge.is-danger { color: var(--danger); background: #fdeaea; }
+.badge.is-info { color: var(--info); background: #e8f0fe; }
+.badge.is-muted { color: #5f5b56; background: #f0efec; }
+
+/* ---------- 表格底部 ---------- */
+.table-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 16px; border-top: 1px solid var(--border);
+}
+.table-total { font-size: 13px; color: var(--fg-secondary); }
+.pagination { display: flex; align-items: center; gap: 8px; }
+.page-info { font-size: 13px; color: var(--fg-secondary); }
+.pagination .btn { padding: 5px 14px; font-size: 13px; }
+
+/* ---------- 抽屉 ---------- */
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 400px; z-index: 20;
+  display: flex; flex-direction: column; background: var(--card);
+  border-left: 1px solid var(--border); border-radius: 16px 0 0 16px;
+  box-shadow: -8px 0 40px rgba(12,10,8,0.10);
+}
+.drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 18px 14px; border-bottom: 1px solid var(--border);
+}
+.drawer-title { font-size: 15px; font-weight: 700; }
+.drawer-close {
+  border: none; background: none; font-size: 20px; color: var(--fg-secondary);
+  cursor: pointer; line-height: 1; padding: 2px 8px; border-radius: 8px;
+}
+.drawer-close:hover { background: #f0efec; color: var(--fg); }
+.drawer-body { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 20px; }
+.meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.meta-item dt { font-size: 12px; color: var(--fg-tertiary); margin-bottom: 2px; }
+.meta-item dd { font-size: 14px; font-weight: 500; }
+.entries th { padding: 10px 10px; }
+.entries td { padding: 10px 10px; }
+.entries tr:last-child td { border-bottom: none; }
+.entries .is-strong { border-top: 2px solid var(--border-strong); }
+
+/* ---------- 错误块 ---------- */
+.error-block {
+  background: var(--card); border: 1px solid #eccbc6; border-radius: 12px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 6px;
+}
+.error-title { font-size: 14px; font-weight: 600; color: var(--danger); }
+.error-detail { font-size: 13px; color: var(--fg-secondary); line-height: 1.5; }
+.error-trace {
+  font-size: 12px; font-family: ui-monospace, "SF Mono", "Menlo", monospace;
+  color: var(--fg-tertiary); word-break: break-all;
+}
+
+/* ---------- 抽屉底部 ---------- */
+.drawer-foot {
+  display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border);
+}
+.drawer-foot .btn { flex: 1; }
