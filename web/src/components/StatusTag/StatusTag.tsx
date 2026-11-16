@@ -1,29 +1,21 @@
 import { Tag } from 'antd';
 
+import { STATUS_DICTIONARY } from './statusDictionary';
+
 /**
- * 状态徽标（§4.2 第 2 条）：
- * - 颜色映射可配置，不硬编码业务字典；
- * - 颜色不作为唯一状态表达（始终同时显示文字）。
+ * 状态徽标（设计规范 §7/§8）：
+ * - 状态字典内置为全局唯一来源（./statusDictionary），页面禁止另写状态→颜色映射；
+ * - 颜色不作唯一状态表达（始终同时显示文字）；
+ * - 未命中字典时原样回显 code。
  */
-export interface StatusMeta {
-  /** 展示文案 */
-  label: string;
-  /** AntD Tag 颜色（预设色或十六进制） */
-  color?: string;
-}
-
 export interface StatusTagProps {
-  /** 状态码（如 NEW / GENERATED / GENERATED_ERROR / REV_GENERATED 等） */
+  /** 状态码（如 DRAFT / GENERATED / REV_GENERATED） */
   status: string;
-  /** 状态字典：code → 展示元数据。未命中时使用默认样式回显 code。 */
-  mapping: Record<string, StatusMeta>;
 }
 
-function StatusTag({ status, mapping }: StatusTagProps) {
-  const meta = mapping[status];
-  const label = meta?.label ?? status;
-  const color = meta?.color ?? 'default';
-  return <Tag color={color}>{label}</Tag>;
+function StatusTag({ status }: StatusTagProps) {
+  const meta = STATUS_DICTIONARY[status];
+  return <Tag color={meta?.color ?? 'default'}>{meta?.label ?? status}</Tag>;
 }
 
 export default StatusTag;
