@@ -31,7 +31,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 - 修改核心数据模型或事务语义时，同步更新概要设计对应章节——文档是共同基线，不是事后补写的说明。
 - 需求、错误码、页面清单、追踪矩阵随代码变更同步更新（DoD 第 4 条）。
 - 当工作任务、项目状态、构建命令、模块边界等工程事实发生变化时，须同步更新本文件（AGENTS.md）与 README.md 的对应描述，保持文档基线不过期。
-- 术语定义以 [GLOSSARY.md](GLOSSARY.md) 为准；架构决策见 [docs/adr/](docs/adr/)（0001 目标表强类型、0002 Kafka 上游接入、0003 批处理分层）；文档分类索引见 [docs/README.md](docs/README.md)。
+- 术语定义以 [GLOSSARY.md](GLOSSARY.md) 为准；架构决策见 [docs/adr/](docs/adr/)（0001 目标表强类型、0002 Kafka 上游接入、0003 批处理分层、0004 前端视觉语言）；文档分类索引见 [docs/README.md](docs/README.md)。
 
 ## 技术栈与边界
 
@@ -54,7 +54,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 `.agents/skills` 由 `npx skills` 管理，锁文件为 `skills-lock.json`；新增、升级或移除技能后，同步提交 `.agents/skills/` 与锁文件。代理侧只需记住项目覆盖：
 
-- 视觉与交互以 Ant Design 5 与概要设计 §4.2 为准（`frontend-design`、`ui-ux-pro-max` 仅作参考）；`web-design-guidelines` 用于可访问性与交互审查，业务交互规则优先。
+- 视觉与交互以 Ant Design 5、概要设计 §4.2 与《[会计中台前端设计规范](docs/design/会计中台前端设计规范.md)》为准（`frontend-design`、`ui-ux-pro-max` 仅作参考）；视觉基准实物见 [style-explorations/reference.html](docs/design/style-explorations/reference.html)；`web-design-guidelines` 用于可访问性与交互审查，业务交互规则优先。
 - `vercel-composition-patterns` 仅当组件存在真实复用/第二使用方时参考；`supabase-postgres-best-practices` 只参考通用 PostgreSQL 规则，忽略 RLS、Supabase 客户端与连接池章节。
 - 带 `disable-model-invocation: true` 的技能（见各 `SKILL.md` frontmatter）只能由用户显式调用，模型不得自动触发。
 - Claude Code 不读取 `.agents/skills`；如需在 Claude Code 中使用，由用户自行处理 `.claude/skills` 的链接或副本。
@@ -99,6 +99,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 - 目录与状态约定：服务端筛选条件进 URL search params；仅会话、默认组织等真正全局状态进应用上下文；按路由懒加载。
 - 组件放置：优先提升至全局 `src/components/`（金额、状态、条件树、动态字段、穿透抽屉）；确属模块私有者在本模块下新增 `components/`，**不预建空壳**。
 - 交互统一约定（概要设计 §4.2）：列表默认当月、日期跨度最多 31 天；服务端分页；金额右对齐且仅做格式化展示（不用 `number` 运算）；危险动作（回滚、红冲、删除、冻结）二次确认并展示影响范围；异步动作返回批次号后轮询状态；错误展示完整 `remark`、规则路径和 `traceId`。
+- 视觉与主题遵守《[会计中台前端设计规范](docs/design/会计中台前端设计规范.md)》：Geist 亮 / Linear 暗双主题（三态切换、默认跟随系统、`localStorage` 键 `fmp4-theme`）；密度两档（财务列表紧凑/配置器默认）；状态统一走 `StatusTag` 字典且**红冲/回滚用中性灰、负数金额用红**；危险确认统一 `ConfirmDangerModal`（不用 Popconfirm 承载影响范围）。
 - 导出由后端按当前查询条件和权限生成 `.xlsx`，前端不拼接全量数据。
 - API 类型由 `openapi-typescript` 从 OpenAPI 契约生成（`src/api/`），先契约后页面，不手写字段类型。
 

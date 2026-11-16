@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会计中台 · 前端设计参考（Geist 亮 / Linear 暗）</title>
+<style>
+/* ============================================================
+   FMP4 前端设计参考 · 双主题 token
+   亮 = Geist / 暗 = Linear（同一设计语言的两个主题，讨论 Q4/Q10）
+   ============================================================ */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
+  --panel: #ffffff;
+  --fg: #171717;
+  --fg-2: #666666;
+  --fg-3: #999999;
+  --border: #eaeaea;
+  --border-2: #d4d4d4;
+  --accent: #0070f3;
+  --accent-bright: #0070f3;
+  --accent-weak: rgba(0,112,243,0.10);
+  --success: #0e9f6e; --success-bg: #f0fdf7; --success-bd: #d3f5e7;
+  --warning: #b45309; --warning-bg: #fffbeb; --warning-bd: #fdeecb;
+  --danger:  #ee0000; --danger-bg:  #fff5f5; --danger-bd:  #ffd6d6;
+  --info:    #0070f3; --info-bg:    #f0f6ff; --info-bd:    #d6e7ff;
+  --muted-bg: #fafafa; --muted-bd: #eaeaea; --muted-fg: #666666;
+  --btn-bg: #171717; --btn-bg-h: #333333; --btn-fg: #ffffff;
+  --radius: 6px;
+  --shadow-drawer: 0 0 40px rgba(0,0,0,0.08);
+  --shadow-pop: 0 4px 16px rgba(0,0,0,0.12);
+  --grid-line: rgba(0,0,0,0.02);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #08090a;
+  --bg-subtle: #0a0b0c;
+  --panel: #0f1011;
+  --fg: #f7f8f8;
+  --fg-2: #a8adb8;
+  --fg-3: #8a8f98;
+  --border: rgba(255,255,255,0.08);
+  --border-2: rgba(255,255,255,0.14);
+  --accent: #5e6ad2;
+  --accent-bright: #7170ff;
+  --accent-weak: rgba(94,106,210,0.18);
+  --success: #4cb782; --success-bg: rgba(76,183,130,0.14); --success-bd: rgba(76,183,130,0.35);
+  --warning: #f2c94c; --warning-bg: rgba(242,201,76,0.14); --warning-bd: rgba(242,201,76,0.35);
+  --danger:  #eb5757; --danger-bg:  rgba(235,87,87,0.12);  --danger-bd:  rgba(235,87,87,0.35);
+  --info:    #7170ff; --info-bg:    rgba(113,112,255,0.14); --info-bd: rgba(113,112,255,0.35);
+  --muted-bg: rgba(255,255,255,0.06); --muted-bd: rgba(255,255,255,0.10); --muted-fg: #8a8f98;
+  --btn-bg: #5e6ad2; --btn-bg-h: #6a76d8; --btn-fg: #ffffff;
+  --radius: 8px;
+  --shadow-drawer: 0 0 60px rgba(0,0,0,0.5);
+  --shadow-pop: 0 4px 24px rgba(0,0,0,0.6);
+  --grid-line: rgba(255,255,255,0.03);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: Inter, -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+}
+.app { display: flex; height: 100vh; overflow: hidden; }
+
+/* ---------- 侧栏（随主题：亮=Geist 浅灰 / 暗=Linear 近黑） ---------- */
+.sidebar {
+  width: 232px; flex: none; display: flex; flex-direction: column;
+  background: var(--bg-subtle); border-right: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 14px; }
+.brand-mark {
+  width: 28px; height: 28px; border-radius: var(--radius); background: var(--fg);
+  color: var(--bg); display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 600; flex: none;
+}
+[data-theme="dark"] .brand-mark { background: var(--accent); color: #fff; }
+.brand-name { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+.nav { flex: 1; padding: 4px 8px 12px; overflow-y: auto; }
+.nav-group {
+  padding: 14px 8px 6px; font-size: 11px; font-weight: 500; color: var(--fg-3);
+  letter-spacing: 0.08em;
+}
+.nav-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; margin-bottom: 1px; border-radius: var(--radius);
+  color: var(--fg-2); text-decoration: none; font-size: 13px;
+  transition: background 0.12s, color 0.12s;
+}
+.nav-item:hover { background: var(--grid-line); color: var(--fg); }
+.nav-item.is-active {
+  background: var(--panel); color: var(--fg); font-weight: 500;
+  border: 1px solid var(--border);
+}
+[data-theme="dark"] .nav-item.is-active {
+  background: var(--accent-weak); border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.sidebar-footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%; background: var(--muted-bg); color: var(--fg);
+  display: flex; align-items: center; justify-content: center; font-size: 12px; flex: none;
+}
+.user-meta { display: flex; flex-direction: column; min-width: 0; }
+.user-name { font-size: 12px; font-weight: 500; }
+.user-role { font-size: 11px; color: var(--fg-3); }
+
+/* ---------- 顶栏 ---------- */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 24px; background: var(--bg); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 10;
+}
+.breadcrumb { font-size: 13px; color: var(--fg-2); }
+.crumb-sep { color: var(--border-2); margin: 0 6px; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.search {
+  width: 220px; height: 28px; padding: 0 10px; font-size: 13px; color: var(--fg);
+  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius);
+  outline: none; font-family: inherit; transition: border-color 0.12s;
+}
+.search::placeholder { color: var(--fg-3); }
+.search:focus { border-color: var(--accent-bright); }
+
+/* ---------- 主题切换器（三态：亮 / 暗 / 跟随系统，Q13–Q15） ---------- */
+.theme-switch { position: relative; }
+.theme-btn {
+  height: 28px; width: 32px; display: flex; align-items: center; justify-content: center;
+  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius);
+  color: var(--fg); cursor: pointer; font-size: 14px;
+}
+.theme-btn:hover { background: var(--bg-subtle); }
+.theme-menu {
+  position: absolute; right: 0; top: 34px; width: 150px; z-index: 50;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-pop); padding: 4px; display: none;
+}
+.theme-menu.open { display: block; }
+.theme-menu-title { font-size: 11px; color: var(--fg-3); padding: 4px 8px; }
+.theme-opt {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  padding: 5px 8px; border: none; background: none; border-radius: var(--radius);
+  font-size: 13px; color: var(--fg-2); cursor: pointer; font-family: inherit; text-align: left;
+}
+.theme-opt:hover { background: var(--bg-subtle); color: var(--fg); }
+.theme-opt .check { visibility: hidden; color: var(--accent-bright); font-weight: 600; }
+.theme-opt.is-on { color: var(--fg); font-weight: 500; }
+.theme-opt.is-on .check { visibility: visible; }
+
+/* ---------- 内容区 ---------- */
+.content { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 28px; max-width: 1200px; }
+.page-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.page-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+.page-desc { font-size: 13px; color: var(--fg-3); }
+.sec { display: flex; flex-direction: column; gap: 12px; }
+.sec-head { display: flex; align-items: baseline; gap: 10px; }
+.sec-no {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
+  color: var(--accent-bright); font-weight: 600;
+}
+.sec-title { font-size: 15px; font-weight: 600; }
+.sec-hint { font-size: 12px; color: var(--fg-3); margin-left: auto; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.panel-pad { padding: 16px; }
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 28px; padding: 0 12px; font-size: 13px; font-weight: 500; font-family: inherit;
+  border-radius: var(--radius); border: 1px solid transparent; cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--btn-bg); color: var(--btn-fg); }
+.btn-primary:hover:not(:disabled) { background: var(--btn-bg-h); }
+.btn-ghost { background: var(--panel); border-color: var(--border-2); color: var(--fg); }
+.btn-ghost:hover:not(:disabled) { background: var(--bg-subtle); }
+.btn-danger { background: var(--panel); border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover:not(:disabled) { background: var(--danger-bg); }
+.btn-sm { height: 24px; padding: 0 10px; font-size: 12px; }
+.btn-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ---------- 徽章（统一状态字典，Q9） ---------- */
+.badge {
+  display: inline-flex; align-items: center; padding: 1px 8px; font-size: 12px;
+  font-weight: 500; border-radius: 999px; white-space: nowrap;
+  border: 1px solid transparent;
+}
+.badge.is-success { color: var(--success); background: var(--success-bg); border-color: var(--success-bd); }
+.badge.is-warning { color: var(--warning); background: var(--warning-bg); border-color: var(--warning-bd); }
+.badge.is-danger  { color: var(--danger);  background: var(--danger-bg);  border-color: var(--danger-bd); }
+.badge.is-info    { color: var(--info);    background: var(--info-bg);    border-color: var(--info-bd); }
+.badge.is-muted   { color: var(--muted-fg); background: var(--muted-bg);  border-color: var(--muted-bd); }
+.dict { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 16px; }
+.dict-item { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.dict-item .dict-desc { color: var(--fg-3); font-size: 12px; }
+.redline {
+  display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--danger-bg); border: 1px solid var(--danger-bd);
+  font-size: 13px; color: var(--fg-2);
+}
+.redline b { color: var(--danger); font-weight: 600; }
+
+/* ---------- KPI ---------- */
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.kpi {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 5px;
+}
+.kpi-label { font-size: 12px; color: var(--fg-2); }
+.kpi-value { font-size: 22px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: 12px; color: var(--fg-3); }
+.kpi-value.is-ok { color: var(--success); }
+.kpi.is-danger { border-color: var(--danger-bd); }
+.kpi.is-danger .kpi-value { color: var(--danger); }
+
+/* ---------- 表单控件（默认密度档 32px，Q7） ---------- */
+.form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 20px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label { font-size: 13px; color: var(--fg-2); }
+.field-control {
+  height: 32px; padding: 0 10px; font-size: 14px; font-family: inherit; color: var(--fg);
+  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--radius);
+  display: flex; align-items: center; outline: none; transition: border-color 0.12s;
+}
+textarea.field-control { height: auto; min-height: 64px; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+.field-control:focus { border-color: var(--accent-bright); }
+.field-control::placeholder { color: var(--fg-3); }
+.choice-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding-top: 4px; }
+.choice { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--fg); }
+.choice input[type="checkbox"], .choice input[type="radio"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+.switch { position: relative; width: 36px; height: 20px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.switch .track {
+  position: absolute; inset: 0; border-radius: 999px; background: var(--muted-bg);
+  border: 1px solid var(--border-2); transition: background 0.15s;
+}
+.switch .thumb {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--fg-2); transition: left 0.15s, background 0.15s;
+}
+.switch input:checked ~ .track { background: var(--accent); border-color: var(--accent); }
+.switch input:checked ~ .thumb { left: 18px; background: #fff; }
+
+/* ---------- 表格（紧凑密度档，Q7/Q8） ---------- */
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th {
+  text-align: left; font-size: 12px; font-weight: 500; color: var(--fg-2);
+  padding: 8px 14px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.table td { padding: 7px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table tbody tr:hover { background: var(--bg-subtle); }
+.table .strong { font-weight: 500; }
+.table .num, .table .amount { text-align: right; font-variant-numeric: tabular-nums; }
+.amount.is-negative { color: var(--danger); }
+.amount.is-strong { font-weight: 600; }
+.ops { white-space: nowrap; }
+.link { color: var(--fg); font-size: 13px; margin-right: 10px; text-decoration: none; cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.link:last-child { margin-right: 0; }
+.table-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 14px; border-top: 1px solid var(--border);
+}
+.table-total { font-size: 12px; color: var(--fg-2); }
+.pagination { display: flex; align-items: center; gap: 8px; }
+.page-info { font-size: 12px; color: var(--fg-2); }
+
+/* ---------- 条件树示意 ---------- */
+.ctree { font-size: 13px; }
+.ctree-op {
+  display: inline-flex; padding: 1px 8px; border-radius: var(--radius); font-size: 11px;
+  font-weight: 600; letter-spacing: 0.05em; margin-bottom: 8px;
+}
+.ctree-op.and { color: var(--info); background: var(--info-bg); border: 1px solid var(--info-bd); }
+.ctree-op.or  { color: var(--warning); background: var(--warning-bg); border: 1px solid var(--warning-bd); }
+.ctree-children { margin-left: 10px; padding-left: 14px; border-left: 1px solid var(--border-2); display: flex; flex-direction: column; gap: 8px; }
+.ctree-leaf {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius);
+  width: fit-content;
+}
+.ctree-leaf .op { color: var(--fg-3); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+.ctree-leaf .val { font-variant-numeric: tabular-nums; }
+.ctree-leaf .del { color: var(--fg-3); cursor: pointer; }
+.ctree-leaf .del:hover { color: var(--danger); }
+
+/* ---------- Tabs ---------- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); padding: 0 8px; }
+.tab {
+  padding: 8px 12px; font-size: 13px; color: var(--fg-2); cursor: pointer;
+  border: none; background: none; font-family: inherit;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tab:hover { color: var(--fg); }
+.tab.is-active { color: var(--fg); font-weight: 500; border-bottom-color: var(--fg); }
+[data-theme="dark"] .tab.is-active { border-bottom-color: var(--accent-bright); }
+.tab-pane { display: none; padding: 14px; }
+.tab-pane.is-active { display: block; }
+.meta-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 16px; }
+.meta-item dt { font-size: 11px; color: var(--fg-3); margin-bottom: 2px; }
+.meta-item dd { font-size: 13px; }
+.hist { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.hist li { display: flex; gap: 10px; color: var(--fg-2); }
+.hist .t { font-variant-numeric: tabular-nums; color: var(--fg-3); font-size: 12px; flex: none; width: 130px; }
+
+/* ---------- 反馈：错误块 / Toast / 加载 / 空态 ---------- */
+.fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.error-block {
+  background: var(--danger-bg); border: 1px solid var(--danger-bd); border-radius: var(--radius);
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.error-title { font-size: 13px; font-weight: 600; color: var(--danger); }
+.error-detail { font-size: 12px; color: var(--fg-2); line-height: 1.5; }
+.error-trace {
+  font-size: 12px; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--fg-3); word-break: break-all;
+}
+.toasts { position: fixed; top: 16px; right: 16px; z-index: 300; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  min-width: 260px; max-width: 380px; padding: 10px 14px; font-size: 13px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-pop); opacity: 0; transform: translateY(-6px);
+  transition: opacity 0.18s, transform 0.18s; border-left-width: 3px;
+}
+.toast.in { opacity: 1; transform: none; }
+.toast.is-success { border-left-color: var(--success); }
+.toast.is-error { border-left-color: var(--danger); }
+.skeleton { display: flex; flex-direction: column; gap: 10px; }
+.skel { height: 12px; border-radius: 4px; background: var(--muted-bg); position: relative; overflow: hidden; }
+.skel::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, var(--grid-line), transparent);
+  animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.spinner {
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-2);
+  border-top-color: var(--accent-bright); animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fg-2); }
+.empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 16px;
+}
+.empty-egg { font-size: 30px; }
+.empty-title { font-size: 14px; font-weight: 500; }
+.empty-desc { font-size: 12px; color: var(--fg-3); }
+.empty-hint {
+  margin-top: 6px; font-size: 11px; color: var(--fg-3);
+  border-top: 1px dashed var(--border); padding-top: 8px;
+}
+
+/* ---------- 异步批次条 ---------- */
+.batch {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; flex-wrap: wrap;
+  font-size: 13px;
+}
+.batch .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; color: var(--fg-2); }
+.progress { flex: 1; min-width: 160px; height: 6px; border-radius: 999px; background: var(--muted-bg); overflow: hidden; }
+.progress-fill { height: 100%; width: 73%; background: var(--accent); border-radius: 999px; }
+.batch .pct { font-variant-numeric: tabular-nums; color: var(--fg-2); font-size: 12px; }
+
+/* ---------- 弹层 ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0.45);
+  display: none; align-items: center; justify-content: center;
+}
+.overlay.show { display: flex; }
+.overlay.is-drawer { justify-content: flex-end; align-items: stretch; }
+.modal {
+  width: 440px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-pop);
+  display: flex; flex-direction: column;
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.modal-title { font-size: 14px; font-weight: 600; }
+.modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; color: var(--fg-2); }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.impact { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.impact li { display: flex; gap: 8px; align-items: baseline; }
+.impact .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--fg-3); flex: none; position: relative; top: -2px; }
+.drawer {
+  width: 420px; background: var(--panel); border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-drawer); display: flex; flex-direction: column;
+}
+.drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.drawer-title { font-size: 14px; font-weight: 600; }
+.drawer-close {
+  border: none; background: none; font-size: 18px; color: var(--fg-3); cursor: pointer;
+  line-height: 1; padding: 2px 6px; border-radius: var(--radius);
+}
+.drawer-close:hover { background: var(--bg-subtle); color: var(--fg); }
+.drawer-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.drawer-foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.drawer-foot .btn { flex: 1; height: 32px; }
+.x-btn {
+  border: none; background: none; font-size: 18px; color: var(--fg-3); cursor: pointer;
+  line-height: 1; padding: 2px 6px; border-radius: var(--radius);
+}
+.x-btn:hover { background: var(--bg-subtle); color: var(--fg); }
+
+/* ---------- Token 速查表 ---------- */
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(128,128,128,0.35); vertical-align: -2px; margin-right: 6px; }
+.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+
+.foot-note { font-size: 12px; color: var(--fg-3); border-top: 1px solid var(--border); padding-top: 16px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ========== 侧栏 ========== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">账</span>
+      <span class="brand-name">FMP4 会计中台</span>
+    </div>
+    <nav class="nav">
+      <div class="nav-group">设计</div>
+      <a class="nav-item is-active" href="#"><span>组件参考</span></a>
+      <a class="nav-item" href="#"><span>风格样板</span></a>
+      <div class="nav-group">配置</div>
+      <a class="nav-item" href="#"><span>基础管理</span></a>
+      <a class="nav-item" href="#"><span>数据引擎</span></a>
+      <a class="nav-item" href="#"><span>会计引擎</span></a>
+      <div class="nav-group">账务</div>
+      <a class="nav-item" href="#"><span>账务处理</span></a>
+      <a class="nav-item" href="#"><span>查询报表</span></a>
+      <a class="nav-item" href="#"><span>任务中心</span></a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="avatar">陈</div>
+      <div class="user-meta">
+        <div class="user-name">演示账号</div>
+        <div class="user-role">查询员</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- ========== 顶栏（含主题切换器） ========== -->
+    <header class="topbar">
+      <div class="breadcrumb">设计 <span class="crumb-sep">/</span> 组件参考</div>
+      <div class="topbar-actions">
+        <input class="search" type="text" placeholder="搜索凭证号 / traceId / 摘要">
+        <div class="theme-switch">
+          <button class="theme-btn" id="themeBtn" type="button" aria-haspopup="menu"><span id="themeIco">☀</span></button>
+          <div class="theme-menu" id="themeMenu">
+            <div class="theme-menu-title">主题</div>
+            <button class="theme-opt" data-v="light" type="button"><span>☀ 亮色 · Geist</span><span class="check">✓</span></button>
+            <button class="theme-opt" data-v="dark" type="button"><span>☾ 暗色 · Linear</span><span class="check">✓</span></button>
+            <button class="theme-opt" data-v="system" type="button"><span>◐ 跟随系统</span><span class="check">✓</span></button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-head">
+        <h1 class="page-title">组件参考</h1>
+        <p class="page-desc">讨论结论 Q1–Q15 的实物演示 · 亮 Geist / 暗 Linear 双主题 · 右上角切换</p>
+      </div>
+
+      <!-- 01 状态徽章字典 -->
+      <section class="sec" id="s1">
+        <div class="sec-head"><span class="sec-no">01</span><span class="sec-title">状态徽章字典</span><span class="sec-hint">Q9 · 统一字典与颜色，文字始终在，颜色不作唯一表达</span></div>
+        <div class="panel panel-pad">
+          <div class="dict">
+            <div class="dict-item"><span class="badge is-success">已记账</span><span class="dict-desc">正常完成</span></div>
+            <div class="dict-item"><span class="badge is-success">已复核</span><span class="dict-desc">复核通过</span></div>
+            <div class="dict-item"><span class="badge is-warning">待复核</span><span class="dict-desc">需人工介入</span></div>
+            <div class="dict-item"><span class="badge is-danger">生成失败</span><span class="dict-desc">阻断错误</span></div>
+            <div class="dict-item"><span class="badge is-muted">已红冲</span><span class="dict-desc">正常纠错动作，非错误</span></div>
+            <div class="dict-item"><span class="badge is-muted">已回滚</span><span class="dict-desc">事实记录，非失败</span></div>
+            <div class="dict-item"><span class="badge is-info">已冻结</span><span class="dict-desc">版本冻结只读</span></div>
+            <div class="dict-item"><span class="badge is-info">进行中</span><span class="dict-desc">批次执行</span></div>
+          </div>
+        </div>
+        <div class="redline">
+          <b>红线</b>
+          <span>负数金额用红（-36,000.00），但「已红冲」徽章用中性灰 —— 红色在全系统只表达"需要关注"，不与业务动作的道德属性挂钩。</span>
+        </div>
+      </section>
+
+      <!-- 02 KPI -->
+      <section class="sec" id="s2">
+        <div class="sec-head"><span class="sec-no">02</span><span class="sec-title">KPI 指标卡</span><span class="sec-hint">数字 tabular-nums · 异常卡红字提示</span></div>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label">借方合计（元）</div>
+            <div class="kpi-value">4,286,300.00</div>
+            <div class="kpi-sub">86 张凭证</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">贷方合计（元）</div>
+            <div class="kpi-value">4,286,300.00</div>
+            <div class="kpi-sub">86 张凭证</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">借贷平衡</div>
+            <div class="kpi-value is-ok">通过</div>
+            <div class="kpi-sub">差异 0.00</div>
+          </div>
+          <div class="kpi is-danger">
+            <div class="kpi-label">生成失败</div>
+            <div class="kpi-value">2 张</div>
+            <div class="kpi-sub">需修正规则后新建执行批</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03 按钮 -->
+      <section class="sec" id="s3">
+        <div class="sec-head"><span class="sec-no">03</span><span class="sec-title">按钮</span><span class="sec-hint">primary / ghost / danger · 危险动作一律二次确认</span></div>
+        <div class="panel panel-pad">
+          <div class="btn-row">
+            <button class="btn btn-primary" type="button">新建手工凭证</button>
+            <button class="btn btn-ghost" type="button">导出</button>
+            <button class="btn btn-danger" type="button">红冲此凭证</button>
+            <button class="btn btn-primary" type="button" disabled>不可用</button>
+            <span style="width:16px"></span>
+            <button class="btn btn-primary btn-sm" type="button">小号主按钮</button>
+            <button class="btn btn-ghost btn-sm" type="button">小号次按钮</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 表单控件 · 默认密度 -->
+      <section class="sec" id="s4">
+        <div class="sec-head"><span class="sec-no">04</span><span class="sec-title">表单控件 · 默认密度档</span><span class="sec-hint">Q7 · 控件 32px —— 配置器 / 表单场景</span></div>
+        <div class="panel panel-pad">
+          <div class="form-grid">
+            <label class="field">
+              <span class="field-label">凭证字号</span>
+              <input class="field-control" type="text" placeholder="如 记-0112">
+            </label>
+            <label class="field">
+              <span class="field-label">状态</span>
+              <div class="field-control">全部 ▾</div>
+            </label>
+            <label class="field">
+              <span class="field-label">会计期间（≤31 天）</span>
+              <div class="field-control">2026-11-01 ~ 2026-11-30</div>
+            </label>
+            <label class="field" style="grid-column: 1 / -1;">
+              <span class="field-label">摘要</span>
+              <textarea class="field-control" placeholder="手工凭证摘要说明…"></textarea>
+            </label>
+          </div>
+          <div class="choice-row" style="margin-top: 16px;">
+            <label class="choice"><input type="checkbox" checked> 按科目汇总</label>
+            <label class="choice"><input type="checkbox"> 含未复核凭证</label>
+            <label class="choice"><input type="radio" name="dir" checked> 借方</label>
+            <label class="choice"><input type="radio" name="dir"> 贷方</label>
+            <label class="choice switch">
+              <input type="checkbox" checked>
+              <span class="track"></span><span class="thumb"></span>
+            </label>
+            <span style="font-size:13px;color:var(--fg-2)">自动刷新批次状态</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 05 数据表格 · 紧凑密度 -->
+      <section class="sec" id="s5">
+        <div class="sec-head"><span class="sec-no">05</span><span class="sec-title">数据表格 · 紧凑密度档</span><span class="sec-hint">Q7/Q8 · 控件 28px · 行高约 36px · 金额右对齐 tabular-nums</span></div>
+        <div class="panel">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>记账日期</th><th>凭证字号</th><th>摘要</th><th>科目</th>
+                <th class="num">借方金额</th><th class="num">贷方金额</th><th>状态</th><th class="ops">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>2026-11-03</td><td class="strong">记-0112</td><td>支付订单结算-批量</td><td>1002.01 银行存款-工行</td>
+                <td class="num amount">128,400.00</td><td class="num amount"></td>
+                <td><span class="badge is-success">已记账</span></td>
+                <td class="ops"><a class="link">查看</a><a class="link">穿透</a></td>
+              </tr>
+              <tr>
+                <td>2026-11-02</td><td class="strong">记-0108</td><td>手工计提-11月佣金</td><td>6602.03 销售费用-佣金</td>
+                <td class="num amount">36,000.00</td><td class="num amount"></td>
+                <td><span class="badge is-warning">待复核</span></td>
+                <td class="ops"><a class="link">查看</a><a class="link">复核</a></td>
+              </tr>
+              <tr>
+                <td>2026-11-02</td><td class="strong">记-0098</td><td>红冲 · 原凭证 记-0076</td><td>6001.01 主营业务收入</td>
+                <td class="num amount is-negative">-36,000.00</td><td class="num amount"></td>
+                <td><span class="badge is-muted">已红冲</span></td>
+                <td class="ops"><a class="link">查看</a><a class="link">原凭证</a></td>
+              </tr>
+              <tr>
+                <td>2026-11-01</td><td class="strong">记-0089</td><td>渠道分润-10月结算</td><td>6602.01 销售费用-渠道费</td>
+                <td class="num amount">12,600.00</td><td class="num amount"></td>
+                <td><span class="badge is-danger">生成失败</span></td>
+                <td class="ops"><a class="link">查看</a><a class="link">重试批</a></td>
+              </tr>
+              <tr>
+                <td>2026-10-31</td><td class="strong">记-0085</td><td>支付订单结算-批量</td><td>2221.05 应交税费-销项</td>
+                <td class="num amount"></td><td class="num amount">17,357.28</td>
+                <td><span class="badge is-muted">已回滚</span></td>
+                <td class="ops"><a class="link">查看</a><a class="link">回滚详情</a></td>
+              </tr>
+              <tr>
+                <td>2026-10-31</td><td class="strong">记-0084</td><td>支付订单结算-批量</td><td>1403.01 应收账款-平台</td>
+                <td class="num amount">254,013.72</td><td class="num amount"></td>
+                <td><span class="badge is-info">已冻结</span></td>
+                <td class="ops"><a class="link">查看</a><a class="link">穿透</a></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="table-footer">
+            <span class="table-total">共 86 条 · 平衡校验通过</span>
+            <div class="pagination">
+              <span class="page-info">第 1 / 9 页</span>
+              <button class="btn btn-ghost btn-sm" type="button">上一页</button>
+              <button class="btn btn-ghost btn-sm" type="button">下一页</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 06 条件树示意 -->
+      <section class="sec" id="s6">
+        <div class="sec-head"><span class="sec-no">06</span><span class="sec-title">条件树 · 配置器示意</span><span class="sec-hint">概要设计 §4.3 · 元数据选择字段，不手写列名</span></div>
+        <div class="panel panel-pad">
+          <div class="ctree">
+            <span class="ctree-op and">AND</span>
+            <div class="ctree-children">
+              <div class="ctree-leaf">
+                <span>科目代码</span><span class="op">BETWEEN</span><span class="val">1001.01 ~ 1999.99</span><span class="del">×</span>
+              </div>
+              <div class="ctree-leaf">
+                <span>记账日期</span><span class="op">GE</span><span class="val">2026-11-01</span><span class="del">×</span>
+              </div>
+              <div>
+                <span class="ctree-op or">OR</span>
+                <div class="ctree-children">
+                  <div class="ctree-leaf">
+                    <span>金额</span><span class="op">GT</span><span class="val">10,000.00</span><span class="del">×</span>
+                  </div>
+                  <div class="ctree-leaf">
+                    <span>渠道</span><span class="op">IN</span><span class="val">ALIPAY, WECHAT</span><span class="del">×</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 07 Tabs + 详情 -->
+      <section class="sec" id="s7">
+        <div class="sec-head"><span class="sec-no">07</span><span class="sec-title">标签页 · 凭证详情</span><span class="sec-hint">穿透查看，不丢列表上下文（概要设计 §4.2）</span></div>
+        <div class="panel">
+          <div class="tabs">
+            <button class="tab is-active" data-tab="entries" type="button">分录</button>
+            <button class="tab" data-tab="origin" type="button">原始单据</button>
+            <button class="tab" data-tab="history" type="button">操作历史</button>
+          </div>
+          <div class="tab-pane is-active" data-pane="entries">
+            <table class="table">
+              <thead><tr><th>科目</th><th class="num">借方</th><th class="num">贷方</th></tr></thead>
+              <tbody>
+                <tr><td>1002.01 银行存款-工行</td><td class="num amount">128,400.00</td><td class="num amount"></td></tr>
+                <tr><td>6001.01 主营业务收入</td><td class="num amount"></td><td class="num amount">128,400.00</td></tr>
+                <tr><td class="strong">合计</td><td class="num amount is-strong">128,400.00</td><td class="num amount is-strong">128,400.00</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tab-pane" data-pane="origin">
+            <dl class="meta-grid">
+              <div class="meta-item"><dt>来源事件</dt><dd>PAY_ORDER_SETTLED</dd></div>
+              <div class="meta-item"><dt>接口</dt><dd>PAY_ORDER</dd></div>
+              <div class="meta-item"><dt>原始记录</dt><dd>PO-20261103-0871</dd></div>
+              <div class="meta-item"><dt>防重键</dt><dd class="mono">9f2e…c41a</dd></div>
+            </dl>
+          </div>
+          <div class="tab-pane" data-pane="history">
+            <ul class="hist">
+              <li><span class="t">2026-11-03 09:41</span><span>执行批 B-20261103-0417 自动生成</span></li>
+              <li><span class="t">2026-11-03 09:41</span><span>借贷校验通过，汇总投影完成</span></li>
+              <li><span class="t">2026-11-03 10:02</span><span>王复核 · 状态变更为 已复核</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 08 反馈 -->
+      <section class="sec" id="s8">
+        <div class="sec-head"><span class="sec-no">08</span><span class="sec-title">反馈 · 错误 / Toast / 加载 / 空态彩蛋</span><span class="sec-hint">Q12 · 彩蛋只出现在空态与大留白，账务路径禁止</span></div>
+        <div class="fb-grid">
+          <div class="panel panel-pad" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="error-block">
+              <div class="error-title">生成失败 · 借贷不平</div>
+              <div class="error-detail">remark: 分录借贷方差额 360.00；规则路径：会计分类 ACC-PAY-01 → 分录规则 R-012</div>
+              <div class="error-trace">traceId: 3f9c2a8e-1b7d-4c2f-9a41-8c0b8a76d554</div>
+            </div>
+            <div class="loading-row"><span class="spinner"></span> 正在查询批次状态…</div>
+            <div class="skeleton">
+              <div class="skel" style="width:72%"></div>
+              <div class="skel" style="width:56%"></div>
+              <div class="skel" style="width:64%"></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="empty">
+              <div class="empty-egg">🥚</div>
+              <div class="empty-title">这里空得像月初的账</div>
+              <div class="empty-desc">当前期间暂无凭证分录</div>
+              <button class="btn btn-ghost" type="button" style="margin-top:6px;">调整查询条件</button>
+              <div class="empty-hint">彩蛋位示例 · 仅出现在空状态与大块留白处，一个界面最多一处</div>
+            </div>
+            <div style="border-top:1px solid var(--border); padding:12px 14px; display:flex; gap:10px;">
+              <button class="btn btn-ghost btn-sm" id="toastBtn" type="button">触发成功 Toast</button>
+              <button class="btn btn-ghost btn-sm" id="toastBtn2" type="button">触发失败 Toast</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 09 异步批次 -->
+      <section class="sec" id="s9">
+        <div class="sec-head"><span class="sec-no">09</span><span class="sec-title">异步批次状态条</span><span class="sec-hint">概要设计 §4.2 · 返回批次号后轮询，完成自动失效缓存</span></div>
+        <div class="panel">
+          <div class="batch">
+            <span class="badge is-info">进行中</span>
+            <span class="mono">B-20261116-0021</span>
+            <div class="progress"><div class="progress-fill"></div></div>
+            <span class="pct">63 / 86 · 73%</span>
+            <span style="font-size:12px;color:var(--fg-3)">自动刷新中…</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10 弹层 -->
+      <section class="sec" id="s10">
+        <div class="sec-head"><span class="sec-no">10</span><span class="sec-title">弹层 · 危险确认 / 抽屉</span><span class="sec-hint">危险动作二次确认并展示影响范围（概要设计 §4.2）</span></div>
+        <div class="panel panel-pad">
+          <div class="btn-row">
+            <button class="btn btn-danger" data-target="ovModal" type="button">打开危险确认模态</button>
+            <button class="btn btn-ghost" data-target="ovDrawer" type="button">打开详情抽屉</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 11 Token 速查 -->
+      <section class="sec" id="s11">
+        <div class="sec-head"><span class="sec-no">11</span><span class="sec-title">Token 速查表</span><span class="sec-hint">同一语义 token · 两个主题值（Q4/Q10）</span></div>
+        <div class="panel">
+          <table class="table">
+            <thead><tr><th>Token</th><th>语义</th><th>亮 · Geist</th><th>暗 · Linear</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">--bg</td><td>页面背景</td><td><span class="sw" style="background:#ffffff"></span><span class="mono">#ffffff</span></td><td><span class="sw" style="background:#08090a"></span><span class="mono">#08090a</span></td></tr>
+              <tr><td class="mono">--panel</td><td>面板 / 卡片</td><td><span class="sw" style="background:#ffffff"></span><span class="mono">#ffffff</span></td><td><span class="sw" style="background:#0f1011"></span><span class="mono">#0f1011</span></td></tr>
+              <tr><td class="mono">--fg</td><td>正文</td><td><span class="sw" style="background:#171717"></span><span class="mono">#171717</span></td><td><span class="sw" style="background:#f7f8f8"></span><span class="mono">#f7f8f8</span></td></tr>
+              <tr><td class="mono">--fg-2</td><td>次要文字</td><td><span class="sw" style="background:#666666"></span><span class="mono">#666666</span></td><td><span class="sw" style="background:#a8adb8"></span><span class="mono">#a8adb8</span></td></tr>
+              <tr><td class="mono">--border</td><td>边框</td><td><span class="sw" style="background:#eaeaea"></span><span class="mono">#eaeaea</span></td><td><span class="sw" style="background:#1a1b1d"></span><span class="mono">rgba(255,255,255,.08)</span></td></tr>
+              <tr><td class="mono">--accent</td><td>强调色（随主题，Q6）</td><td><span class="sw" style="background:#0070f3"></span><span class="mono">#0070f3</span></td><td><span class="sw" style="background:#5e6ad2"></span><span class="mono">#5e6ad2</span></td></tr>
+              <tr><td class="mono">--success</td><td>成功 / 已记账</td><td><span class="sw" style="background:#0e9f6e"></span><span class="mono">#0e9f6e</span></td><td><span class="sw" style="background:#4cb782"></span><span class="mono">#4cb782</span></td></tr>
+              <tr><td class="mono">--warning</td><td>警示 / 待复核</td><td><span class="sw" style="background:#b45309"></span><span class="mono">#b45309</span></td><td><span class="sw" style="background:#f2c94c"></span><span class="mono">#f2c94c</span></td></tr>
+              <tr><td class="mono">--danger</td><td>危险 / 失败</td><td><span class="sw" style="background:#ee0000"></span><span class="mono">#ee0000</span></td><td><span class="sw" style="background:#eb5757"></span><span class="mono">#eb5757</span></td></tr>
+              <tr><td class="mono">--radius</td><td>圆角</td><td class="mono">6px</td><td class="mono">8px</td></tr>
+              <tr><td class="mono">字号</td><td>正文 / 表格 / 表头</td><td class="mono" colspan="2">14px / 13px / 12px（两主题一致，Q8）</td></tr>
+              <tr><td class="mono">密度</td><td>紧凑档 / 默认档</td><td class="mono" colspan="2">控件 28px · 行高 36px / 控件 32px · 行高 48px（Q7）</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="foot-note">
+        参考文件 · 不作为生产基线。基于前端设计美学讨论结论（Q1–Q15）生成：Geist 亮主题与 Linear 暗主题视作同一设计语言的双主题；三态切换（亮 / 暗 / 跟随系统）+ localStorage 持久化；仅主题切换与示例交互使用了少量原生 JS。
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 危险确认模态 -->
+<div class="overlay" id="ovModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title">红冲确认 · 记-0112</span>
+      <button class="x-btn" data-close type="button">×</button>
+    </div>
+    <div class="modal-body">
+      <span>此操作将生成红冲凭证，请确认影响范围：</span>
+      <ul class="impact">
+        <li><span class="dot"></span>原凭证记-0112 保留事实，金额取相反数（-128,400.00）</li>
+        <li><span class="dot"></span>将生成 1 张红冲凭证，经济方向翻转一次</li>
+        <li><span class="dot"></span>汇总投影同事务反向冲减，账表即时生效</li>
+        <li><span class="dot"></span>同一原凭证仅允许一张有效红冲</li>
+      </ul>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close type="button">取消</button>
+      <button class="btn btn-danger" data-close type="button">确认红冲</button>
+    </div>
+  </div>
+</div>
+
+<!-- 详情抽屉 -->
+<div class="overlay is-drawer" id="ovDrawer">
+  <aside class="drawer">
+    <div class="drawer-head">
+      <span class="drawer-title">凭证详情 · 记-0112</span>
+      <button class="drawer-close" data-close type="button">×</button>
+    </div>
+    <div class="drawer-body">
+      <dl class="meta-grid" style="grid-template-columns:1fr 1fr;">
+        <div class="meta-item"><dt>凭证字号</dt><dd>记-0112</dd></div>
+        <div class="meta-item"><dt>记账日期</dt><dd>2026-11-03</dd></div>
+        <div class="meta-item"><dt>来源事件</dt><dd>PAY_ORDER_SETTLED</dd></div>
+        <div class="meta-item"><dt>执行批次</dt><dd class="mono">B-20261103-0417</dd></div>
+      </dl>
+      <table class="table">
+        <thead><tr><th>科目</th><th class="num">借方</th><th class="num">贷方</th></tr></thead>
+        <tbody>
+          <tr><td>1002.01 银行存款-工行</td><td class="num amount">128,400.00</td><td class="num amount"></td></tr>
+          <tr><td>6001.01 主营业务收入</td><td class="num amount"></td><td class="num amount">128,400.00</td></tr>
+          <tr><td class="strong">合计</td><td class="num amount is-strong">128,400.00</td><td class="num amount is-strong">128,400.00</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="drawer-foot">
+      <button class="btn btn-danger" data-close type="button">红冲此凭证</button>
+      <button class="btn btn-ghost" data-close type="button">穿透至原始单据</button>
+    </div>
+  </aside>
+</div>
+
+<!-- Toast 容器 -->
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* 仅主题切换（Q13/Q14/Q15）与示例交互；无任何外部依赖 */
+(function () {
+  var KEY = 'fmp4-theme';
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  var root = document.documentElement;
+  var btn = document.getElementById('themeBtn');
+  var menu = document.getElementById('themeMenu');
+  var ico = document.getElementById('themeIco');
+  var names = { light: '亮色', dark: '暗色', system: '跟随系统' };
+
+  function pref() { return localStorage.getItem(KEY) || 'system'; }
+  function resolved() { return pref() === 'system' ? (mq.matches ? 'dark' : 'light') : pref(); }
+  function apply() {
+    var p = pref(), r = resolved();
+    root.dataset.theme = r; root.dataset.pref = p;
+    ico.textContent = r === 'dark' ? '☾' : '☀';
+    btn.title = '主题：' + names[p] + '（当前' + (r === 'dark' ? '暗色' : '亮色') + '）';
+    menu.querySelectorAll('.theme-opt').forEach(function (o) {
+      o.classList.toggle('is-on', o.dataset.v === p);
+    });
+  }
+  mq.addEventListener('change', function () { if (pref() === 'system') apply(); });
+  btn.addEventListener('click', function (e) { e.stopPropagation(); menu.classList.toggle('open'); });
+  menu.addEventListener('click', function (e) {
+    var o = e.target.closest('.theme-opt'); if (!o) return;
+    localStorage.setItem(KEY, o.dataset.v); apply(); menu.classList.remove('open');
+  });
+  document.addEventListener('click', function () { menu.classList.remove('open'); });
+  apply();
+
+  /* Tabs */
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    tabs.addEventListener('click', function (e) {
+      var t = e.target.closest('.tab'); if (!t) return;
+      var box = tabs.parentElement;
+      tabs.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('is-active', x === t); });
+      box.querySelectorAll('.tab-pane').forEach(function (p) { p.classList.toggle('is-active', p.dataset.pane === t.dataset.tab); });
+    });
+  });
+
+  /* 弹层开关 */
+  document.querySelectorAll('[data-target]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.getElementById(b.dataset.target).classList.add('show');
+    });
+  });
+  document.querySelectorAll('.overlay').forEach(function (ov) {
+    ov.addEventListener('click', function (e) { if (e.target === ov) ov.classList.remove('show'); });
+    ov.querySelectorAll('[data-close]').forEach(function (x) {
+      x.addEventListener('click', function () { ov.classList.remove('show'); });
+    });
+  });
+
+  /* Toast */
+  var toastBox = document.getElementById('toasts');
+  function toast(msg, type) {
+    var t = document.createElement('div');
+    t.className = 'toast is-' + (type || 'success'); t.textContent = msg;
+    toastBox.appendChild(t);
+    requestAnimationFrame(function () { t.classList.add('in'); });
+    setTimeout(function () { t.classList.remove('in'); setTimeout(function () { t.remove(); }, 200); }, 2600);
+  }
+  document.getElementById('toastBtn').addEventListener('click', function () {
+    toast('已提交：批次 B-20261116-0021 已创建', 'success');
+  });
+  document.getElementById('toastBtn2').addEventListener('click', function () {
+    toast('保存失败：借贷不平，差额 360.00', 'error');
+  });
+})();
+</script>
+</body>
+</html>
