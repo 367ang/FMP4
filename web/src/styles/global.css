@@ -1,3 +1,83 @@
+/* ============================================================
+   FMP4 全局样式 · 双主题 token（设计规范 §4/§5）
+   亮 = Geist / 暗 = Linear，值与 style-explorations/reference.html 一致。
+   实际主题由 <html data-theme> 切换（ThemeProvider）。
+   ============================================================ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
+  --panel: #ffffff;
+  --fg: #171717;
+  --fg-2: #666666;
+  --fg-3: #999999;
+  --border: #eaeaea;
+  --border-2: #d4d4d4;
+  --accent: #0070f3;
+  --accent-bright: #0070f3;
+  --accent-weak: rgba(0, 112, 243, 0.1);
+  --success: #0e9f6e;
+  --success-bg: #f0fdf7;
+  --success-bd: #d3f5e7;
+  --warning: #b45309;
+  --warning-bg: #fffbeb;
+  --warning-bd: #fdeecb;
+  --danger: #ee0000;
+  --danger-bg: #fff5f5;
+  --danger-bd: #ffd6d6;
+  --info: #0070f3;
+  --info-bg: #f0f6ff;
+  --info-bd: #d6e7ff;
+  --muted-bg: #fafafa;
+  --muted-bd: #eaeaea;
+  --muted-fg: #666666;
+  --btn-bg: #171717;
+  --btn-bg-h: #333333;
+  --btn-fg: #ffffff;
+  --radius: 6px;
+  --shadow-drawer: 0 0 40px rgba(0, 0, 0, 0.08);
+  --shadow-pop: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --grid-line: rgba(0, 0, 0, 0.02);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #08090a;
+  --bg-subtle: #0a0b0c;
+  --panel: #0f1011;
+  --fg: #f7f8f8;
+  --fg-2: #a8adb8;
+  --fg-3: #8a8f98;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-2: rgba(255, 255, 255, 0.14);
+  --accent: #5e6ad2;
+  --accent-bright: #7170ff;
+  --accent-weak: rgba(94, 106, 210, 0.18);
+  --success: #4cb782;
+  --success-bg: rgba(76, 183, 130, 0.14);
+  --success-bd: rgba(76, 183, 130, 0.35);
+  --warning: #f2c94c;
+  --warning-bg: rgba(242, 201, 76, 0.14);
+  --warning-bd: rgba(242, 201, 76, 0.35);
+  --danger: #eb5757;
+  --danger-bg: rgba(235, 87, 87, 0.12);
+  --danger-bd: rgba(235, 87, 87, 0.35);
+  --info: #7170ff;
+  --info-bg: rgba(113, 112, 255, 0.14);
+  --info-bd: rgba(113, 112, 255, 0.35);
+  --muted-bg: rgba(255, 255, 255, 0.06);
+  --muted-bd: rgba(255, 255, 255, 0.1);
+  --muted-fg: #8a8f98;
+  --btn-bg: #5e6ad2;
+  --btn-bg-h: #6a76d8;
+  --btn-fg: #ffffff;
+  --radius: 8px;
+  --shadow-drawer: 0 0 60px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 4px 24px rgba(0, 0, 0, 0.6);
+  --grid-line: rgba(255, 255, 255, 0.03);
+}
+
 html,
 body,
 #root {
@@ -7,7 +87,22 @@ body,
 }
 
 body {
+  background: var(--bg);
+  color: var(--fg);
   font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    Inter,
+    -apple-system,
+    'SF Pro Text',
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 等宽数字（设计规范 §5/§12）：数字/金额/编号一律 tabular-nums */
+.num {
+  font-variant-numeric: tabular-nums;
 }

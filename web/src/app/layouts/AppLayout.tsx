@@ -4,15 +4,20 @@ import {
   FileSearchOutlined,
   HomeOutlined,
   ImportOutlined,
+  LaptopOutlined,
   LogoutOutlined,
+  MoonOutlined,
   ScheduleOutlined,
   SettingOutlined,
+  SunOutlined,
 } from '@ant-design/icons';
-import { Button, Layout, Menu, Space, Typography } from 'antd';
+import { Breadcrumb, Button, Dropdown, Layout, Menu, Space, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useSession } from '@/app/session/session-context';
+import { useTheme } from '@/app/theme/theme-context';
+import type { ThemeMode } from '@/app/theme/theme-context';
 
 const { Sider, Header, Content } = Layout;
 
@@ -45,10 +50,54 @@ const MENU_ITEMS: MenuProps['items'] = [
   { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
 ];
 
+interface MenuUnit {
+  key: string;
+  label?: React.ReactNode;
+  children?: MenuUnit[];
+}
+
+/** 在菜单树中定位当前路由，返回自顶向下的祖先链（含自身） */
+function findMenuTrail(items: MenuUnit[], pathname: string, trail: MenuUnit[] = []): MenuUnit[] | null {
+  for (const item of items) {
+    const next = [...trail, item];
+    if (item.key === pathname) {
+      return next;
+    }
+    if (item.children) {
+      const found = findMenuTrail(item.children, pathname, next);
+      if (found) {
+        return found;
+      }
+    }
+  }
+  return null;
+}
+
+/** 面包屑（设计规范 §13）：首页 + 菜单祖先链 */
+function buildBreadcrumbItems(pathname: string): { title: React.ReactNode }[] {
+  const trail = findMenuTrail((MENU_ITEMS ?? []) as MenuUnit[], pathname) ?? [];
+  // 「/」命中首页自身，避免重复展示
+  const chain = trail.filter((item) => item.key !== '/');
+  return [{ title: '首页' }, ...chain.map((item) => ({ title: item.label ?? item.key }))];
+}
+
+const THEME_MENU_ITEMS: MenuProps['items'] = [
+  { key: 'light', label: '亮色 · Geist', icon: <SunOutlined /> },
+  { key: 'dark', label: '暗色 · Linear', icon: <MoonOutlined /> },
+  { key: 'system', label: '跟随系统', icon: <LaptopOutlined /> },
+];
+
+const MODE_ICON: Record<ThemeMode, React.ReactNode> = {
+  light: <SunOutlined />,
+  dark: <MoonOutlined />,
+  system: <LaptopOutlined />,
+};
+
 function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useSession();
+  const { mode, setMode } = useTheme();
 
   const onLogout = async () => {
     await logout();
@@ -57,7 +106,7 @@ function AppLayout() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider theme="dark" width={208}>
+      <Sider theme="light" width={208} style={{ borderInlineEnd: '1px solid var(--border)' }}>
         <div
           style={{
             height: 48,
@@ -66,12 +115,11 @@ function AppLayout() {
             justifyContent: 'center',
           }}
         >
-          <Typography.Text strong style={{ color: '#fff', fontSize: 16 }}>
+          <Typography.Text strong style={{ fontSize: 16 }}>
             FMP4 会计中台
           </Typography.Text>
         </div>
         <Menu
-          theme="dark"
           mode="inline"
           items={MENU_ITEMS}
           selectedKeys={[location.pathname]}
@@ -86,18 +134,28 @@ function AppLayout() {
       <Layout>
         <Header
           style={{
-            background: '#fff',
+            background: 'var(--panel)',
             paddingInline: 24,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid #f0f0f0',
+            borderBottom: '1px solid var(--border)',
           }}
         >
           <Typography.Title level={5} style={{ margin: 0 }}>
             会计中台 · 一期（P0 核算能力闭环）
           </Typography.Title>
           <Space>
+            <Dropdown
+              menu={{
+                items: THEME_MENU_ITEMS,
+                selectedKeys: [mode],
+                onClick: ({ key }) => setMode(key as ThemeMode),
+              }}
+              trigger={['click']}
+            >
+              <Button type="text" icon={MODE_ICON[mode]} aria-label="切换主题" />
+            </Dropdown>
             <Typography.Text type="secondary">
               {user?.displayName ?? user?.username}
               {user?.roles?.length ? `（${user.roles.join(' / ')}）` : ''}
@@ -113,6 +171,7 @@ function AppLayout() {
           </Space>
         </Header>
         <Content style={{ padding: 24 }}>
+          <Breadcrumb items={buildBreadcrumbItems(location.pathname)} style={{ marginBottom: 16 }} />
           <Outlet />
         </Content>
       </Layout>
