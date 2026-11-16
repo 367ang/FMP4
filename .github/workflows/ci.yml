@@ -11,10 +11,10 @@ on:
   pull_request:
   workflow_dispatch:
 
-# 同一 PR 重复推送时取消在途运行，节省额度
+# 同一 PR 重复推送时取消在途运行，节省额度；main 的 push 不主动取消在途运行，避免提交状态被记成 cancelled
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # 与 web/package.json 的 packageManager 字段保持一致
