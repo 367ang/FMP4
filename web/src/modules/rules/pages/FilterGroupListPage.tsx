@@ -8,7 +8,6 @@ import {
   Form,
   Input,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Spin,
@@ -25,6 +24,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ConditionTreeEditor from '@/components/ConditionTreeEditor';
 import type {
   ConditionFieldType,
@@ -38,7 +38,6 @@ import {
   OPERATOR_LABELS,
 } from '@/components/ConditionTreeEditor';
 import StatusTag from '@/components/StatusTag';
-import type { StatusMeta } from '@/components/StatusTag';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
@@ -60,12 +59,6 @@ function generateRequestId(): string {
 }
 
 /** 状态字典（与 rule 模块 ConfigStatus 一致） */
-const STATUS_MAPPING: Record<string, StatusMeta> = {
-  DRAFT: { label: '草稿' },
-  FROZEN: { label: '已冻结', color: 'blue' },
-  DISABLED: { label: '已禁用', color: 'red' },
-};
-
 const LOGIC_OPTIONS = [
   { value: 'AND', label: '且（AND）' },
   { value: 'OR', label: '或（OR）' },
@@ -232,6 +225,7 @@ function FilterGroupListPage() {
   const [previewFor, setPreviewFor] = useState<FilterGroupRow | null>(null);
   const [editorLoading, setEditorLoading] = useState(false);
   const [actionError, setActionError] = useState<ApiError | null>(null);
+  const [deleteFor, setDeleteFor] = useState<FilterGroupRow | null>(null);
   const [createForm] = Form.useForm<HeadFormValues>();
   const [headForm] = Form.useForm<HeadFormValues>();
   const queryClient = useQueryClient();
@@ -461,7 +455,7 @@ function FilterGroupListPage() {
       dataIndex: 'status',
       key: 'status',
       width: 100,
-      render: (status: string | undefined) => <StatusTag status={status ?? ''} mapping={STATUS_MAPPING} />,
+      render: (status: string | undefined) => <StatusTag status={status ?? ''} />,
     },
     { title: '有效期', key: 'period', width: 240, render: (_, row) => periodText(row) },
     {
@@ -479,17 +473,17 @@ function FilterGroupListPage() {
           <Button type="link" size="small" onClick={() => setHistoryFor(row)}>
             版本历史
           </Button>
-          <Popconfirm
-            title="确认删除该条件组？"
-            description="将同时删除其全部叶子条件；存在子组时拒绝删除"
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deleteMutation.mutate(row.id as number)}
+          <Button
+            type="link"
+            size="small"
+            danger
+            onClick={() => {
+              setActionError(null);
+              setDeleteFor(row);
+            }}
           >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </Button>
         </Space>
       ),
     },
@@ -545,6 +539,7 @@ function FilterGroupListPage() {
         </Form.Item>
       </Form>
       <Table<FilterGroupRow>
+        size="small"
         rowKey={(row) => row.id ?? row.code ?? ''}
         columns={columns}
         dataSource={listQuery.data?.list ?? []}
@@ -722,6 +717,39 @@ function FilterGroupListPage() {
         configLabel={previewFor ? `${previewFor.code ?? ''} ${previewFor.name ?? ''}` : undefined}
         open={previewFor !== null}
         onClose={() => setPreviewFor(null)}
+      />
+
+      <ConfirmDangerModal
+        open={deleteFor !== null}
+        title={
+          deleteFor
+            ? `确认删除条件组「${deleteFor.code ?? ''} ${deleteFor.name ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            将同时删除其全部叶子条件；存在子组时后端拒绝删除。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认删除"
+        onCancel={() => {
+          setDeleteFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          deleteMutation.mutate(deleteFor?.id as number);
+          setDeleteFor(null);
+        }}
       />
     </Card>
   );
