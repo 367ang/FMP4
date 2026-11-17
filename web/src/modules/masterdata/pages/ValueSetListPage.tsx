@@ -8,7 +8,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Spin,
@@ -27,6 +26,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
+import ServerPagination from '@/components/server-list/ServerPagination';
 
 type ValueSetRow = components['schemas']['ValueSetResponse'];
 type ValueSetPage = components['schemas']['PageResponseValueSetResponse'];
@@ -127,6 +128,8 @@ function ValueSetListPage() {
   const [itemsFor, setItemsFor] = useState<ValueSetRow | null>(null);
   const [referencesFor, setReferencesFor] = useState<ValueSetRow | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
+  const [disableFor, setDisableFor] = useState<ValueSetRow | null>(null);
+  const [deleteFor, setDeleteFor] = useState<ValueSetRow | null>(null);
   const [createForm] = Form.useForm<CreateFormValues>();
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -238,28 +241,28 @@ function ValueSetListPage() {
               启用
             </Button>
           ) : (
-            <Popconfirm
-              title="确认停用该值集？"
-              description="停用后不再被新配置引用，历史引用仍可读"
-              okText="确认停用"
-              onConfirm={() => disableMutation.mutate({ id: row.id as number, version: row.version ?? 0 })}
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                setActionError(null);
+                setDisableFor(row);
+              }}
             >
-              <Button type="link" size="small">
-                停用
-              </Button>
-            </Popconfirm>
-          )}
-          <Popconfirm
-            title="确认删除该值集？"
-            description="删除将级联删除其全部值项；被引用的值集不可删除，删除后不可恢复"
-            okText="确认删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deleteMutation.mutate(row.id as number)}
-          >
-            <Button type="link" size="small" danger>
-              删除
+              停用
             </Button>
-          </Popconfirm>
+          )}
+          <Button
+            type="link"
+            size="small"
+            danger
+            onClick={() => {
+              setActionError(null);
+              setDeleteFor(row);
+            }}
+          >
+            删除
+          </Button>
         </Space>
       ),
     },
@@ -291,7 +294,9 @@ function ValueSetListPage() {
   return (
     <Card>
       {messageContextHolder}
-      <Typography.Title level={4}>值集字典</Typography.Title>
+      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+        值集字典
+      </Typography.Title>
       {!createOpen && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -335,25 +340,25 @@ function ValueSetListPage() {
         </Form.Item>
       </Form>
       <Table<ValueSetRow>
+        size="small"
         rowKey={(row) => row.id ?? row.code ?? ''}
         columns={columns}
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         locale={{ emptyText: <Empty description="暂无值集" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: (nextPage, nextPageSize) => {
-            const next = new URLSearchParams(searchParams);
-            if (nextPage > 1) next.set('page', String(nextPage));
-            else next.delete('page');
-            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-            else next.delete('pageSize');
-            setSearchParams(next);
-          },
+        pagination={false}
+      />
+      <ServerPagination
+        page={page}
+        pageSize={pageSize}
+        total={listQuery.data?.total ?? 0}
+        onChange={(nextPage, nextPageSize) => {
+          const next = new URLSearchParams(searchParams);
+          if (nextPage > 1) next.set('page', String(nextPage));
+          else next.delete('page');
+          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+          else next.delete('pageSize');
+          setSearchParams(next);
         }}
       />
 
@@ -405,6 +410,75 @@ function ValueSetListPage() {
 
       <ValueSetItemDrawer valueSet={itemsFor} onClose={() => setItemsFor(null)} />
       <ValueSetReferenceDrawer valueSet={referencesFor} onClose={() => setReferencesFor(null)} />
+
+      <ConfirmDangerModal
+        open={disableFor !== null}
+        title={
+          disableFor
+            ? `确认停用值集「${disableFor.code ?? ''} ${disableFor.name ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            停用后不再被新配置引用，历史引用仍可读。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认停用"
+        onCancel={() => {
+          setDisableFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          disableMutation.mutate({
+            id: disableFor?.id as number,
+            version: disableFor?.version ?? 0,
+          });
+          setDisableFor(null);
+        }}
+      />
+
+      <ConfirmDangerModal
+        open={deleteFor !== null}
+        title={
+          deleteFor
+            ? `确认删除值集「${deleteFor.code ?? ''} ${deleteFor.name ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            删除将级联删除其全部值项；被引用的值集不可删除，删除后不可恢复。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认删除"
+        onCancel={() => {
+          setDeleteFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          deleteMutation.mutate(deleteFor?.id as number);
+          setDeleteFor(null);
+        }}
+      />
     </Card>
   );
 }
@@ -421,6 +495,7 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
   const [itemForm] = Form.useForm<ItemFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
+  const [deleteItemFor, setDeleteItemFor] = useState<ValueSetItemRow | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const valueSetId = valueSet?.id;
@@ -527,17 +602,17 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
           <Button type="link" size="small" onClick={() => startEdit(item)}>
             编辑
           </Button>
-          <Popconfirm
-            title="确认删除该值项？"
-            description="删除后不可恢复"
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deleteMutation.mutate(item.id as number)}
+          <Button
+            type="link"
+            size="small"
+            danger
+            onClick={() => {
+              setActionError(null);
+              setDeleteItemFor(item);
+            }}
           >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </Button>
         </Space>
       ),
     },
@@ -618,6 +693,39 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
           locale={{ emptyText: <Empty description="暂无值项" /> }}
         />
       )}
+
+      <ConfirmDangerModal
+        open={deleteItemFor !== null}
+        title={
+          deleteItemFor
+            ? `确认删除值项「${deleteItemFor.itemCode ?? ''} ${deleteItemFor.itemLabel ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            删除后不可恢复；被映射定义引用的值项后端将拒绝删除。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认删除"
+        onCancel={() => {
+          setDeleteItemFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          deleteMutation.mutate(deleteItemFor?.id as number);
+          setDeleteItemFor(null);
+        }}
+      />
     </Drawer>
   );
 }

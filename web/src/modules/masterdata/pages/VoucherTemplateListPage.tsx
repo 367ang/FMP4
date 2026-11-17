@@ -8,7 +8,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Spin,
@@ -26,6 +25,9 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
+import StatusTag from '@/components/StatusTag';
+import ServerPagination from '@/components/server-list/ServerPagination';
 
 type VoucherTemplateRow = components['schemas']['VoucherTemplateResponse'];
 type VoucherTemplatePage = components['schemas']['PageResponseVoucherTemplateResponse'];
@@ -40,12 +42,6 @@ function generateRequestId(): string {
   }
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
-
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: '草稿',
-  FROZEN: '已冻结',
-  DISABLED: '已停用',
-};
 
 const FIELD_TYPE_OPTIONS = [
   { value: 'CHAR', label: '字符（CHAR）' },
@@ -171,6 +167,7 @@ function VoucherTemplateListPage() {
   const [templateForm] = Form.useForm<TemplateFormValues>();
   const [templateError, setTemplateError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
+  const [deleteFor, setDeleteFor] = useState<VoucherTemplateRow | null>(null);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -255,7 +252,8 @@ function VoucherTemplateListPage() {
       dataIndex: 'status',
       key: 'status',
       width: 100,
-      render: (value: string | undefined) => STATUS_LABELS[value ?? ''] ?? value ?? '—',
+      render: (value: string | undefined) =>
+        value ? <StatusTag status={value} /> : '—',
     },
     { title: '描述', dataIndex: 'description', key: 'description', ellipsis: true },
     {
@@ -281,17 +279,17 @@ function VoucherTemplateListPage() {
           <Button type="link" size="small" onClick={() => setFieldsFor(row)}>
             维护字段
           </Button>
-          <Popconfirm
-            title="确认删除该凭证表？"
-            description="将同时删除其全部字段行，且不可恢复"
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deleteMutation.mutate(row.id as number)}
+          <Button
+            type="link"
+            size="small"
+            danger
+            onClick={() => {
+              setActionError(null);
+              setDeleteFor(row);
+            }}
           >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </Button>
         </Space>
       ),
     },
@@ -313,7 +311,9 @@ function VoucherTemplateListPage() {
   return (
     <Card>
       {messageContextHolder}
-      <Typography.Title level={4}>凭证表定义</Typography.Title>
+      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+        凭证表定义
+      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -353,25 +353,25 @@ function VoucherTemplateListPage() {
         </Form.Item>
       </Form>
       <Table<VoucherTemplateRow>
+        size="small"
         rowKey={(row) => row.id ?? row.code ?? ''}
         columns={columns}
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         locale={{ emptyText: <Empty description="暂无凭证表" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: (nextPage, nextPageSize) => {
-            const next = new URLSearchParams(searchParams);
-            if (nextPage > 1) next.set('page', String(nextPage));
-            else next.delete('page');
-            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-            else next.delete('pageSize');
-            setSearchParams(next);
-          },
+        pagination={false}
+      />
+      <ServerPagination
+        page={page}
+        pageSize={pageSize}
+        total={listQuery.data?.total ?? 0}
+        onChange={(nextPage, nextPageSize) => {
+          const next = new URLSearchParams(searchParams);
+          if (nextPage > 1) next.set('page', String(nextPage));
+          else next.delete('page');
+          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+          else next.delete('pageSize');
+          setSearchParams(next);
         }}
       />
 
@@ -403,6 +403,39 @@ function VoucherTemplateListPage() {
       </Modal>
 
       <VoucherTemplateFieldDrawer template={fieldsFor} onClose={() => setFieldsFor(null)} />
+
+      <ConfirmDangerModal
+        open={deleteFor !== null}
+        title={
+          deleteFor
+            ? `确认删除凭证表「${deleteFor.code ?? ''} ${deleteFor.name ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            将同时删除其全部字段行，删除后不可恢复。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认删除"
+        onCancel={() => {
+          setDeleteFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          deleteMutation.mutate(deleteFor?.id as number);
+          setDeleteFor(null);
+        }}
+      />
     </Card>
   );
 }
@@ -473,6 +506,7 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
   const [editingId, setEditingId] = useState<number | null>(null);
   const [fieldError, setFieldError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
+  const [deleteFieldFor, setDeleteFieldFor] = useState<VoucherTemplateFieldRow | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
   const fieldType = Form.useWatch('fieldType', fieldForm) as string | undefined;
 
@@ -602,17 +636,17 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
           <Button type="link" size="small" onClick={() => startEdit(field)}>
             编辑
           </Button>
-          <Popconfirm
-            title="确认删除该字段行？"
-            description="删除后不可恢复"
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deleteMutation.mutate(field.id as number)}
+          <Button
+            type="link"
+            size="small"
+            danger
+            onClick={() => {
+              setActionError(null);
+              setDeleteFieldFor(field);
+            }}
           >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </Button>
         </Space>
       ),
     },
@@ -733,6 +767,39 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
           locale={{ emptyText: <Empty description="暂无字段行" /> }}
         />
       )}
+
+      <ConfirmDangerModal
+        open={deleteFieldFor !== null}
+        title={
+          deleteFieldFor
+            ? `确认删除字段行「${deleteFieldFor.fieldCode ?? ''} ${deleteFieldFor.fieldName ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            删除后不可恢复；该字段行从当前凭证表版本内容中移除。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认删除"
+        onCancel={() => {
+          setDeleteFieldFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          deleteMutation.mutate(deleteFieldFor?.id as number);
+          setDeleteFieldFor(null);
+        }}
+      />
     </Drawer>
   );
 }

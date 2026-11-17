@@ -167,7 +167,8 @@ function SamplePreviewDrawer({ configType, configId, configLabel, open, onClose 
       dataIndex: 'hit',
       key: 'hit',
       width: 80,
-      render: (hit: boolean) => (hit ? <Tag color="green">命中</Tag> : <Tag color="red">未命中</Tag>),
+      // 未命中是预览信息而非错误，用中性灰（设计规范 §7 红线：红色只表达「需要关注」）
+      render: (hit: boolean) => (hit ? <Tag color="success">命中</Tag> : <Tag color="default">未命中</Tag>),
     },
   ];
 

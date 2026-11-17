@@ -8,7 +8,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Spin,
@@ -25,6 +24,9 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
+import StatusTag from '@/components/StatusTag';
+import ServerPagination from '@/components/server-list/ServerPagination';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
@@ -42,12 +44,6 @@ function generateRequestId(): string {
   }
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
-
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: '草稿',
-  FROZEN: '已冻结',
-  DISABLED: '已停用',
-};
 
 const VALUE_METHOD_OPTIONS = [
   { value: 'SOURCE', label: '来源字段（SOURCE）' },
@@ -169,6 +165,7 @@ function MappingDefListPage() {
   const [previewFor, setPreviewFor] = useState<MappingDefRow | null>(null);
   const [mappingForm] = Form.useForm<MappingFormValues>();
   const [actionError, setActionError] = useState<ApiError | null>(null);
+  const [deleteFor, setDeleteFor] = useState<MappingDefRow | null>(null);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -265,7 +262,8 @@ function MappingDefListPage() {
       dataIndex: 'status',
       key: 'status',
       width: 100,
-      render: (value: string | undefined) => STATUS_LABELS[value ?? ''] ?? value ?? '—',
+      render: (value: string | undefined) =>
+        value ? <StatusTag status={value} /> : '—',
     },
     {
       title: '生效区间',
@@ -296,17 +294,17 @@ function MappingDefListPage() {
           <Button type="link" size="small" onClick={() => setHistoryFor(row)}>
             版本历史
           </Button>
-          <Popconfirm
-            title="确认删除该映射定义？"
-            description="将同时删除其全部映射行，且不可恢复"
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deleteMutation.mutate(row.id as number)}
+          <Button
+            type="link"
+            size="small"
+            danger
+            onClick={() => {
+              setActionError(null);
+              setDeleteFor(row);
+            }}
           >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </Button>
         </Space>
       ),
     },
@@ -328,7 +326,9 @@ function MappingDefListPage() {
   return (
     <Card>
       {messageContextHolder}
-      <Typography.Title level={4}>映射定义</Typography.Title>
+      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+        映射定义
+      </Typography.Title>
       {!formOpen && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -368,25 +368,25 @@ function MappingDefListPage() {
         </Form.Item>
       </Form>
       <Table<MappingDefRow>
+        size="small"
         rowKey={(row) => row.id ?? row.code ?? ''}
         columns={columns}
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         locale={{ emptyText: <Empty description="暂无映射定义" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: (nextPage, nextPageSize) => {
-            const next = new URLSearchParams(searchParams);
-            if (nextPage > 1) next.set('page', String(nextPage));
-            else next.delete('page');
-            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-            else next.delete('pageSize');
-            setSearchParams(next);
-          },
+        pagination={false}
+      />
+      <ServerPagination
+        page={page}
+        pageSize={pageSize}
+        total={listQuery.data?.total ?? 0}
+        onChange={(nextPage, nextPageSize) => {
+          const next = new URLSearchParams(searchParams);
+          if (nextPage > 1) next.set('page', String(nextPage));
+          else next.delete('page');
+          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+          else next.delete('pageSize');
+          setSearchParams(next);
         }}
       />
 
@@ -427,6 +427,39 @@ function MappingDefListPage() {
         configLabel={previewFor ? `${previewFor.code ?? ''} ${previewFor.name ?? ''}` : undefined}
         open={previewFor !== null}
         onClose={() => setPreviewFor(null)}
+      />
+
+      <ConfirmDangerModal
+        open={deleteFor !== null}
+        title={
+          deleteFor
+            ? `确认删除映射定义「${deleteFor.code ?? ''} ${deleteFor.name ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            将同时删除其全部映射行，删除后不可恢复。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认删除"
+        onCancel={() => {
+          setDeleteFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          deleteMutation.mutate(deleteFor?.id as number);
+          setDeleteFor(null);
+        }}
       />
     </Card>
   );
@@ -488,6 +521,7 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
   const [itemForm] = Form.useForm<ItemFormValues>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [itemError, setItemError] = useState<ApiError | null>(null);
+  const [deleteItemFor, setDeleteItemFor] = useState<MappingItemRow | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -625,17 +659,17 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
           <Button type="link" size="small" onClick={() => startEdit(item)}>
             编辑
           </Button>
-          <Popconfirm
-            title="确认删除该映射行？"
-            description="删除后不可恢复"
-            okText="删除"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deleteMutation.mutate(item.id as number)}
+          <Button
+            type="link"
+            size="small"
+            danger
+            onClick={() => {
+              setActionError(null);
+              setDeleteItemFor(item);
+            }}
           >
-            <Button type="link" size="small" danger>
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </Button>
         </Space>
       ),
     },
@@ -781,6 +815,39 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
           locale={{ emptyText: <Empty description="暂无映射行" /> }}
         />
       )}
+
+      <ConfirmDangerModal
+        open={deleteItemFor !== null}
+        title={
+          deleteItemFor
+            ? `确认删除映射行「${deleteItemFor.targetField ?? ''}」？`
+            : ''
+        }
+        impact={
+          <>
+            删除后不可恢复；该映射行从当前版本内容中移除。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认删除"
+        onCancel={() => {
+          setDeleteItemFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          deleteMutation.mutate(deleteItemFor?.id as number);
+          setDeleteItemFor(null);
+        }}
+      />
     </Drawer>
   );
 }
