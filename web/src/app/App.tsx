@@ -26,6 +26,7 @@ const FONT_FAMILY =
  * antd 5 双主题映射（设计规范 §12）：
  * 亮 = defaultAlgorithm + #0070f3；暗 = darkAlgorithm + #5e6ad2；
  * 背景与圆角对齐 §4 token（--bg / --panel / --radius 双值）。
+ * 组件级 token 用 global.css 的 CSS 变量透传（§6 密度、§8 表格/导航模式），亮暗自动切换。
  */
 function ThemedApp() {
   const { theme } = useTheme();
@@ -42,6 +43,27 @@ function ThemedApp() {
         colorBgLayout: isDark ? '#08090a' : '#ffffff',
         colorBgContainer: isDark ? '#0f1011' : '#ffffff',
         colorBgElevated: isDark ? '#0f1011' : '#ffffff',
+      },
+      components: {
+        Table: {
+          cellFontSize: 13,
+          cellFontSizeSM: 13,
+          headerBg: 'transparent',
+          borderColor: 'var(--border)',
+          rowHoverBg: 'var(--bg-subtle)',
+        },
+        Menu: {
+          fontSize: 13,
+          itemBg: 'var(--bg-subtle)',
+          itemHoverBg: 'var(--grid-line)',
+          itemSelectedBg: 'var(--panel)',
+          itemSelectedColor: 'var(--fg)',
+        },
+        Layout: {
+          siderBg: 'var(--bg-subtle)',
+          headerBg: 'var(--bg)',
+          bodyBg: 'var(--bg)',
+        },
       },
     }),
     [isDark],

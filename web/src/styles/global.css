@@ -106,3 +106,8 @@ body {
 .num {
   font-variant-numeric: tabular-nums;
 }
+
+/* antd 表头字号（设计规范 §5）：表头/辅助 12px */
+.ant-table-thead > tr > th {
+  font-size: 12px;
+}

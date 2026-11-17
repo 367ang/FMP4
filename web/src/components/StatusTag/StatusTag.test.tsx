@@ -5,11 +5,12 @@ import StatusTag from './StatusTag';
 import { STATUS_DICTIONARY } from './statusDictionary';
 
 describe('StatusTag（全局状态字典 §7）', () => {
-  it('按内置字典展示文案与语义色：已记账为 success', () => {
+  it('按内置字典展示文案与语义色：已记账为 success，胶囊形', () => {
     render(<StatusTag status="GENERATED" />);
     const tag = screen.getByText('已记账');
     expect(tag).toBeInTheDocument();
     expect(tag.className).toContain('ant-tag-success');
+    expect(tag).toHaveStyle({ borderRadius: '999px' });
   });
 
   it('红线：已红冲用中性灰，不用危险色（§7）', () => {

@@ -15,7 +15,8 @@ export interface StatusTagProps {
 
 function StatusTag({ status }: StatusTagProps) {
   const meta = STATUS_DICTIONARY[status];
-  return <Tag color={meta?.color ?? 'default'}>{meta?.label ?? status}</Tag>;
+  // 胶囊形徽章（reference.html .badge：border-radius 999px）
+  return <Tag color={meta?.color ?? 'default'} style={{ borderRadius: 999 }}>{meta?.label ?? status}</Tag>;
 }
 
 export default StatusTag;

@@ -107,15 +107,34 @@ function AppLayout() {
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Sider theme="light" width={208} style={{ borderInlineEnd: '1px solid var(--border)' }}>
+        {/* 品牌区（reference.html .brand）：28px brand-mark + 13px 品牌名 */}
         <div
           style={{
             height: 48,
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
+            gap: 10,
+            paddingInline: 16,
           }}
         >
-          <Typography.Text strong style={{ fontSize: 16 }}>
+          <span
+            style={{
+              width: 28,
+              height: 28,
+              flex: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 'var(--radius)',
+              background: 'var(--fg)',
+              color: 'var(--bg)',
+              fontSize: 14,
+              fontWeight: 600,
+            }}
+          >
+            F4
+          </span>
+          <Typography.Text strong style={{ fontSize: 13 }}>
             FMP4 会计中台
           </Typography.Text>
         </div>
@@ -134,7 +153,6 @@ function AppLayout() {
       <Layout>
         <Header
           style={{
-            background: 'var(--panel)',
             paddingInline: 24,
             display: 'flex',
             alignItems: 'center',
@@ -171,7 +189,10 @@ function AppLayout() {
           </Space>
         </Header>
         <Content style={{ padding: 24 }}>
-          <Breadcrumb items={buildBreadcrumbItems(location.pathname)} style={{ marginBottom: 16 }} />
+          <Breadcrumb
+            items={buildBreadcrumbItems(location.pathname)}
+            style={{ marginBottom: 16, fontSize: 13 }}
+          />
           <Outlet />
         </Content>
       </Layout>
