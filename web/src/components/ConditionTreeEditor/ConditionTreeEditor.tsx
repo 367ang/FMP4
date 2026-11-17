@@ -1,5 +1,5 @@
 import { Button, Card, Empty, Input, Radio, Select, Space, Typography } from 'antd';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import type {
   ConditionFieldMeta,
@@ -104,6 +104,12 @@ function fieldOptionLabel(field: ConditionFieldMeta): string {
   return note ? `${field.fieldName} · ${note}` : field.fieldName;
 }
 
+/** 组逻辑徽章语义色（reference .ctree-op：AND=info、OR=warning，文字始终可见） */
+const LOGIC_BADGE_STYLE: Record<ConditionLogic, CSSProperties> = {
+  AND: { color: 'var(--info)', background: 'var(--info-bg)', border: '1px solid var(--info-bd)' },
+  OR: { color: 'var(--warning)', background: 'var(--warning-bg)', border: '1px solid var(--warning-bd)' },
+};
+
 interface Handlers {
   addLeaf: (path: number[]) => void;
   addGroup: (path: number[]) => void;
@@ -160,6 +166,20 @@ function GroupView({
         }
       >
         <Space wrap style={{ marginBottom: 8 }}>
+          <span
+            data-testid="logic-badge"
+            style={{
+              display: 'inline-flex',
+              padding: '1px 8px',
+              borderRadius: 'var(--radius)',
+              fontSize: 11,
+              fontWeight: 600,
+              letterSpacing: '0.05em',
+              ...LOGIC_BADGE_STYLE[node.logic],
+            }}
+          >
+            {node.logic}
+          </span>
           <Typography.Text type="secondary">组内逻辑</Typography.Text>
           <Radio.Group
             size="small"
@@ -287,7 +307,11 @@ function LeafView({
             <Select
               size="small"
               placeholder="选择操作符"
-              style={{ minWidth: 120 }}
+              style={{
+                minWidth: 120,
+                fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+                fontSize: 12,
+              }}
               value={node.operator}
               disabled={disabled}
               options={operatorOptions}
@@ -331,7 +355,7 @@ function ValueEditor({
             data-testid="value-min"
             size="small"
             placeholder="最小值"
-            style={{ width: 120 }}
+            style={{ width: 120, fontVariantNumeric: 'tabular-nums' }}
             value={min}
             disabled={disabled}
             onChange={(e) => setValue([e.target.value, max].join(','))}
@@ -341,7 +365,7 @@ function ValueEditor({
             data-testid="value-max"
             size="small"
             placeholder="最大值"
-            style={{ width: 120 }}
+            style={{ width: 120, fontVariantNumeric: 'tabular-nums' }}
             value={max}
             disabled={disabled}
             onChange={(e) => setValue([min, e.target.value].join(','))}
@@ -359,7 +383,7 @@ function ValueEditor({
             mode="tags"
             size="small"
             placeholder="输入值后回车"
-            style={{ minWidth: 220 }}
+            style={{ minWidth: 220, fontVariantNumeric: 'tabular-nums' }}
             value={(node.value ?? '').split(',').filter(Boolean)}
             disabled={disabled}
             onChange={(values: string[]) => setValue(values.join(','))}
@@ -384,7 +408,7 @@ function ValueEditor({
           data-testid="value-single"
           size="small"
           placeholder="条件值"
-          style={{ width: 160 }}
+          style={{ width: 160, fontVariantNumeric: 'tabular-nums' }}
           value={node.value ?? ''}
           disabled={disabled}
           onChange={(e) => setValue(e.target.value)}

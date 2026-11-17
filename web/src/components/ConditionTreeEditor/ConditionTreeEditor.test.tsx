@@ -80,10 +80,13 @@ describe('ConditionTreeEditor 嵌套编辑', { timeout: 20000 }, () => {
     render(<Harness />);
 
     const root = screen.getByTestId('condition-tree');
+    // 组逻辑徽章（AND=info/OR=warning，文字始终可见）跟随 logic 展示
+    expect(within(root).getByTestId('logic-badge')).toHaveTextContent('AND');
     // AntD 单选按钮的原生 input 设置了 pointer-events:none，用 fireEvent 直接触发
     fireEvent.click(within(root).getByRole('radio', { name: '或（OR）' }));
 
     expect(treeOut().logic).toBe('OR');
+    expect(within(root).getByTestId('logic-badge')).toHaveTextContent('OR');
   });
 });
 
