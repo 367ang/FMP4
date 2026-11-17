@@ -59,6 +59,20 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 - 带 `disable-model-invocation: true` 的技能（见各 `SKILL.md` frontmatter）只能由用户显式调用，模型不得自动触发。
 - Claude Code 不读取 `.agents/skills`；如需在 Claude Code 中使用，由用户自行处理 `.claude/skills` 的链接或副本。
 
+## Agent skills
+
+### Issue tracker
+
+本仓库的 issue 跟踪于 GitHub Issues（`367ang/FMP4`），技能通过 `gh` CLI 读写。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+分诊使用五个默认标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+单上下文布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents/domain.md`。
+
 ## 后端规则
 
 ### 模块边界（ArchUnit 强制）
@@ -140,7 +154,7 @@ cd web && pnpm lint && pnpm typecheck && pnpm test        # ESLint / 类型检�
 - 提交信息遵循 **Conventional Commits**（`feat:`、`fix:`、`docs:`、`refactor:` 等），中文描述。
 - 主分支保持可构建、可发布；功能使用短生命周期分支 + Pull Request；核心账务 PR 至少由后端负责人评审。
 - 配置发布与代码发布分离：接口、事件和会计规则通过产品内版本冻结交付，不以直接改生产库代替。
-- 远程推送由人工确认和发起,不要自动 GIT PUSH。
+- 不自动 git push,必须由人工确认后发起,但可以自动 git commit。
 
 ## 代码风格
 
