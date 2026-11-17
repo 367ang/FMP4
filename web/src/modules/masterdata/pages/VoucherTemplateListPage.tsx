@@ -27,6 +27,7 @@ import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import StatusTag from '@/components/StatusTag';
+import ServerPagination from '@/components/server-list/ServerPagination';
 
 type VoucherTemplateRow = components['schemas']['VoucherTemplateResponse'];
 type VoucherTemplatePage = components['schemas']['PageResponseVoucherTemplateResponse'];
@@ -310,7 +311,9 @@ function VoucherTemplateListPage() {
   return (
     <Card>
       {messageContextHolder}
-      <Typography.Title level={4}>凭证表定义</Typography.Title>
+      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+        凭证表定义
+      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -356,20 +359,19 @@ function VoucherTemplateListPage() {
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         locale={{ emptyText: <Empty description="暂无凭证表" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: (nextPage, nextPageSize) => {
-            const next = new URLSearchParams(searchParams);
-            if (nextPage > 1) next.set('page', String(nextPage));
-            else next.delete('page');
-            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-            else next.delete('pageSize');
-            setSearchParams(next);
-          },
+        pagination={false}
+      />
+      <ServerPagination
+        page={page}
+        pageSize={pageSize}
+        total={listQuery.data?.total ?? 0}
+        onChange={(nextPage, nextPageSize) => {
+          const next = new URLSearchParams(searchParams);
+          if (nextPage > 1) next.set('page', String(nextPage));
+          else next.delete('page');
+          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+          else next.delete('pageSize');
+          setSearchParams(next);
         }}
       />
 

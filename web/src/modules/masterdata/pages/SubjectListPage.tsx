@@ -536,7 +536,9 @@ function SubjectListPage() {
     return (
         <Card>
             {messageContextHolder}
-            <Typography.Title level={4}>科目管理</Typography.Title>
+            <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+                科目管理
+            </Typography.Title>
             <Form<FilterValues>
                 layout="inline"
                 onFinish={handleSearch}

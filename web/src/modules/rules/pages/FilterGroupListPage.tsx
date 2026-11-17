@@ -38,6 +38,7 @@ import {
   OPERATOR_LABELS,
 } from '@/components/ConditionTreeEditor';
 import StatusTag from '@/components/StatusTag';
+import ServerPagination from '@/components/server-list/ServerPagination';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
@@ -492,7 +493,9 @@ function FilterGroupListPage() {
   return (
     <Card>
       {messageContextHolder}
-      <Typography.Title level={4}>条件组配置</Typography.Title>
+      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+        条件组配置
+      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -545,20 +548,19 @@ function FilterGroupListPage() {
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         locale={{ emptyText: <Empty description="暂无条件组" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: (nextPage, nextPageSize) => {
-            const next = new URLSearchParams(searchParams);
-            if (nextPage > 1) next.set('page', String(nextPage));
-            else next.delete('page');
-            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-            else next.delete('pageSize');
-            setSearchParams(next);
-          },
+        pagination={false}
+      />
+      <ServerPagination
+        page={page}
+        pageSize={pageSize}
+        total={listQuery.data?.total ?? 0}
+        onChange={(nextPage, nextPageSize) => {
+          const next = new URLSearchParams(searchParams);
+          if (nextPage > 1) next.set('page', String(nextPage));
+          else next.delete('page');
+          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+          else next.delete('pageSize');
+          setSearchParams(next);
         }}
       />
 

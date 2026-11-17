@@ -27,6 +27,7 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
+import ServerPagination from '@/components/server-list/ServerPagination';
 
 type ValueSetRow = components['schemas']['ValueSetResponse'];
 type ValueSetPage = components['schemas']['PageResponseValueSetResponse'];
@@ -293,7 +294,9 @@ function ValueSetListPage() {
   return (
     <Card>
       {messageContextHolder}
-      <Typography.Title level={4}>值集字典</Typography.Title>
+      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+        值集字典
+      </Typography.Title>
       {!createOpen && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -343,20 +346,19 @@ function ValueSetListPage() {
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         locale={{ emptyText: <Empty description="暂无值集" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 条`,
-          onChange: (nextPage, nextPageSize) => {
-            const next = new URLSearchParams(searchParams);
-            if (nextPage > 1) next.set('page', String(nextPage));
-            else next.delete('page');
-            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-            else next.delete('pageSize');
-            setSearchParams(next);
-          },
+        pagination={false}
+      />
+      <ServerPagination
+        page={page}
+        pageSize={pageSize}
+        total={listQuery.data?.total ?? 0}
+        onChange={(nextPage, nextPageSize) => {
+          const next = new URLSearchParams(searchParams);
+          if (nextPage > 1) next.set('page', String(nextPage));
+          else next.delete('page');
+          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+          else next.delete('pageSize');
+          setSearchParams(next);
         }}
       />
 
