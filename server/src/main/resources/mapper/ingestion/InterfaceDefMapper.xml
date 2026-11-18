@@ -82,7 +82,7 @@
     </select>
 
     <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条）。
-         status 仅由发布/停用专用端点变更（P3-07），不出现在 SET 中。 -->
+         status 仅由下方 updateStatus 专用 CAS（发布/解冻/停用端点，P3-07）变更，不出现在本语句 SET 中。 -->
     <update id="update" parameterType="com.fmp.accounting.ingestion.domain.InterfaceDef">
         UPDATE interface_def
         SET code        = #{code},
@@ -92,6 +92,18 @@
             updated_at  = now()
         WHERE id = #{id}
           AND row_version = #{rowVersion}
+    </update>
+
+    <!-- 状态迁移专用 CAS：前置状态 + row_version 条件更新，影响行数 0 → service 转 409（账务红线第 5 条）。
+         发布 DRAFT→FROZEN；解冻 FROZEN→DRAFT / DISABLED→DRAFT（原地迁移，不新建行）；停用 FROZEN→DISABLED。 -->
+    <update id="updateStatus">
+        UPDATE interface_def
+        SET status     = #{toStatus},
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+          AND status = #{fromStatus}
     </update>
 
     <delete id="deleteById">

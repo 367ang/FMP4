@@ -121,7 +121,11 @@ class ModuleBoundaryTest {
     /** 各模块允许依赖的业务模块集合（shared 始终允许，不在此列）。 */
     private static String[] allowedTargets(String module) {
         return switch (module) {
-            case "iam", "ingestion", "audit" -> new String[0];
+            case "iam" -> new String[0];
+            // 数据引擎配置侧（P3-07）：发布经 rule 通用快照服务写 rule_release 快照（表所有权在 rule），
+            // 字段行值集引用校验经 masterdata 只读服务，导入动作经 audit 服务/注解留痕——均只调他方 service 层
+            case "ingestion" -> new String[]{"rule", "masterdata", "audit"};
+            case "audit" -> new String[0];
             case "masterdata" -> new String[]{"rule"}; // 引用约束：值集删除前查 rule 引用
             case "rule" -> new String[]{"masterdata"}; // 引擎引用主数据
             case "accounting" -> new String[]{"rule", "masterdata", "posting"}; // 规则匹配 + 凭证投影

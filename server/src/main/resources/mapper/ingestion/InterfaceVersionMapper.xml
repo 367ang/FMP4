@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.InterfaceVersionMapper">
+
+    <!-- InterfaceVersion 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="interfaceVersionMap" type="com.fmp.accounting.ingestion.domain.InterfaceVersion">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="interface_id" javaType="java.lang.Long"/>
+            <arg column="version_no" javaType="java.lang.Integer"/>
+            <arg column="content_json" javaType="java.lang.String"/>
+            <arg column="content_hash" javaType="java.lang.String"/>
+            <arg column="operator" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, interface_id, version_no, content_json, content_hash, operator, created_at
+    </sql>
+
+    <!-- InterfaceVersion 为 record，无 setter，主键由序列生成且插入后按接口重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.ingestion.domain.InterfaceVersion">
+        INSERT INTO interface_version (
+            interface_id, version_no, content_json, content_hash, operator
+        ) VALUES (
+            #{interfaceId},
+            #{versionNo},
+            #{contentJson}::jsonb,
+            #{contentHash},
+            #{operator}
+        )
+    </insert>
+
+    <select id="selectByInterfaceId" resultMap="interfaceVersionMap">
+        SELECT <include refid="baseColumns"/>
+        FROM interface_version
+        WHERE interface_id = #{interfaceId}
+        ORDER BY version_no DESC
+    </select>
+
+    <select id="selectMaxVersionNo" resultType="java.lang.Integer">
+        SELECT MAX(version_no)
+        FROM interface_version
+        WHERE interface_id = #{interfaceId}
+    </select>
+
+</mapper>

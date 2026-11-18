@@ -64,6 +64,19 @@ public interface InterfaceDefMapper {
     int update(InterfaceDef interfaceDef);
 
     /**
+     * 状态迁移 CAS（P3-07 发布/解冻/停用，账务红线第 5 条）：
+     * {@code WHERE id = ? AND row_version = ? AND status = ?}，成功则
+     * {@code status} 迁移为目标状态且 {@code row_version + 1}。
+     * 影响行数为 0 表示版本冲突或前置状态不符（由 service 转 409）。
+     *
+     * @return 影响行数（0 或 1）
+     */
+    int updateStatus(@Param("id") Long id,
+                     @Param("rowVersion") Long rowVersion,
+                     @Param("fromStatus") String fromStatus,
+                     @Param("toStatus") String toStatus);
+
+    /**
      * 物理删除（service 层先删字段行再删头，引用约束在后续票补齐）。
      *
      * @return 影响行数（0 或 1）

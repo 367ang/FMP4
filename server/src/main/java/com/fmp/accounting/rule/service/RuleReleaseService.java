@@ -1,9 +1,5 @@
 package com.fmp.accounting.rule.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fmp.accounting.masterdata.domain.ValueSet;
 import com.fmp.accounting.masterdata.domain.ValueSetItem;
 import com.fmp.accounting.masterdata.service.ValueSetReadService;
@@ -20,15 +16,12 @@ import com.fmp.accounting.rule.infra.MappingDefMapper;
 import com.fmp.accounting.rule.infra.MappingItemMapper;
 import com.fmp.accounting.rule.infra.ReleaseMapper;
 import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.support.CanonicalJson;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +41,8 @@ import java.util.stream.Collectors;
  * mapping_def 依赖 value_set 头+值项）；解冻即状态 FROZEN→DRAFT（CAS），不新建行。
  *
  * <p>{@code content_hash} 为 content_json 规范序列化（Map 键有序 + 列表稳定排序）后的
- * SHA-256 十六进制 64 字符，同内容可复现（账务红线第 4/8 条）；状态迁移均走
+ * SHA-256 十六进制 64 字符，同内容可复现（账务红线第 4/8 条）；序列化与哈希走
+ * {@link CanonicalJson} 单源（P3-07 重构收敛，行为不变）；状态迁移均走
  * 前置状态 + {@code row_version} 条件更新（账务红线第 5 条）。
  *
  * <p>运行时不得回查“当前最新”：本票只提供冻结/解冻/查询 API，P3/P4 执行批次显式引用 release_id。
@@ -68,14 +62,6 @@ public class RuleReleaseService {
 
     /** 无登录上下文时的操作人缺省值 */
     private static final String DEFAULT_OPERATOR = "system";
-
-    /**
-     * 规范 JSON 序列化器：启用 Map 键排序；配合 {@link LinkedHashMap} 固定键顺序与稳定列表排序，
-     * 保证同一内容序列化字节稳定（content_hash 可复现）。
-     */
-    private static final ObjectMapper CANONICAL_JSON = JsonMapper.builder()
-            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-            .build();
 
     private final FilterGroupMapper filterGroupMapper;
     private final FilterConditionMapper filterConditionMapper;
@@ -177,11 +163,11 @@ public class RuleReleaseService {
         SortedSet<String> fieldNames = new TreeSet<>();
         Map<String, Object> content = buildGroupContent(group, fieldNames);
 
-        String contentJson = toCanonical(content);
-        String dependencyJson = toCanonical(buildGroupDependency(fieldNames));
+        String contentJson = CanonicalJson.serialize(content);
+        String dependencyJson = CanonicalJson.serialize(buildGroupDependency(fieldNames));
         int versionNo = nextVersion("filter_group", configId);
         Release release = new Release(null, "filter_group", configId, versionNo,
-                contentJson, sha256(contentJson), dependencyJson,
+                contentJson, CanonicalJson.sha256Hex(contentJson), dependencyJson,
                 group.effectiveFrom(), group.effectiveTo(), operator, null);
 
         int rows = filterGroupMapper.updateStatus(configId, group.rowVersion(), DRAFT, FROZEN);
@@ -249,11 +235,11 @@ public class RuleReleaseService {
 
         List<MappingItem> items = mappingItemMapper.selectByMappingId(configId);
 
-        String contentJson = toCanonical(buildMappingContent(def, items));
-        String dependencyJson = toCanonical(buildMappingDependency(items));
+        String contentJson = CanonicalJson.serialize(buildMappingContent(def, items));
+        String dependencyJson = CanonicalJson.serialize(buildMappingDependency(items));
         int versionNo = nextVersion("mapping_def", configId);
         Release release = new Release(null, "mapping_def", configId, versionNo,
-                contentJson, sha256(contentJson), dependencyJson,
+                contentJson, CanonicalJson.sha256Hex(contentJson), dependencyJson,
                 def.effectiveFrom(), def.effectiveTo(), operator, null);
 
         int rows = mappingDefMapper.updateStatus(configId, def.rowVersion(), DRAFT, FROZEN);
@@ -398,29 +384,6 @@ public class RuleReleaseService {
 
     private static String localDateText(java.time.LocalDate date) {
         return date == null ? null : date.toString();
-    }
-
-    /**
-     * 规范序列化：Map 键排序 + 固定键顺序 + 稳定列表顺序，同一内容产出同一字节串。
-     */
-    private static String toCanonical(Object value) {
-        try {
-            return CANONICAL_JSON.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("发布快照 JSON 序列化失败", e);
-        }
-    }
-
-    /**
-     * SHA-256 十六进制 64 字符（小写）。
-     */
-    private static String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 算法不可用", e);
-        }
     }
 
     private static ReleaseResponse toResponse(Release release) {
