@@ -21,9 +21,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * P1-03-d：上游 HMAC-SHA256 认证过滤器测试。
+ * P1-03-d：上游 HMAC-SHA256 认证过滤器测试（P3-08 追加最小接口权限用例）。
  *
- * <p>覆盖：签名错误拒绝、重放（同 nonce）拒绝、时间戳超窗拒绝、正确签名通过。
+ * <p>覆盖：签名错误拒绝、重放（同 nonce）拒绝、时间戳超窗拒绝、越权接口 403、
+ * 正确签名通过（到达业务层：真实接收端点对不存在接口返回 404，证明过滤器放行）。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -40,6 +41,8 @@ class UpstreamHmacAuthFilterTest {
         r.add("spring.data.redis.host", () -> "127.0.0.1");
         r.add("spring.data.redis.port", () -> "6379");
         r.add("iam.upstream.clients.demo-client", () -> SECRET);
+        // P3-08 最小接口权限：demo-client 仅允许 PAY_ORDER（其余接口 403）
+        r.add("iam.upstream.client-interfaces.demo-client", () -> "PAY_ORDER");
     }
 
     @Autowired
@@ -49,22 +52,43 @@ class UpstreamHmacAuthFilterTest {
     private NonceReplayGuard nonceReplayGuard;
 
     @Test
-    void 正确签名应通过并返回202() throws Exception {
+    void 正确签名应通过认证并到达业务层() throws Exception {
         String ts = String.valueOf(Instant.now().getEpochSecond());
         String nonce = UUID.randomUUID().toString();
         String bodyHash = HmacSignatureService.sha256Hex(BODY.getBytes());
         String sig = HmacSignatureService.sign(SECRET, CLIENT_ID, ts, nonce, "POST", PATH, bodyHash);
 
+        // P3-08 真实接收端点接管：接口不存在 → 404（业务层错误而非 401，证明 HMAC 过滤器已放行）
         mvc.perform(post(PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Client-Id", CLIENT_ID)
                         .header("X-Timestamp", ts)
                         .header("X-Nonce", nonce)
                         .header("X-Signature", sig)
+                        .header("Idempotency-Key", "filter-test-" + UUID.randomUUID())
                         .content(BODY))
-                .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.accepted").value(true))
-                .andExpect(jsonPath("$.clientId").value(CLIENT_ID));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ING_INTERFACE_NOT_FOUND"));
+    }
+
+    @Test
+    void 未授权接口应返回403() throws Exception {
+        // demo-client 允许列表仅 PAY_ORDER：其他接口认证通过仍 403（最小接口权限）
+        String path = "/api/v1/ingestion/OTHER_INTERFACE/records";
+        String ts = String.valueOf(Instant.now().getEpochSecond());
+        String nonce = UUID.randomUUID().toString();
+        String bodyHash = HmacSignatureService.sha256Hex(BODY.getBytes());
+        String sig = HmacSignatureService.sign(SECRET, CLIENT_ID, ts, nonce, "POST", path, bodyHash);
+
+        mvc.perform(post(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Client-Id", CLIENT_ID)
+                        .header("X-Timestamp", ts)
+                        .header("X-Nonce", nonce)
+                        .header("X-Signature", sig)
+                        .content(BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("UPSTREAM_INTERFACE_FORBIDDEN"));
     }
 
     @Test
@@ -92,15 +116,16 @@ class UpstreamHmacAuthFilterTest {
         String bodyHash = HmacSignatureService.sha256Hex(BODY.getBytes());
         String sig = HmacSignatureService.sign(SECRET, CLIENT_ID, ts, nonce, "POST", PATH, bodyHash);
 
-        // 第一次：通过（占位 nonce）
+        // 第一次：通过过滤器（nonce 占位；业务层对不存在接口返回 404）
         mvc.perform(post(PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Client-Id", CLIENT_ID)
                         .header("X-Timestamp", ts)
                         .header("X-Nonce", nonce)
                         .header("X-Signature", sig)
+                        .header("Idempotency-Key", "replay-test-" + UUID.randomUUID())
                         .content(BODY))
-                .andExpect(status().isAccepted());
+                .andExpect(status().isNotFound());
 
         // 第二次：同 nonce 重放，应被拒绝
         mvc.perform(post(PATH)
