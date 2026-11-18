@@ -634,6 +634,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/interfaces/{id}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 解冻接口回草稿
+         * @description 状态 CAS 原地迁移 FROZEN→DRAFT 或 DISABLED→DRAFT（停用接口重新编辑的唯一路径），不新建行，历史内容由发布版本快照保留；未发布/未停用或版本冲突返回 409。
+         */
+        post: operations["unfreeze_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interfaces/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发布接口
+         * @description 发布前执行全量校验（字段完整性、业务唯一键、值集引用），未通过返回 422 与 details.errors 明细；生成不可变 interface_version（版本号递增、内容哈希）与 rule_release 跨模块快照，状态 CAS 迁移 DRAFT→FROZEN；重复发布或非 DRAFT 返回 409。
+         */
+        post: operations["publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/interfaces/{id}/fields": {
         parameters: {
             query?: never;
@@ -652,6 +692,46 @@ export interface paths {
          * @description 同接口内 fieldCode 唯一、业务唯一键序号唯一，冲突返回 409。
          */
         post: operations["addField_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interfaces/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 停用接口
+         * @description 状态 CAS 迁移 FROZEN→DISABLED，停用后不再被上游接收选择；仅已发布接口可停用。
+         */
+        post: operations["disable_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interfaces/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 导入配置模板为新草稿
+         * @description 校验模板格式版本与内容哈希（不一致按篡改拒绝 422）、执行发布前全量校验；导入一律生成新草稿：code 已存在返回 409 不覆盖，新 code 直接建 DRAFT；成功后记录审计日志。
+         */
+        post: operations["importTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -837,7 +917,7 @@ export interface paths {
          * 下载科目初始化导入模板
          * @description 返回 UTF-8 CSV 模板：以 # 开头的列说明行 + 表头行；导入时忽略 # 行与表头行。
          */
-        get: operations["importTemplate"];
+        get: operations["importTemplate_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -858,6 +938,46 @@ export interface paths {
          * @description 按 configType/configId 返回全部快照（version_no 倒序），首项为最新冻结快照（当前生效版本）。
          */
         get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interfaces/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询接口发布版本历史
+         * @description 返回全部发布版本（version_no 倒序），首项为当前生效版本；内容快照只读。
+         */
+        get: operations["versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interfaces/{id}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 导出接口配置模板
+         * @description 返回 templateVersion/interface（头 + 全部字段行）/contentHash（对 interface 内容按规范序列化计算 SHA-256）；发布内容导出后可在其他编码下导入重建草稿。
+         */
+        get: operations["template"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2748,6 +2868,53 @@ export interface components {
              */
             requestId: string;
         };
+        /** @description 接口发布动作命令 */
+        InterfaceReleaseActionRequest: {
+            /**
+             * @description 操作人（空按 system 处理）
+             * @example zhangsan
+             */
+            operator?: string;
+        };
+        /** @description 接口发布版本（不可变，version_no 同接口内递增） */
+        InterfaceVersionResponse: {
+            /**
+             * Format: int64
+             * @description 版本主键
+             * @example 1
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 接口 ID
+             * @example 1
+             */
+            interfaceId?: number;
+            /**
+             * Format: int32
+             * @description 版本号（同接口内从 1 递增）
+             * @example 1
+             */
+            versionNo?: number;
+            /** @description 内容快照 JSON（头定义 + 全部字段行） */
+            contentJson?: string;
+            /**
+             * @description 内容哈希（规范序列化后 SHA-256 十六进制 64 字符）
+             * @example 3f1a…（64 位）
+             */
+            contentHash?: string;
+            /**
+             * @description 发布操作人
+             * @example system
+             */
+            operator?: string;
+            /**
+             * Format: date-time
+             * @description 发布时间（ISO 8601）
+             * @example 2026-11-18T00:30:01+08:00
+             */
+            createdAt?: string;
+        };
         /** @description 接口字段行创建命令 */
         InterfaceFieldDefCreateRequest: {
             /**
@@ -2814,6 +2981,98 @@ export interface components {
              * @example req-20261118-0002
              */
             requestId: string;
+        };
+        /** @description 配置模板字段行 */
+        InterfaceTemplateField: {
+            /**
+             * @description 字段编码（同接口内唯一）
+             * @example bizNo
+             */
+            fieldCode: string;
+            /**
+             * @description 字段名称
+             * @example 业务单号
+             */
+            fieldName: string;
+            /**
+             * @description 头/行范围：HEADER/LINE
+             * @example LINE
+             */
+            scope: string;
+            /**
+             * @description 值类型：CHAR/NUMBER/DECIMAL/DATE/BOOLEAN
+             * @example CHAR
+             */
+            fieldType: string;
+            /**
+             * @description 是否必输
+             * @example true
+             */
+            required?: boolean;
+            /**
+             * Format: int32
+             * @description 字段长度（仅 CHAR/NUMBER）
+             * @example 64
+             */
+            length?: number;
+            /**
+             * Format: int32
+             * @description 小数位数（仅 DECIMAL）
+             * @example 2
+             */
+            precision?: number;
+            /**
+             * @description 枚举值集编码（引用 value_set.code，仅 CHAR）
+             * @example PAY_DIRECTION
+             */
+            valueSetCode?: string;
+            /**
+             * @description 是否参与业务唯一键
+             * @example true
+             */
+            uniqueKeyFlag?: boolean;
+            /**
+             * Format: int32
+             * @description 业务唯一键序号（1 起，不参与时为空）
+             * @example 1
+             */
+            uniqueKeyOrder?: number;
+            /**
+             * Format: int32
+             * @description 显示顺序
+             * @example 10
+             */
+            displayOrder?: number;
+        };
+        /** @description 配置模板导入命令 */
+        InterfaceTemplateImportRequest: {
+            /**
+             * Format: int32
+             * @description 模板格式版本（当前支持 1）
+             * @example 1
+             */
+            templateVersion: number;
+            /** @description 接口内容（头 + 全部字段行） */
+            interface: components["schemas"]["InterfaceTemplateInterface"];
+            /** @description 导出方内容哈希：与 interface 内容重算值一致，不一致按篡改拒绝（422） */
+            contentHash: string;
+        };
+        /** @description 配置模板接口内容（头 + 全部字段行） */
+        InterfaceTemplateInterface: {
+            /**
+             * @description 接口编码（全局唯一，导入冲突返回 409 不覆盖）
+             * @example PAY_ORDER
+             */
+            code: string;
+            /**
+             * @description 接口名称
+             * @example 付款单接口
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string;
+            /** @description 全部字段行 */
+            fields: components["schemas"]["InterfaceTemplateField"][];
         };
         /** @description 条件组创建命令 */
         FilterGroupCreateRequest: {
@@ -3123,6 +3382,22 @@ export interface components {
             pageSize?: number;
             /** @description 当前页数据列表 */
             list?: components["schemas"]["InterfaceDefResponse"][];
+        };
+        /** @description 配置模板（导出） */
+        InterfaceTemplateResponse: {
+            /**
+             * Format: int32
+             * @description 模板格式版本（当前固定 1）
+             * @example 1
+             */
+            templateVersion?: number;
+            /** @description 接口内容（头 + 全部字段行） */
+            interface?: components["schemas"]["InterfaceTemplateInterface"];
+            /**
+             * @description 内容哈希：对 interface 内容的规范序列化计算 SHA-256（CanonicalJson 单源）
+             * @example 3f1a…（64 位）
+             */
+            contentHash?: string;
         };
         /** @description 通用分页响应 */
         PageResponseFilterGroupResponse: {
@@ -6461,6 +6736,132 @@ export interface operations {
             };
         };
     };
+    unfreeze_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 接口 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 接口 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InterfaceReleaseActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceVersionResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listFields_1: {
         parameters: {
             query?: never;
@@ -6549,6 +6950,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InterfaceFieldDefResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    disable_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 接口 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterfaceTemplateImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceDefResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -7271,7 +7792,7 @@ export interface operations {
             };
         };
     };
-    importTemplate: {
+    importTemplate_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -7354,6 +7875,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 接口 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceVersionResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 接口 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfaceTemplateResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
