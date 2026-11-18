@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.TgtPayOrderMapper">
+
+    <resultMap id="recordMap" type="com.fmp.accounting.ingestion.domain.TgtPayOrder">
+        <id property="targetId" column="target_id"/>
+        <result property="transDate" column="trans_date"/>
+        <result property="amount" column="amount"/>
+        <result property="direction" column="direction"/>
+    </resultMap>
+
+    <insert id="insert"
+            parameterType="com.fmp.accounting.ingestion.domain.TgtPayOrder">
+        INSERT INTO tgt_pay_order (
+            target_id, trans_date, amount, direction
+        ) VALUES (
+            #{targetId}, #{transDate}, #{amount}, #{direction}
+        )
+    </insert>
+
+    <select id="findByTargetId" resultMap="recordMap">
+        SELECT * FROM tgt_pay_order WHERE target_id = #{targetId}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*) FROM tgt_pay_order
+    </select>
+
+</mapper>

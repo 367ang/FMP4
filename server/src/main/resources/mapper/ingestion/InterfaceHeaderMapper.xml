@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.InterfaceHeaderMapper">
+
+    <resultMap id="recordMap" type="com.fmp.accounting.ingestion.domain.InterfaceHeader">
+        <id property="id" column="id"/>
+        <result property="requestId" column="request_id"/>
+        <result property="interfaceCode" column="interface_code"/>
+        <result property="sourceSystem" column="source_system"/>
+        <result property="headerValues" column="header_values"/>
+        <result property="status" column="status"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="receivedAt" column="received_at"/>
+    </resultMap>
+
+    <insert id="insert"
+            parameterType="com.fmp.accounting.ingestion.domain.InterfaceHeader"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO interface_header (
+            request_id, interface_code, source_system, header_values, status, error_message
+        ) VALUES (
+            #{requestId}, #{interfaceCode}, #{sourceSystem}, #{headerValues}::jsonb,
+            #{status}, #{errorMessage}
+        )
+    </insert>
+
+    <select id="count" resultType="long">
+        SELECT count(*) FROM interface_header
+    </select>
+
+</mapper>

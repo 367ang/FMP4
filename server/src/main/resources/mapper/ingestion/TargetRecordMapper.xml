@@ -5,27 +5,33 @@
 
     <resultMap id="recordMap" type="com.fmp.accounting.ingestion.domain.TargetRecord">
         <id property="id" column="id"/>
-        <result property="sourceRecordKey" column="source_record_key"/>
         <result property="targetType" column="target_type"/>
         <result property="bizNo" column="biz_no"/>
-        <result property="transDate" column="trans_date"/>
-        <result property="amount" column="amount"/>
-        <result property="direction" column="direction"/>
+        <result property="accountingDate" column="accounting_date"/>
         <result property="accountingStatus" column="accounting_status"/>
+        <result property="reversalStatus" column="reversal_status"/>
+        <result property="reversalDate" column="reversal_date"/>
+        <result property="remark" column="remark"/>
+        <result property="batchId" column="batch_id"/>
+        <result property="sourceLineId" column="source_line_id"/>
+        <result property="sourceRecordKey" column="source_record_key"/>
+        <result property="sourceVersion" column="source_version"/>
+        <result property="sourcePayloadHash" column="source_payload_hash"/>
         <result property="rowVersion" column="row_version"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
     </resultMap>
 
+    <!-- 目标防重：source_record_key 唯一兜底（§7.6，重复推送不生成重复目标事实） -->
     <insert id="insertOnConflictDoNothing"
             parameterType="com.fmp.accounting.ingestion.domain.TargetRecord"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO target_record (
-            source_record_key, target_type, biz_no, trans_date,
-            amount, direction, accounting_status
+            target_type, biz_no, accounting_date, accounting_status,
+            source_line_id, source_record_key, source_version, source_payload_hash
         ) VALUES (
-            #{sourceRecordKey}, #{targetType}, #{bizNo}, #{transDate},
-            #{amount}, #{direction}, #{accountingStatus}
+            #{targetType}, #{bizNo}, #{accountingDate}, #{accountingStatus},
+            #{sourceLineId}, #{sourceRecordKey}, #{sourceVersion}, #{sourcePayloadHash}
         )
         ON CONFLICT (source_record_key) DO NOTHING
     </insert>

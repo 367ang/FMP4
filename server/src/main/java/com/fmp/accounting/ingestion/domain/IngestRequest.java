@@ -3,22 +3,25 @@ package com.fmp.accounting.ingestion.domain;
 import java.time.OffsetDateTime;
 
 /**
- * 上游接收记录（ingestion 接收层，K1 通道落库实体）。
+ * 接入事实 · 请求（对应表 {@code ingest_request}，概要设计 §7.3/§8.2）。
  *
- * <p>对应表 {@code ingestion_source_record}；防重由 {@code source_record_key} 唯一键兜底
- * （概要设计 §8.2 业务记录幂等）。
+ * <p>一次上游投递（HTTPS 请求或 Kafka 消息）一行，请求级防重锚点：
+ * {@code (source_system, interface_code, idempotency_key)} 部分唯一索引兜底
+ * （§8.2 上游请求幂等：同键同报文返回原结果，同键不同报文 409）。
  */
-public class IngestionSourceRecord {
+public class IngestRequest {
 
-    /** 接收状态枚举 */
+    /** 请求/头/行共用的验证状态：RECEIVED 已接收 / VALIDATED 已校验 / REJECTED 校验失败 / SYNCED 已同步目标层 */
     public enum Status {RECEIVED, VALIDATED, REJECTED, SYNCED}
 
     private Long id;
     private String sourceSystem;
     private String interfaceCode;
-    private String bizNo;
-    private String sourceRecordKey;
-    /** 原始报文 JSON 文本（金额以十进制字符串传输，禁止浮点） */
+    /** 请求级幂等键：HTTPS 为 Idempotency-Key 头；Kafka 为合成定位键 */
+    private String idempotencyKey;
+    /** 请求报文哈希：sha256(jsonb 规范文本)，由 SQL 表达式计算（与迁移同源） */
+    private String payloadHash;
+    /** 原始请求报文 JSON 文本（金额十进制字符串，禁止浮点） */
     private String payload;
     private String status;
     private String errorMessage;
@@ -26,6 +29,11 @@ public class IngestionSourceRecord {
     private Integer kafkaPartition;
     private Long kafkaOffset;
     private OffsetDateTime receivedAt;
+
+    /** Kafka 通道合成请求级幂等键：一条消息一个定位（同 offset 重复投递即同键，请求级防重兜底） */
+    public static String kafkaIdempotencyKey(String topic, int partition, long offset) {
+        return "KAFKA|" + topic + "|" + partition + "|" + offset;
+    }
 
     public Long getId() {
         return id;
@@ -51,20 +59,20 @@ public class IngestionSourceRecord {
         this.interfaceCode = interfaceCode;
     }
 
-    public String getBizNo() {
-        return bizNo;
+    public String getIdempotencyKey() {
+        return idempotencyKey;
     }
 
-    public void setBizNo(String bizNo) {
-        this.bizNo = bizNo;
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
     }
 
-    public String getSourceRecordKey() {
-        return sourceRecordKey;
+    public String getPayloadHash() {
+        return payloadHash;
     }
 
-    public void setSourceRecordKey(String sourceRecordKey) {
-        this.sourceRecordKey = sourceRecordKey;
+    public void setPayloadHash(String payloadHash) {
+        this.payloadHash = payloadHash;
     }
 
     public String getPayload() {
@@ -121,10 +129,5 @@ public class IngestionSourceRecord {
 
     public void setReceivedAt(OffsetDateTime receivedAt) {
         this.receivedAt = receivedAt;
-    }
-
-    /** 组防重唯一键：source_system + interface_code + biz_no（§8.2） */
-    public static String buildSourceRecordKey(String sourceSystem, String interfaceCode, String bizNo) {
-        return sourceSystem + "|" + interfaceCode + "|" + bizNo;
     }
 }

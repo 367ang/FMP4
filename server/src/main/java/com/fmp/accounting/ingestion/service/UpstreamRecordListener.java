@@ -50,7 +50,7 @@ public class UpstreamRecordListener {
             IngestionConsumeService.Result result = consumeService.consume(
                     record.value(), record.topic(), record.partition(), record.offset());
             switch (result.outcome()) {
-                case INSERTED -> log.info("K1 落库 INSERTED, sourceRecordId={}", result.sourceRecordId());
+                case INSERTED -> log.info("K1 落库 INSERTED, requestId={}", result.requestId());
                 case DUPLICATE -> log.info("K1 重复投递忽略（唯一键兜底）, offset={}", record.offset());
                 case REJECTED -> log.warn("K1 校验失败, offset={}, error={}", record.offset(), result.error());
             }
