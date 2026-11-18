@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.InterfaceFieldDefMapper">
+
+    <!-- InterfaceFieldDef 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="interfaceFieldDefMap" type="com.fmp.accounting.ingestion.domain.InterfaceFieldDef">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="interface_id" javaType="java.lang.Long"/>
+            <arg column="field_code" javaType="java.lang.String"/>
+            <arg column="field_name" javaType="java.lang.String"/>
+            <arg column="scope" javaType="java.lang.String"/>
+            <arg column="field_type" javaType="java.lang.String"/>
+            <arg column="required" javaType="java.lang.Boolean"/>
+            <arg column="length" javaType="java.lang.Integer"/>
+            <arg column="precision" javaType="java.lang.Integer"/>
+            <arg column="value_set_code" javaType="java.lang.String"/>
+            <arg column="unique_key_flag" javaType="java.lang.Boolean"/>
+            <arg column="unique_key_order" javaType="java.lang.Integer"/>
+            <arg column="display_order" javaType="java.lang.Integer"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, interface_id, field_code, field_name, scope, field_type, required, length, precision,
+        value_set_code, unique_key_flag, unique_key_order, display_order, row_version, created_at, updated_at
+    </sql>
+
+    <select id="selectByInterfaceId" resultMap="interfaceFieldDefMap">
+        SELECT <include refid="baseColumns"/>
+        FROM interface_field_def
+        WHERE interface_id = #{interfaceId}
+        ORDER BY display_order, field_code
+    </select>
+
+    <select id="selectById" resultMap="interfaceFieldDefMap">
+        SELECT <include refid="baseColumns"/>
+        FROM interface_field_def
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByInterfaceIdAndFieldCode" resultMap="interfaceFieldDefMap">
+        SELECT <include refid="baseColumns"/>
+        FROM interface_field_def
+        WHERE interface_id = #{interfaceId}
+          AND field_code = #{fieldCode}
+    </select>
+
+    <!-- 主键由序列生成，插入后由 service 按接口+编码重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.ingestion.domain.InterfaceFieldDef">
+        INSERT INTO interface_field_def (
+            interface_id, field_code, field_name, scope, field_type, required, length, precision,
+            value_set_code, unique_key_flag, unique_key_order, display_order
+        ) VALUES (
+            #{interfaceId},
+            #{fieldCode},
+            #{fieldName},
+            #{scope},
+            #{fieldType},
+            #{required},
+            #{length,jdbcType=INTEGER},
+            #{precision,jdbcType=INTEGER},
+            #{valueSetCode,jdbcType=VARCHAR},
+            #{uniqueKeyFlag},
+            #{uniqueKeyOrder,jdbcType=INTEGER},
+            #{displayOrder}
+        )
+    </insert>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条） -->
+    <update id="update" parameterType="com.fmp.accounting.ingestion.domain.InterfaceFieldDef">
+        UPDATE interface_field_def
+        SET field_code       = #{fieldCode},
+            field_name       = #{fieldName},
+            scope            = #{scope},
+            field_type       = #{fieldType},
+            required         = #{required},
+            length           = #{length,jdbcType=INTEGER},
+            precision        = #{precision,jdbcType=INTEGER},
+            value_set_code   = #{valueSetCode,jdbcType=VARCHAR},
+            unique_key_flag  = #{uniqueKeyFlag},
+            unique_key_order = #{uniqueKeyOrder,jdbcType=INTEGER},
+            display_order    = #{displayOrder},
+            row_version      = row_version + 1,
+            updated_at       = now()
+        WHERE id = #{id}
+          AND interface_id = #{interfaceId}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM interface_field_def
+        WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteByInterfaceId">
+        DELETE FROM interface_field_def
+        WHERE interface_id = #{interfaceId}
+    </delete>
+
+</mapper>
