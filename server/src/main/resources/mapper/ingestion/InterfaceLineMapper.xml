@@ -36,6 +36,15 @@
         WHERE interface_code = #{interfaceCode} AND source_record_key = #{sourceRecordKey}
     </select>
 
+    <!-- 批次查询（P3-08）：请求 → 头 → 行，line_no 升序 -->
+    <select id="selectByRequestId" resultMap="recordMap">
+        SELECT l.*
+        FROM interface_line l
+        JOIN interface_header h ON h.id = l.header_id
+        WHERE h.request_id = #{requestId}
+        ORDER BY l.line_no
+    </select>
+
     <select id="count" resultType="long">
         SELECT count(*) FROM interface_line
     </select>

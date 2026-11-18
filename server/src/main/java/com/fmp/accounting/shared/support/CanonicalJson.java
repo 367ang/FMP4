@@ -50,9 +50,21 @@ public final class CanonicalJson {
      * SHA-256 十六进制 64 字符（小写），对 UTF-8 字节计算。
      */
     public static String sha256Hex(String value) {
+        return sha256Hex(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * SHA-256 十六进制 64 字符（小写），对原始字节计算（P3-08）。
+     *
+     * <p>供上游 HTTPS 接入 {@code ingest_request.payload_hash} 使用：请求体原始字节
+     * 字节级哈希，不做 JSON 规范化（同键同报文判定依据，概要设计 §8.2）。
+     * 算法与 {@code HmacSignatureService.sha256Hex(byte[])} 一致（MessageDigest + HexFormat 小写）；
+     * 放置 shared 因模块边界（ArchUnit）ingestion 不得依赖 iam。
+     */
+    public static String sha256Hex(byte[] bytes) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(digest.digest(bytes));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 算法不可用", e);
         }
