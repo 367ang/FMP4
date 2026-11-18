@@ -62,6 +62,7 @@ jobs:
       # 不开启 ATTACHMENT_IT_LOCAL（CI 无 MinIO）与 FMP_IT_LOCAL_PG/AUDIT_IT_LOCAL_PG
       # （这两类集成测试在 CI 走 Docker Testcontainers 路径）。
       INGESTION_IT_LOCAL_PG: "true"
+      INTERFACE_DEF_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"
