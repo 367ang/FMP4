@@ -154,7 +154,7 @@ cd web && pnpm lint && pnpm typecheck && pnpm test        # ESLint / 类型检�
 - 提交信息遵循 **Conventional Commits**（`feat:`、`fix:`、`docs:`、`refactor:` 等），中文描述。
 - 主分支保持可构建、可发布；功能使用短生命周期分支 + Pull Request；核心账务 PR 至少由后端负责人评审。
 - 配置发布与代码发布分离：接口、事件和会计规则通过产品内版本冻结交付，不以直接改生产库代替。
-- 不自动 git push,必须由人工确认后发起,但可以自动 git commit。
+- 可自动 git commit，不自动 git push。
 
 ## 代码风格
 
