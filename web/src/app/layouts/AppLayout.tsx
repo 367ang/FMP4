@@ -44,7 +44,15 @@ const MENU_ITEMS: MenuProps['items'] = [
       { key: '/rules/mappings', label: '映射定义' },
     ],
   },
-  { key: '/ingestion', icon: <ImportOutlined />, label: '数据引擎' },
+  {
+    key: 'ingestion-group',
+    icon: <ImportOutlined />,
+    label: '数据引擎',
+    children: [
+      { key: '/ingestion', label: '概览' },
+      { key: '/ingestion/interfaces', label: '接口定义' },
+    ],
+  },
   { key: '/accounting', icon: <AccountBookOutlined />, label: '账务处理' },
   { key: '/reports', icon: <FileSearchOutlined />, label: '查询报表' },
   { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
