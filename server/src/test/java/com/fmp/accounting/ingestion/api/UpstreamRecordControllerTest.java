@@ -1,0 +1,127 @@
+package com.fmp.accounting.ingestion.api;
+
+import com.fmp.accounting.ingestion.service.UpstreamRecordService;
+import com.fmp.accounting.shared.api.BizException;
+import org.junit.jupiter.api.Test;
+import org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 上游通用接入端点契约测试（P3-08）：Idempotency-Key 必填、202 状态摘要、
+ * 422 完整错误明细、409 幂等冲突、批次查询与统一错误体。
+ */
+@WebMvcTest(controllers = UpstreamRecordController.class, excludeAutoConfiguration = MybatisAutoConfiguration.class)
+@AutoConfigureMockMvc(addFilters = false)
+class UpstreamRecordControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private UpstreamRecordService upstreamRecordService;
+
+    @Test
+    void 缺少幂等键返回400统一错误体() throws Exception {
+        mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_IDEMPOTENCY_KEY_REQUIRED"));
+    }
+
+    @Test
+    void 接收成功返回202与状态摘要() throws Exception {
+        when(upstreamRecordService.receive(eq("PAY_ORDER"), eq("idem-1"), any()))
+                .thenReturn(new UpstreamRecordService.ReceiveOutcome(true, false, 100L,
+                        "PAY_ORDER", "PAYMENT", "VALIDATED", 2,
+                        List.of(new UpstreamRecordService.LineResult(1, "PAY001", "PAY001|2026-11-01",
+                                "VALIDATED", null),
+                                new UpstreamRecordService.LineResult(2, "PAY002", "PAY002|2026-11-01",
+                                        "DUPLICATE", "业务唯一键已存在，本行未重复入库")),
+                        "业务级重复未入库 1 行: PAY002|2026-11-01", null));
+
+        mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", "idem-1")
+                        .content("{\"sourceSystem\":\"PAYMENT\",\"records\":[]}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.batchId").value(100))
+                .andExpect(jsonPath("$.status").value("VALIDATED"))
+                .andExpect(jsonPath("$.recordCount").value(2))
+                .andExpect(jsonPath("$.records[0].status").value("VALIDATED"))
+                .andExpect(jsonPath("$.records[1].status").value("DUPLICATE"));
+    }
+
+    @Test
+    void 校验失败返回422完整错误明细与批次号() throws Exception {
+        when(upstreamRecordService.receive(anyString(), anyString(), any()))
+                .thenReturn(new UpstreamRecordService.ReceiveOutcome(false, false, 101L,
+                        "PAY_ORDER", "PAYMENT", "REJECTED", 0, null, null,
+                        List.of(Map.of("fieldCode", "amount", "rule", "TYPE_INVALID",
+                                "message", "DECIMAL 字段须为 JSON 字符串（十进制），禁止浮点数字面量：amount"))));
+
+        mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", "idem-2")
+                        .content("{\"sourceSystem\":\"PAYMENT\",\"records\":[]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("ING_RECORDS_INVALID"))
+                .andExpect(jsonPath("$.details.errors[0].rule").value("TYPE_INVALID"))
+                .andExpect(jsonPath("$.details.batchId").value(101));
+    }
+
+    @Test
+    void 同键不同报文返回409幂等冲突() throws Exception {
+        when(upstreamRecordService.receive(anyString(), anyString(), any()))
+                .thenThrow(BizException.conflict("ING_REQUEST_PAYLOAD_CONFLICT",
+                        "同一幂等键已绑定不同报文，拒绝覆盖：batchId=100"));
+
+        mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", "idem-3")
+                        .content("{}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ING_REQUEST_PAYLOAD_CONFLICT"));
+    }
+
+    @Test
+    void 批次查询返回状态与行级明细() throws Exception {
+        when(upstreamRecordService.batch(100L)).thenReturn(new IngestBatchResponse(
+                100L, "PAY_ORDER", "PAYMENT", "VALIDATED", null, null,
+                List.of(new IngestBatchResponse.LineStatus(1L, 1, "PAY001", "PAY001|2026-11-01",
+                        "VALIDATED", null))));
+
+        mockMvc.perform(get("/api/v1/ingestion/batches/100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.batchId").value(100))
+                .andExpect(jsonPath("$.status").value("VALIDATED"))
+                .andExpect(jsonPath("$.lines[0].sourceRecordKey").value("PAY001|2026-11-01"));
+    }
+
+    @Test
+    void 批次不存在返回404统一错误体() throws Exception {
+        when(upstreamRecordService.batch(999L)).thenThrow(
+                BizException.notFound("ING_BATCH_NOT_FOUND", "接收批次不存在：batchId=999"));
+
+        mockMvc.perform(get("/api/v1/ingestion/batches/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ING_BATCH_NOT_FOUND"));
+    }
+}

@@ -44,13 +44,16 @@ public class SecurityConfig {
 
     private final HmacSignatureService signatureService;
     private final NonceReplayGuard nonceReplayGuard;
+    private final UpstreamClientProperties upstreamClientProperties;
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(HmacSignatureService signatureService,
                           NonceReplayGuard nonceReplayGuard,
+                          UpstreamClientProperties upstreamClientProperties,
                           ObjectMapper objectMapper) {
         this.signatureService = signatureService;
         this.nonceReplayGuard = nonceReplayGuard;
+        this.upstreamClientProperties = upstreamClientProperties;
         this.objectMapper = objectMapper;
     }
 
@@ -71,7 +74,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/ingestion/*/records")
                         .hasRole("UPSTREAM_CLIENT")
                         .anyRequest().denyAll())
-                .addFilterBefore(new UpstreamHmacAuthFilter(signatureService, nonceReplayGuard, objectMapper),
+                .addFilterBefore(new UpstreamHmacAuthFilter(signatureService, nonceReplayGuard,
+                                upstreamClientProperties, objectMapper),
                         UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(eh -> eh
                         .authenticationEntryPoint((req, res, ex) -> writeJson(res, 401, "UNAUTHORIZED", "未认证")))

@@ -47,6 +47,7 @@ server:
         secure: ${SESSION_COOKIE_SECURE:false}
 
 # P1-03-d：上游客户端认证（HMAC-SHA256 + 时间戳/nonce 防重放）
+# P3-08：最小接口权限（clientId → 允许推送的 interfaceCode 列表；未配置允许列表的客户端 deny 全部）
 # 一期演示客户端凭据；密钥不入代码库的原则下，本地默认值仅供开发联调，生产用环境变量覆盖
 iam:
   upstream:
@@ -54,6 +55,8 @@ iam:
     nonce-ttl-seconds: 600
     clients:
       demo-client: ${UPSTREAM_DEMO_SECRET:demo-secret-key-do-not-log}
+    client-interfaces:
+      demo-client: ${UPSTREAM_DEMO_INTERFACES:PAY_ORDER}
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml

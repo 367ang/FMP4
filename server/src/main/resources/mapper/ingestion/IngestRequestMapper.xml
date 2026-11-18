@@ -18,7 +18,8 @@
         <result property="receivedAt" column="received_at"/>
     </resultMap>
 
-    <!-- 报文哈希与 V14 迁移同源同表达式：sha256(jsonb 规范文本)，保证重推比对一致 -->
+    <!-- 报文哈希双轨（V14 迁移同源）：payloadHash 显式传入（HTTPS 原始字节 SHA-256）时直用；
+         为空（Kafka 通道）时按 jsonb 规范文本库端计算，Kafka 链行为不变 -->
     <insert id="insertOnConflictDoNothing"
             parameterType="com.fmp.accounting.ingestion.domain.IngestRequest"
             useGeneratedKeys="true" keyProperty="id">
@@ -27,12 +28,24 @@
             status, error_message, kafka_topic, kafka_partition, kafka_offset
         ) VALUES (
             #{sourceSystem}, #{interfaceCode}, #{idempotencyKey},
-            encode(sha256(convert_to(#{payload}::jsonb::text, 'UTF8')), 'hex'),
+            <choose>
+                <when test="payloadHash != null">#{payloadHash}</when>
+                <otherwise>encode(sha256(convert_to(#{payload}::jsonb::text, 'UTF8')), 'hex')</otherwise>
+            </choose>,
             #{payload}::jsonb,
             #{status}, #{errorMessage}, #{kafkaTopic}, #{kafkaPartition}, #{kafkaOffset}
         )
         ON CONFLICT DO NOTHING
     </insert>
+
+    <!-- 请求级幂等查询：HTTPS 为 (source_system, interface_code, Idempotency-Key 原文)；
+         Kafka 合成键空间不同（KAFKA|topic|p|o），两通道互不干扰 -->
+    <select id="findByIdempotencyKey" resultMap="recordMap">
+        SELECT * FROM ingest_request
+        WHERE source_system = #{sourceSystem}
+          AND interface_code = #{interfaceCode}
+          AND idempotency_key = #{idempotencyKey}
+    </select>
 
     <select id="findPayloadHash" resultType="string">
         SELECT payload_hash FROM ingest_request WHERE id = #{id}
@@ -41,6 +54,10 @@
     <select id="findById" resultMap="recordMap">
         SELECT * FROM ingest_request WHERE id = #{id}
     </select>
+
+    <update id="updateErrorMessage">
+        UPDATE ingest_request SET error_message = #{errorMessage} WHERE id = #{id}
+    </update>
 
     <select id="count" resultType="long">
         SELECT count(*) FROM ingest_request

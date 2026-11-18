@@ -738,6 +738,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ingestion/{interfaceCode}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 上游推送记录
+         * @description 上游客户端 HMAC 签名调用（X-Client-Id/X-Timestamp/X-Nonce/X-Signature）。请求头 Idempotency-Key 必填：同键同报文返回首次结果（202 + 原 batchId），同键不同报文 409；未发布或已停用接口拒收 422；同步校验失败 422 且不创建半批次；成功 202 + batchId（ingest_request.id）。
+         */
+        post: operations["receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/filter-groups": {
         parameters: {
             query?: never;
@@ -978,6 +998,26 @@ export interface paths {
          * @description 返回 templateVersion/interface（头 + 全部字段行）/contentHash（对 interface 内容按规范序列化计算 SHA-256）；发布内容导出后可在其他编码下导入重建草稿。
          */
         get: operations["template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ingestion/batches/{batchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询接收批次状态
+         * @description 按 batchId（ingest_request.id）返回请求状态（RECEIVED/VALIDATED/REJECTED）、记录数与行级状态；验证失败批次不落头/行，错误明细由 errorMessage 承载。
+         */
+        get: operations["batch"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3074,6 +3114,25 @@ export interface components {
             /** @description 全部字段行 */
             fields: components["schemas"]["InterfaceTemplateField"][];
         };
+        LineResult: {
+            /** Format: int32 */
+            lineNo?: number;
+            bizNo?: string;
+            sourceRecordKey?: string;
+            status?: string;
+            message?: string;
+        };
+        UpstreamReceiveResponse: {
+            /** Format: int64 */
+            batchId?: number;
+            interfaceCode?: string;
+            sourceSystem?: string;
+            status?: string;
+            /** Format: int32 */
+            recordCount?: number;
+            records?: components["schemas"]["LineResult"][];
+            errorMessage?: string;
+        };
         /** @description 条件组创建命令 */
         FilterGroupCreateRequest: {
             /**
@@ -3398,6 +3457,27 @@ export interface components {
              * @example 3f1a…（64 位）
              */
             contentHash?: string;
+        };
+        IngestBatchResponse: {
+            /** Format: int64 */
+            batchId?: number;
+            interfaceCode?: string;
+            sourceSystem?: string;
+            status?: string;
+            errorMessage?: string;
+            /** Format: date-time */
+            receivedAt?: string;
+            lines?: components["schemas"]["LineStatus"][];
+        };
+        LineStatus: {
+            /** Format: int64 */
+            lineId?: number;
+            /** Format: int32 */
+            lineNo?: number;
+            bizNo?: string;
+            sourceRecordKey?: string;
+            status?: string;
+            errorMessage?: string;
         };
         /** @description 通用分页响应 */
         PageResponseFilterGroupResponse: {
@@ -7110,6 +7190,75 @@ export interface operations {
             };
         };
     };
+    receive: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 请求级幂等键（同键同报文重放返回首次结果） */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /**
+                 * @description 接口编码
+                 * @example PAY_ORDER
+                 */
+                interfaceCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpstreamReceiveResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     page_5: {
         parameters: {
             query?: {
@@ -7999,6 +8148,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InterfaceTemplateResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 批次 ID（ingest_request.id）
+                 * @example 1
+                 */
+                batchId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestBatchResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
