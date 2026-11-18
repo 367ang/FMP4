@@ -310,4 +310,242 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     expect(screen.getByText(/fieldType 须为 CHAR\/NUMBER\/DECIMAL\/DATE\/BOOLEAN 之一：TEXT/)).toBeInTheDocument();
     expect(screen.getByText('trace-interface-001')).toBeInTheDocument();
   }, 30000);
+
+  // ===== P3-07 发布生命周期与配置模板导入导出 =====
+
+  const publishVersionPayload = {
+    id: 100,
+    interfaceId: 1,
+    versionNo: 1,
+    contentJson: '{"code":"PAY_ORDER"}',
+    contentHash: 'a'.repeat(64),
+    operator: 'system',
+    createdAt: '2026-11-18T00:40:00+08:00',
+  };
+
+  const templatePayload = {
+    templateVersion: 1,
+    interface: {
+      code: 'PAY_ORDER',
+      name: '付款单接口',
+      description: null,
+      fields: [
+        {
+          fieldCode: 'bizNo',
+          fieldName: '业务单号',
+          scope: 'LINE',
+          fieldType: 'CHAR',
+          required: true,
+          length: 64,
+          precision: null,
+          valueSetCode: null,
+          uniqueKeyFlag: true,
+          uniqueKeyOrder: 1,
+          displayOrder: 10,
+        },
+      ],
+    },
+    contentHash: 'b'.repeat(64),
+  };
+
+  /** 204 无内容响应（解冻/停用） */
+  function noContentResponse(): Response {
+    return new Response(null, { status: 204 });
+  }
+
+  it('发布接口：危险确认后 POST publish 并展示版本号', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (String(input).includes('/api/v1/interfaces/1/publish') && method === 'POST') {
+        return jsonResponse(publishVersionPayload);
+      }
+      return jsonResponse(interfacePage);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '发布' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: '确认发布' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/接口已发布（v1）/)).toBeInTheDocument();
+    });
+    expect(
+      fetchMock.mock.calls.filter(
+        ([input, init]) =>
+          String(input).includes('/api/v1/interfaces/1/publish') &&
+          (init?.method ?? 'GET').toUpperCase() === 'POST',
+      ),
+    ).toHaveLength(1);
+  }, 15000);
+
+  it('已发布接口展示解冻/停用且均需危险确认', async () => {
+    const frozenPage = {
+      ...interfacePage,
+      list: [{ ...interfacePage.list[0], status: 'FROZEN', rowVersion: 1 }],
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (String(input).includes('/api/v1/interfaces/1/disable') && method === 'POST') {
+        return noContentResponse();
+      }
+      if (String(input).includes('/api/v1/interfaces/1/unfreeze') && method === 'POST') {
+        return noContentResponse();
+      }
+      return jsonResponse(frozenPage);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('已冻结')).toBeInTheDocument();
+    // FROZEN 状态无编辑/发布/删除，展示解冻与停用
+    expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发布' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument();
+
+    // 停用：确认后 POST disable
+    fireEvent.click(screen.getByRole('button', { name: '停用' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认停用' }));
+    await waitFor(() => {
+      expect(screen.getByText('接口已停用')).toBeInTheDocument();
+    });
+    // 解冻：确认后 POST unfreeze
+    fireEvent.click(screen.getByRole('button', { name: '解冻' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认解冻' }));
+    await waitFor(() => {
+      expect(screen.getByText('接口已解冻回草稿')).toBeInTheDocument();
+    });
+    expect(
+      fetchMock.mock.calls.filter(([input, init]) =>
+        /\/api\/v1\/interfaces\/1\/(disable|unfreeze)$/.test(String(input)) &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+      ),
+    ).toHaveLength(2);
+  }, 15000);
+
+  it('版本历史抽屉展示发布版本与只读内容快照', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/api/v1/interfaces/1/versions')) {
+        return jsonResponse([publishVersionPayload]);
+      }
+      return jsonResponse(interfacePage);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '版本' }));
+
+    expect(await screen.findByText('v1')).toBeInTheDocument();
+    expect(screen.getByText('当前版本')).toBeInTheDocument();
+    expect(screen.getByText('system')).toBeInTheDocument();
+    expect(screen.getByTestId('interface-version-content-json')).toHaveTextContent('PAY_ORDER');
+  }, 15000);
+
+  it('导出模板：拉取 /template 并触发本地下载', async () => {
+    const createObjectURL = vi.fn(() => 'blob:mock-template');
+    const revokeObjectURL = vi.fn();
+    const originalCreate = window.URL.createObjectURL;
+    const originalRevoke = window.URL.revokeObjectURL;
+    window.URL.createObjectURL = createObjectURL as unknown as typeof window.URL.createObjectURL;
+    window.URL.revokeObjectURL = revokeObjectURL as unknown as typeof window.URL.revokeObjectURL;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/api/v1/interfaces/1/template')) {
+        return jsonResponse(templatePayload);
+      }
+      return jsonResponse(interfacePage);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '导出' }));
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.filter(
+          ([input]) => String(input).includes('/api/v1/interfaces/1/template'),
+        ),
+      ).toHaveLength(1);
+      expect(createObjectURL).toHaveBeenCalled();
+    });
+    window.URL.createObjectURL = originalCreate;
+    window.URL.revokeObjectURL = originalRevoke;
+  }, 15000);
+
+  it('导入模板：上传 JSON 后 POST /import 并展示新草稿编码', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (String(input).endsWith('/api/v1/interfaces/import') && method === 'POST') {
+        return jsonResponse({ id: 2, code: 'NEW_IFACE', name: '新接口', status: 'DRAFT', rowVersion: 0 });
+      }
+      return jsonResponse(interfacePage);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    const templateFile = new File([JSON.stringify(templatePayload)], 'interface-PAY_ORDER-template.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(input, { target: { files: [templateFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/模板导入成功，已生成新草稿：NEW_IFACE/)).toBeInTheDocument();
+    });
+    const postCalls = fetchMock.mock.calls.filter(
+      ([input2, init]) =>
+        String(input2).endsWith('/api/v1/interfaces/import') &&
+        (init?.method ?? 'GET').toUpperCase() === 'POST',
+    );
+    expect(postCalls).toHaveLength(1);
+    const body = JSON.parse(String(postCalls[0][1]?.body)) as typeof templatePayload;
+    expect(body.templateVersion).toBe(1);
+    expect(body.interface.code).toBe('PAY_ORDER');
+    expect(body.contentHash).toBe(templatePayload.contentHash);
+  }, 15000);
+
+  it('导入模板哈希不一致 422 展示统一错误体', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (String(input).endsWith('/api/v1/interfaces/import') && method === 'POST') {
+        return jsonResponse(
+          {
+            code: 'ING_TEMPLATE_HASH_MISMATCH',
+            message: '模板内容哈希校验失败，内容可能被篡改，拒绝导入',
+            traceId: 'trace-template-001',
+            details: {
+              errors: [{ rule: 'TEMPLATE_HASH_MISMATCH', message: 'contentHash 与 interface 内容重算值不一致' }],
+            },
+          },
+          422,
+        );
+      }
+      return jsonResponse(interfacePage);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const templateFile = new File([JSON.stringify(templatePayload)], 'template.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(input, { target: { files: [templateFile] } });
+
+    expect(await screen.findByText('ING_TEMPLATE_HASH_MISMATCH')).toBeInTheDocument();
+    expect(screen.getByText(/contentHash 与 interface 内容重算值不一致/)).toBeInTheDocument();
+    expect(screen.getByText('trace-template-001')).toBeInTheDocument();
+  }, 15000);
 });

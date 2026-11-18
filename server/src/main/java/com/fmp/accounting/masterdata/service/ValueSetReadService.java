@@ -33,6 +33,14 @@ public class ValueSetReadService {
         return valueSetMapper.selectById(id);
     }
 
+    /**
+     * 按编码查询值集（P3-07：接口字段行以 value_set.code 引用值集，发布前校验引用有效性）。
+     */
+    @Transactional(readOnly = true)
+    public Optional<ValueSet> findByCode(String code) {
+        return valueSetMapper.selectByCode(code);
+    }
+
     @Transactional(readOnly = true)
     public List<ValueSetItem> listItems(Long valueSetId) {
         return valueSetItemMapper.selectByValueSetId(valueSetId);

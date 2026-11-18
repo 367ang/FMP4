@@ -15,6 +15,7 @@ import {
   Table,
   Tag,
   Typography,
+  Upload,
   message,
 } from 'antd';
 import type { TableProps } from 'antd';
@@ -27,12 +28,18 @@ import ErrorAlert from '@/components/ErrorAlert';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import StatusTag from '@/components/StatusTag';
 import ServerPagination from '@/components/server-list/ServerPagination';
+import InterfaceVersionDrawer from '../components/InterfaceVersionDrawer';
 
 type InterfaceDefRow = components['schemas']['InterfaceDefResponse'];
 type InterfaceDefPage = components['schemas']['PageResponseInterfaceDefResponse'];
 type InterfaceFieldDefRow = components['schemas']['InterfaceFieldDefResponse'];
 type InterfaceDefPayload = components['schemas']['InterfaceDefCreateRequest'];
 type InterfaceFieldDefPayload = components['schemas']['InterfaceFieldDefCreateRequest'];
+/** 接口发布版本行（P3-07 生成类型） */
+type InterfaceVersionRow = components['schemas']['InterfaceVersionResponse'];
+/** 配置模板（导出/导入同构，P3-07 生成类型） */
+type InterfaceTemplateData = components['schemas']['InterfaceTemplateResponse'];
+type InterfaceTemplatePayload = components['schemas']['InterfaceTemplateImportRequest'];
 
 /** 创建命令的 requestId 幂等键：优先 crypto.randomUUID，旧环境回退时间戳 + 随机串 */
 function generateRequestId(): string {
@@ -109,6 +116,31 @@ function deleteField(interfaceId: number, fieldId: number): Promise<undefined> {
   return httpClient.delete<undefined>(`/api/v1/interfaces/${interfaceId}/fields/${fieldId}`);
 }
 
+/** 发布接口（DRAFT→FROZEN，生成不可变发布版本）；无请求体（操作人走会话缺省） */
+function publishInterface(id: number): Promise<InterfaceVersionRow> {
+  return httpClient.post<InterfaceVersionRow>(`/api/v1/interfaces/${id}/publish`);
+}
+
+/** 解冻接口回草稿（FROZEN/DISABLED→DRAFT，原地 CAS） */
+function unfreezeInterface(id: number): Promise<undefined> {
+  return httpClient.post<undefined>(`/api/v1/interfaces/${id}/unfreeze`);
+}
+
+/** 停用接口（FROZEN→DISABLED） */
+function disableInterface(id: number): Promise<undefined> {
+  return httpClient.post<undefined>(`/api/v1/interfaces/${id}/disable`);
+}
+
+/** 导出配置模板（头行 + 校验哈希） */
+function fetchTemplate(id: number): Promise<InterfaceTemplateData> {
+  return httpClient.get<InterfaceTemplateData>(`/api/v1/interfaces/${id}/template`);
+}
+
+/** 导入配置模板为新草稿（code 冲突 409 不覆盖） */
+function importTemplate(payload: InterfaceTemplatePayload): Promise<InterfaceDefRow> {
+  return httpClient.post<InterfaceDefRow>('/api/v1/interfaces/import', { body: payload });
+}
+
 /**
  * 业务唯一键组合预览：参与唯一键的字段按序号升序以固定分隔符拼接 fieldCode，
  * 与后端 domain 层 SourceRecordKeyBuilder 生成 source_record_key 的顺序一致。
@@ -178,6 +210,11 @@ function InterfaceDefinitionListPage() {
   const [interfaceError, setInterfaceError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const [deleteFor, setDeleteFor] = useState<InterfaceDefRow | null>(null);
+  // P3-07 发布生命周期与模板导入导出
+  const [publishFor, setPublishFor] = useState<InterfaceDefRow | null>(null);
+  const [unfreezeFor, setUnfreezeFor] = useState<InterfaceDefRow | null>(null);
+  const [disableFor, setDisableFor] = useState<InterfaceDefRow | null>(null);
+  const [versionsFor, setVersionsFor] = useState<InterfaceDefRow | null>(null);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
 
@@ -222,6 +259,106 @@ function InterfaceDefinitionListPage() {
           : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: (error as Error).message }),
       ),
   });
+
+  // P3-07：发布（DRAFT→FROZEN，生成不可变发布版本）；校验失败 422 由统一错误体展示明细
+  const publishMutation = useMutation({
+    mutationFn: publishInterface,
+    onSuccess: (version) => {
+      messageApi.success(`接口已发布（v${version.versionNo ?? '—'}）`, 2);
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: ['interfaceDefs'] });
+      queryClient.invalidateQueries({ queryKey: ['interfaceVersions'] });
+    },
+    onError: (error: unknown) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: (error as Error).message }),
+      ),
+  });
+
+  // P3-07：解冻（FROZEN/DISABLED→DRAFT，原地 CAS 回草稿，历史版本保留）
+  const unfreezeMutation = useMutation({
+    mutationFn: unfreezeInterface,
+    onSuccess: () => {
+      messageApi.success('接口已解冻回草稿', 2);
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: ['interfaceDefs'] });
+    },
+    onError: (error: unknown) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: (error as Error).message }),
+      ),
+  });
+
+  // P3-07：停用（FROZEN→DISABLED，停用后上游不再接收）
+  const disableMutation = useMutation({
+    mutationFn: disableInterface,
+    onSuccess: () => {
+      messageApi.success('接口已停用', 2);
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: ['interfaceDefs'] });
+    },
+    onError: (error: unknown) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: (error as Error).message }),
+      ),
+  });
+
+  // P3-07：导入模板为新草稿（code 冲突 409 不覆盖；哈希不一致/校验失败 422 展示明细）
+  const importMutation = useMutation({
+    mutationFn: importTemplate,
+    onSuccess: (created) => {
+      messageApi.success(`模板导入成功，已生成新草稿：${created.code ?? ''}`, 3);
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: ['interfaceDefs'] });
+    },
+    onError: (error: unknown) =>
+      setActionError(
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: (error as Error).message }),
+      ),
+  });
+
+  // P3-07：导出配置模板为 JSON 文件（interface-<编码>-template.json）
+  const handleExportTemplate = async (row: InterfaceDefRow) => {
+    try {
+      const template = await fetchTemplate(row.id as number);
+      const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `interface-${row.code ?? row.id}-template.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      messageApi.success('配置模板已导出', 2);
+    } catch (error) {
+      setActionError(toApiError(error));
+    }
+  };
+
+  // P3-07：导入模板（FileReader 读取本地 JSON 为导入命令，不走默认上传行为；
+  // FileReader 在浏览器与 jsdom 测试环境均可用，File.text() 在 jsdom 未实现）
+  const handleImportFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        importMutation.mutate(JSON.parse(String(reader.result ?? '')) as InterfaceTemplatePayload);
+      } catch {
+        messageApi.error('模板文件不是合法 JSON，无法导入');
+      }
+    };
+    reader.onerror = () => messageApi.error('模板文件读取失败');
+    reader.readAsText(file);
+    return false;
+  };
 
   const closeForm = () => {
     setFormOpen(false);
@@ -269,26 +406,72 @@ function InterfaceDefinitionListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 200,
+      width: 320,
       render: (_, row) => (
-        <Space size={0}>
-          <Button type="link" size="small" onClick={() => openEdit(row)}>
-            编辑
-          </Button>
+        <Space size={0} wrap>
+          {row.status === 'DRAFT' && (
+            <Button type="link" size="small" onClick={() => openEdit(row)}>
+              编辑
+            </Button>
+          )}
           <Button type="link" size="small" onClick={() => setFieldsFor(row)}>
             维护字段
           </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
-            onClick={() => {
-              setActionError(null);
-              setDeleteFor(row);
-            }}
-          >
-            删除
+          {row.status === 'DRAFT' && (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                setActionError(null);
+                setPublishFor(row);
+              }}
+            >
+              发布
+            </Button>
+          )}
+          {(row.status === 'FROZEN' || row.status === 'DISABLED') && (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                setActionError(null);
+                setUnfreezeFor(row);
+              }}
+            >
+              解冻
+            </Button>
+          )}
+          {row.status === 'FROZEN' && (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                setActionError(null);
+                setDisableFor(row);
+              }}
+            >
+              停用
+            </Button>
+          )}
+          <Button type="link" size="small" onClick={() => setVersionsFor(row)}>
+            版本
           </Button>
+          <Button type="link" size="small" onClick={() => handleExportTemplate(row)}>
+            导出
+          </Button>
+          {row.status === 'DRAFT' && (
+            <Button
+              type="link"
+              size="small"
+              danger
+              onClick={() => {
+                setActionError(null);
+                setDeleteFor(row);
+              }}
+            >
+              删除
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -348,6 +531,15 @@ function InterfaceDefinitionListPage() {
             <Button type="primary" ghost onClick={openCreate}>
               新建接口
             </Button>
+            {/* 导入配置模板（P3-07）：读取本地 JSON 为导入命令，不走默认上传行为 */}
+            <Upload
+              accept=".json,application/json"
+              showUploadList={false}
+              maxCount={1}
+              beforeUpload={(file) => handleImportFile(file)}
+            >
+              <Button loading={importMutation.isPending}>导入模板</Button>
+            </Upload>
           </Space>
         </Form.Item>
       </Form>
@@ -430,6 +622,108 @@ function InterfaceDefinitionListPage() {
           deleteMutation.mutate(deleteFor?.id as number);
           setDeleteFor(null);
         }}
+      />
+
+      {/* P3-07：发布（冻结语义，危险动作二次确认）——生成不可变发布版本并迁移 FROZEN */}
+      <ConfirmDangerModal
+        open={publishFor !== null}
+        title={publishFor ? `确认发布接口「${publishFor.code ?? ''} ${publishFor.name ?? ''}」？` : ''}
+        description="发布将执行全量校验并生成不可变发布版本。"
+        impact={
+          <>
+            发布后接口内容只读：修改须先解冻回草稿（历史内容由发布版本保留）；校验失败
+            （字段完整性、业务唯一键、值集引用）将以 422 返回完整明细。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认发布"
+        onCancel={() => {
+          setPublishFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          publishMutation.mutate(publishFor?.id as number);
+          setPublishFor(null);
+        }}
+      />
+
+      {/* P3-07：解冻（原地 CAS 回草稿，历史版本保留） */}
+      <ConfirmDangerModal
+        open={unfreezeFor !== null}
+        title={unfreezeFor ? `确认解冻接口「${unfreezeFor.code ?? ''} ${unfreezeFor.name ?? ''}」？` : ''}
+        description="解冻为原地迁移（FROZEN/DISABLED→DRAFT），不新建行。"
+        impact={
+          <>
+            解冻后接口回到可编辑草稿；已发布版本内容由版本快照保留，上游接收方将按最新发布版本执行。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认解冻"
+        onCancel={() => {
+          setUnfreezeFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          unfreezeMutation.mutate(unfreezeFor?.id as number);
+          setUnfreezeFor(null);
+        }}
+      />
+
+      {/* P3-07：停用（FROZEN→DISABLED，停用后上游不再接收） */}
+      <ConfirmDangerModal
+        open={disableFor !== null}
+        title={disableFor ? `确认停用接口「${disableFor.code ?? ''} ${disableFor.name ?? ''}」？` : ''}
+        description="停用后接口不再被上游接收选择。"
+        impact={
+          <>
+            停用后须重新发布才可恢复接收；重新编辑须经解冻回草稿（历史版本保留）。
+            {actionError && (
+              <ErrorAlert
+                code={actionError.code}
+                message={actionError.message}
+                details={actionError.details ?? undefined}
+                traceId={actionError.traceId ?? undefined}
+                closable
+                onClose={() => setActionError(null)}
+              />
+            )}
+          </>
+        }
+        confirmText="确认停用"
+        onCancel={() => {
+          setDisableFor(null);
+          setActionError(null);
+        }}
+        onConfirm={() => {
+          disableMutation.mutate(disableFor?.id as number);
+          setDisableFor(null);
+        }}
+      />
+
+      {/* P3-07：发布版本历史（version_no 倒序，只读内容快照） */}
+      <InterfaceVersionDrawer
+        interfaceId={versionsFor?.id}
+        interfaceLabel={versionsFor ? `${versionsFor.code ?? ''} ${versionsFor.name ?? ''}` : undefined}
+        open={versionsFor !== null}
+        onClose={() => setVersionsFor(null)}
       />
     </Card>
   );

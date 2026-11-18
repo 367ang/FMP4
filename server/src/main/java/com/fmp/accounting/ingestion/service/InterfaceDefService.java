@@ -10,6 +10,7 @@ import com.fmp.accounting.ingestion.domain.InterfaceDef;
 import com.fmp.accounting.ingestion.domain.InterfaceFieldDef;
 import com.fmp.accounting.ingestion.infra.InterfaceDefMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceFieldDefMapper;
+import com.fmp.accounting.ingestion.infra.InterfaceVersionMapper;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.shared.api.PageResponse;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,11 +50,14 @@ public class InterfaceDefService {
 
     private final InterfaceDefMapper interfaceDefMapper;
     private final InterfaceFieldDefMapper interfaceFieldDefMapper;
+    private final InterfaceVersionMapper interfaceVersionMapper;
 
     public InterfaceDefService(InterfaceDefMapper interfaceDefMapper,
-                               InterfaceFieldDefMapper interfaceFieldDefMapper) {
+                               InterfaceFieldDefMapper interfaceFieldDefMapper,
+                               InterfaceVersionMapper interfaceVersionMapper) {
         this.interfaceDefMapper = interfaceDefMapper;
         this.interfaceFieldDefMapper = interfaceFieldDefMapper;
+        this.interfaceVersionMapper = interfaceVersionMapper;
     }
 
     @Transactional(readOnly = true)
@@ -128,11 +133,18 @@ public class InterfaceDefService {
     }
 
     /**
-     * 删除接口：先删字段行再删头。被数据规则等下游引用后的删除保护在后续票补齐。
+     * 删除接口：先删字段行再删头。非 DRAFT（已发布/已停用）禁止删除（账务红线第 5 条：
+     * 已发布内容不可变，须先经解冻端点回 DRAFT）；已有发布版本历史的接口不可删除
+     * （interface_version 不可变快照以 FK 引用接口头，历史版本须保留）。
      */
     @Transactional
     public void delete(Long id) {
-        requireInterfaceExists(id);
+        var existing = requireInterfaceExists(id);
+        requireDraft("删除", existing.status());
+        if (interfaceVersionMapper.selectMaxVersionNo(id) != null) {
+            throw BizException.conflict("ING_INTERFACE_HAS_VERSIONS",
+                    "接口已有发布版本历史，不可删除（可停用后经解冻重新编辑）：id=" + id);
+        }
         interfaceFieldDefMapper.deleteByInterfaceId(id);
         interfaceDefMapper.deleteById(id);
     }
@@ -242,9 +254,14 @@ public class InterfaceDefService {
 
     /** 仅 DRAFT 可编辑：已发布（FROZEN）或已停用内容不可变，一律 409（账务红线第 5 条） */
     private static void requireDraftForUpdate(String status) {
+        requireDraft("更新", status);
+    }
+
+    /** 仅 DRAFT 可执行的动作（更新/删除）：已发布或已停用一律 409（账务红线第 5 条） */
+    private static void requireDraft(String actionLabel, String status) {
         if (!DEFAULT_STATUS.equals(status)) {
             throw BizException.conflict("ING_INTERFACE_FROZEN",
-                    "接口仅 DRAFT 状态可更新（已发布内容不可变），当前状态：" + status);
+                    "接口仅 DRAFT 状态可" + actionLabel + "（已发布内容不可变），当前状态：" + status);
         }
     }
 
@@ -281,6 +298,19 @@ public class InterfaceDefService {
      * 由 {@link BizException#unprocessable} 携带进统一错误体 {@code details.errors}。
      */
     private static void validateField(FieldPayload payload) {
+        List<Map<String, String>> errors = fieldRuleErrors(payload);
+        if (!errors.isEmpty()) {
+            throw BizException.unprocessable("ING_INTERFACE_FIELD_INVALID",
+                    "接口字段行校验失败", Map.of("errors", errors));
+        }
+    }
+
+    /**
+     * 单字段行规则校验（概要设计 §11.3）：范围、值类型、长度/精度、枚举值集类型、唯一键序号。
+     * 返回错误明细列表（空列表 = 通过）；草稿行保存（本类）与发布前校验/模板导入
+     * （InterfaceReleaseService）共用同一规则来源，避免口径漂移（P3-07 抽取）。
+     */
+    static List<Map<String, String>> fieldRuleErrors(FieldPayload payload) {
         List<Map<String, String>> errors = new ArrayList<>();
 
         // 头/行范围两值兜底（Controller 层 @Pattern 已拦，此处覆盖 service 直连）
@@ -331,18 +361,37 @@ public class InterfaceDefService {
                     "参与业务唯一键的字段须配置序号 uniqueKeyOrder（1 起）"));
         }
 
-        if (!errors.isEmpty()) {
-            throw BizException.unprocessable("ING_INTERFACE_FIELD_INVALID",
-                    "接口字段行校验失败", Map.of("errors", errors));
-        }
+        return errors;
     }
 
-    private static Map<String, String> fieldError(String fieldCode, String rule, String message) {
+    /** 错误明细结构（fieldCode + rule + message），发布前校验复用同一结构 */
+    static Map<String, String> fieldError(String fieldCode, String rule, String message) {
         return Map.of("fieldCode", fieldCode == null ? "" : fieldCode,
                 "rule", rule, "message", message);
     }
 
-    private static boolean isBlank(String value) {
+    /**
+     * 单字段行的内容快照（P3-07）：发布 content_json / 模板导出 interface.fields 的行结构，
+     * 键序固定自解释；发布与模板导出共用本方法，保证两处序列化字节一致。
+     */
+    static Map<String, Object> fieldContent(FieldPayload payload) {
+        Map<String, Object> fieldMap = new LinkedHashMap<>();
+        fieldMap.put("fieldCode", payload.fieldCode());
+        fieldMap.put("fieldName", payload.fieldName());
+        fieldMap.put("scope", payload.scope());
+        fieldMap.put("fieldType", payload.fieldType());
+        fieldMap.put("required", payload.required());
+        fieldMap.put("length", payload.length());
+        fieldMap.put("precision", payload.precision());
+        fieldMap.put("valueSetCode", payload.valueSetCode());
+        fieldMap.put("uniqueKeyFlag", payload.uniqueKeyFlag());
+        fieldMap.put("uniqueKeyOrder", payload.uniqueKeyOrder());
+        fieldMap.put("displayOrder", payload.displayOrder());
+        return fieldMap;
+    }
+
+    /** 空白判定（发布前校验/模板导入复用） */
+    static boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
 
@@ -350,18 +399,22 @@ public class InterfaceDefService {
         return isBlank(value) ? null : value;
     }
 
-    /** 字段行负载（创建/更新命令公共字段归一：布尔缺省 false、不参与唯一键时序号置空） */
-    private record FieldPayload(String fieldCode,
-                                String fieldName,
-                                String scope,
-                                String fieldType,
-                                boolean required,
-                                Integer length,
-                                Integer precision,
-                                String valueSetCode,
-                                boolean uniqueKeyFlag,
-                                Integer uniqueKeyOrder,
-                                Integer displayOrder) {
+    /**
+     * 字段行负载（创建/更新/发布前校验/模板导入的公共字段归一：布尔缺省 false、不参与唯一键时序号置空）。
+     * 发布前校验（InterfaceReleaseService）与模板导入（InterfaceTemplateService）以本类型
+     * 复用单行校验规则，保证「草稿行保存」与「发布/导入校验」口径单一（P3-07 抽取）。
+     */
+    record FieldPayload(String fieldCode,
+                        String fieldName,
+                        String scope,
+                        String fieldType,
+                        boolean required,
+                        Integer length,
+                        Integer precision,
+                        String valueSetCode,
+                        boolean uniqueKeyFlag,
+                        Integer uniqueKeyOrder,
+                        Integer displayOrder) {
 
         static FieldPayload of(String fieldCode, String fieldName, String scope, String fieldType,
                                Boolean required, Integer length, Integer precision, String valueSetCode,
@@ -370,6 +423,13 @@ public class InterfaceDefService {
             return new FieldPayload(fieldCode, fieldName, scope, fieldType,
                     Boolean.TRUE.equals(required), length, precision, valueSetCode,
                     flag, flag ? uniqueKeyOrder : null, displayOrder);
+        }
+
+        /** 由库中字段行构建（发布前校验/内容快照用） */
+        static FieldPayload of(InterfaceFieldDef field) {
+            return of(field.fieldCode(), field.fieldName(), field.scope(), field.fieldType(),
+                    field.required(), field.length(), field.precision(), field.valueSetCode(),
+                    field.uniqueKeyFlag(), field.uniqueKeyOrder(), field.displayOrder());
         }
     }
 
