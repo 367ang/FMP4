@@ -347,6 +347,6 @@ class FilterEvaluatorTest {
     }
 
     private static FilterFieldMeta field(String fieldName, String fieldType) {
-        return new FilterFieldMeta(null, fieldName, fieldType, null);
+        return new FilterFieldMeta(null, fieldName, fieldType, null, null, null);
     }
 }

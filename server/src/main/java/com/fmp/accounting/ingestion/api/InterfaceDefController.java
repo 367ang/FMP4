@@ -82,7 +82,8 @@ public class InterfaceDefController {
     }
 
     @Operation(summary = "删除接口",
-            description = "同时删除其全部字段行；被下游配置引用的删除保护在后续票补齐。")
+            description = "同时删除其全部字段行；已有发布版本历史或已被数据规则绑定的接口不可删除"
+                    + "（409 ING_INTERFACE_HAS_VERSIONS / ING_INTERFACE_BOUND_BY_DATA_RULE）。")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(

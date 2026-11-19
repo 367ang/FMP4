@@ -244,7 +244,7 @@ export interface paths {
         post?: never;
         /**
          * 删除接口
-         * @description 同时删除其全部字段行；被下游配置引用的删除保护在后续票补齐。
+         * @description 同时删除其全部字段行；已有发布版本历史或已被数据规则绑定的接口不可删除（409 ING_INTERFACE_HAS_VERSIONS / ING_INTERFACE_BOUND_BY_DATA_RULE）。
          */
         delete: operations["delete_3"];
         options?: never;
@@ -4102,6 +4102,18 @@ export interface components {
              * @example 金额（本位币）
              */
             description?: string;
+            /**
+             * Format: int32
+             * @description 字段长度（CHAR/NUMBER 有意义，空=不校验）
+             * @example 128
+             */
+            length?: number;
+            /**
+             * Format: int32
+             * @description 小数位数（仅 DECIMAL 有意义，空=不校验）
+             * @example 2
+             */
+            precision?: number;
         };
         /** @description 通用分页响应 */
         PageResponseDataRuleResponse: {

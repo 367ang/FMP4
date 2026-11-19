@@ -55,8 +55,8 @@ const ruleFields = [
 ];
 
 const filterFields = [
-  { id: 1, fieldName: 'biz_no', fieldType: 'CHAR', description: '业务单据号' },
-  { id: 2, fieldName: 'amount', fieldType: 'DECIMAL', description: '金额（本位币）' },
+  { id: 1, fieldName: 'biz_no', fieldType: 'CHAR', description: '业务单据号', length: 128, precision: null },
+  { id: 2, fieldName: 'amount', fieldType: 'DECIMAL', description: '金额（本位币）', length: null, precision: 2 },
 ];
 
 const interfaceFields = [
@@ -298,10 +298,10 @@ describe('DataRuleListPage 数据规则页', () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole('button', { name: '维护字段' }));
-    // 目标字段 Select：白名单候选（filter_field_meta）
+    // 目标字段 Select：白名单候选（filter_field_meta，展示目标长度/精度）
     const targetSelect = (screen.getByLabelText('目标字段') as HTMLElement).closest('.ant-select') as HTMLElement;
     fireEvent.mouseDown(targetSelect.querySelector('.ant-select-selector') as HTMLElement);
-    fireEvent.click(await screen.findByText('amount（DECIMAL）'));
+    fireEvent.click(await screen.findByText('amount（DECIMAL，P2）'));
     // 取值方式切换为 CONSTANT 并填常数
     const typeSelect = (screen.getByLabelText('取值方式') as HTMLElement).closest('.ant-select') as HTMLElement;
     fireEvent.mouseDown(typeSelect.querySelector('.ant-select-selector') as HTMLElement);

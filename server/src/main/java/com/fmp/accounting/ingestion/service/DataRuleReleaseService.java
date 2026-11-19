@@ -248,14 +248,12 @@ public class DataRuleReleaseService {
         for (DataRuleField field : fields) {
             DataRuleService.FieldPayload payload = DataRuleService.FieldPayload.of(field);
             FilterFieldMeta targetMeta = targetMetas.get(field.targetField());
-            String targetFieldType = targetMeta == null ? null : targetMeta.fieldType();
-            String sourceFieldType = null;
+            InterfaceFieldDef sourceField = null;
             if ("SOURCE_FIELD".equals(field.sourceType()) && !DataRuleService.isBlank(field.sourceFieldCode())) {
-                InterfaceFieldDef interfaceField = interfaceFields.get(field.sourceFieldCode());
-                sourceFieldType = interfaceField == null ? null : interfaceField.fieldType();
+                sourceField = interfaceFields.get(field.sourceFieldCode());
             }
-            errors.addAll(DataRuleService.fieldRuleErrors(payload, targetFieldType, sourceFieldType));
-            errors.addAll(dataRuleServiceContextErrors(rule, payload, targetFieldType, sourceFieldType, mappingDefs));
+            errors.addAll(DataRuleService.fieldRuleErrors(payload, targetMeta, sourceField));
+            errors.addAll(publishContextErrors(rule, payload, targetMeta, sourceField, mappingDefs));
         }
 
         // 目标必输完整性：target_record/tgt_pay_order NOT NULL 业务字段须有取值行
@@ -283,25 +281,25 @@ public class DataRuleReleaseService {
      * 发布路径的上下文校验（与 {@link DataRuleService} 保存行校验同口径；
      * 独立成方法以传入预查缓存，避免逐行重复查库）。
      */
-    private List<Map<String, String>> dataRuleServiceContextErrors(DataRule rule,
-                                                                   DataRuleService.FieldPayload payload,
-                                                                   String targetFieldType,
-                                                                   String sourceFieldType,
-                                                                   Map<Long, com.fmp.accounting.rule.domain.MappingDef> mappingDefs) {
+    private List<Map<String, String>> publishContextErrors(DataRule rule,
+                                                           DataRuleService.FieldPayload payload,
+                                                           FilterFieldMeta targetMeta,
+                                                           InterfaceFieldDef sourceField,
+                                                           Map<Long, com.fmp.accounting.rule.domain.MappingDef> mappingDefs) {
         List<Map<String, String>> errors = new ArrayList<>();
-        if (targetFieldType == null) {
+        if (targetMeta == null) {
             errors.add(DataRuleService.fieldError(payload.targetField(), "TARGET_FIELD_NOT_ALLOWED",
                     "目标字段不在 filter_field_meta 白名单（v_tgt_pay_order 暴露字段）：" + payload.targetField()));
         }
-        if ("SOURCE_FIELD".equals(payload.sourceType()) && sourceFieldType == null
+        if ("SOURCE_FIELD".equals(payload.sourceType()) && sourceField == null
                 && !DataRuleService.isBlank(payload.sourceFieldCode())) {
             errors.add(DataRuleService.fieldError(payload.targetField(), "SOURCE_FIELD_NOT_FOUND",
                     "来源字段不存在于绑定接口的字段定义：" + payload.sourceFieldCode()));
         }
-        if ("SOURCE_FIELD".equals(payload.sourceType()) && targetFieldType != null && sourceFieldType != null
-                && !DataRuleService.isTypeCompatible(sourceFieldType, targetFieldType)) {
+        if ("SOURCE_FIELD".equals(payload.sourceType()) && targetMeta != null && sourceField != null
+                && !DataRuleService.isTypeCompatible(sourceField.fieldType(), targetMeta.fieldType())) {
             errors.add(DataRuleService.fieldError(payload.targetField(), "SOURCE_TARGET_TYPE_INCOMPATIBLE",
-                    "来源/目标类型不相容：" + sourceFieldType + " → " + targetFieldType
+                    "来源/目标类型不相容：" + sourceField.fieldType() + " → " + targetMeta.fieldType()
                             + "（允许同型直传、NUMBER→DECIMAL、CHAR→DECIMAL、CHAR→DATE）"));
         }
         if ("MAPPING".equals(payload.sourceType()) && payload.mappingDefId() != null) {

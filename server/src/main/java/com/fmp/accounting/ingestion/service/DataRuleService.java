@@ -334,7 +334,8 @@ public class DataRuleService {
      */
     private void validateField(DataRule dataRule, FieldPayload payload) {
         List<Map<String, String>> errors = new ArrayList<>();
-        errors.addAll(fieldRuleErrors(payload, targetFieldTypeOf(payload.targetField()), null));
+        errors.addAll(fieldRuleErrors(payload, targetMetaOf(payload.targetField()),
+                sourceFieldOf(dataRule, payload)));
         errors.addAll(contextErrors(dataRule, payload));
         if (!errors.isEmpty()) {
             throw BizException.unprocessable("ING_DATA_RULE_FIELD_INVALID",
@@ -345,33 +346,32 @@ public class DataRuleService {
     /**
      * 上下文引用/相容性校验（查库部分）：目标字段白名单、SOURCE_FIELD 来源存在与类型相容、
      * MAPPING 存在且未停用、字段级更新旗标与规则头联动。
-     *
-     * @param sourceFieldType 来源字段类型（SOURCE_FIELD 的来源在接口字段定义中存在时非空；
-     *                        发布前校验逐行调用时由调用方预查传入，避免重复查库）
      */
     List<Map<String, String>> contextErrors(DataRule dataRule, FieldPayload payload) {
-        return contextErrors(dataRule, payload, sourceFieldTypeOf(dataRule, payload));
+        return contextErrors(dataRule, payload, targetMetaOf(payload.targetField()),
+                sourceFieldOf(dataRule, payload));
     }
 
     private List<Map<String, String>> contextErrors(DataRule dataRule, FieldPayload payload,
-                                                    String sourceFieldType) {
+                                                    FilterFieldMeta targetMeta,
+                                                    InterfaceFieldDef sourceField) {
         List<Map<String, String>> errors = new ArrayList<>();
 
         // 目标字段须在 filter_field_meta 白名单（v_tgt_pay_order 暴露字段，不手输列名）
-        String targetFieldType = targetFieldTypeOf(payload.targetField());
-        if (targetFieldType == null) {
+        if (targetMeta == null) {
             errors.add(fieldError(payload.targetField(), "TARGET_FIELD_NOT_ALLOWED",
                     "目标字段不在 filter_field_meta 白名单（v_tgt_pay_order 暴露字段）：" + payload.targetField()));
         }
 
         if (SOURCE_TYPE_SOURCE_FIELD.equals(payload.sourceType())) {
             // 来源字段须存在于绑定接口的字段定义（草稿即可，issue #10 验收项 2）
-            if (sourceFieldType == null) {
+            if (sourceField == null) {
                 errors.add(fieldError(payload.targetField(), "SOURCE_FIELD_NOT_FOUND",
                         "来源字段不存在于绑定接口的字段定义：" + payload.sourceFieldCode()));
-            } else if (targetFieldType != null && !isTypeCompatible(sourceFieldType, targetFieldType)) {
+            } else if (targetMeta != null
+                    && !isTypeCompatible(sourceField.fieldType(), targetMeta.fieldType())) {
                 errors.add(fieldError(payload.targetField(), "SOURCE_TARGET_TYPE_INCOMPATIBLE",
-                        "来源/目标类型不相容：" + sourceFieldType + " → " + targetFieldType
+                        "来源/目标类型不相容：" + sourceField.fieldType() + " → " + targetMeta.fieldType()
                                 + "（允许同型直传、NUMBER→DECIMAL、CHAR→DECIMAL、CHAR→DATE）"));
             }
         }
@@ -398,16 +398,21 @@ public class DataRuleService {
 
     /**
      * 单字段行规则校验（静态部分，发布前校验复用）：
-     * 取值方式联动缺失、金额符号适用范围、常数按目标类型解析、来源/目标类型相容。
+     * 取值方式联动缺失、金额符号适用范围、常数按目标类型解析、来源/目标类型相容，
+     * 以及来源/目标长度/精度相容（V18 目标字段元数据：来源 CHAR length &gt; 目标 length →
+     * LENGTH_EXCEEDED；来源 DECIMAL precision &gt; 目标 precision → PRECISION_EXCEEDED，
+     * 依据 V14 目标列实际定义，防止执行期截断/精度丢失）。
      * 返回错误明细列表（空列表 = 通过）。
      *
-     * @param targetFieldType 目标字段类型（不在白名单时为 null，类型规则跳过并交给上下文校验报告）
-     * @param sourceFieldType 来源字段类型（SOURCE_FIELD 且来源可确定时非空，否则跳过相容检查）
+     * @param targetMeta  目标字段元数据（不在白名单时为 null，类型/长度规则跳过并交给上下文校验报告）
+     * @param sourceField 来源字段行（SOURCE_FIELD 且来源可确定时非空，否则跳过相容/长度检查）
      */
     static List<Map<String, String>> fieldRuleErrors(FieldPayload payload,
-                                                     String targetFieldType,
-                                                     String sourceFieldType) {
+                                                     FilterFieldMeta targetMeta,
+                                                     InterfaceFieldDef sourceField) {
         List<Map<String, String>> errors = new ArrayList<>();
+        String targetFieldType = targetMeta == null ? null : targetMeta.fieldType();
+        String sourceFieldType = sourceField == null ? null : sourceField.fieldType();
 
         // 取值方式联动缺失
         switch (payload.sourceType()) {
@@ -457,6 +462,32 @@ public class DataRuleService {
                 errors.add(fieldError(payload.targetField(), "SOURCE_TARGET_TYPE_INCOMPATIBLE",
                         "来源/目标类型不相容：" + sourceFieldType + " → " + targetFieldType
                                 + "（允许同型直传、NUMBER→DECIMAL、CHAR→DECIMAL、CHAR→DATE）"));
+            }
+
+            // SOURCE_FIELD 长度相容：来源 CHAR 声明长度超出目标字段长度（V14 实际列定义），防执行期截断
+            if (SOURCE_TYPE_SOURCE_FIELD.equals(payload.sourceType())
+                    && sourceField != null
+                    && "CHAR".equals(sourceFieldType)
+                    && targetMeta.length() != null
+                    && sourceField.length() != null
+                    && sourceField.length() > targetMeta.length()) {
+                errors.add(fieldError(payload.targetField(), "LENGTH_EXCEEDED",
+                        "来源字段长度超出目标字段长度：" + payload.sourceFieldCode()
+                                + "（" + sourceField.length() + " > " + targetMeta.length()
+                                + "），执行期将截断"));
+            }
+
+            // SOURCE_FIELD 精度相容：来源 DECIMAL 小数位超出目标字段精度（V14 实际列定义），防精度丢失
+            if (SOURCE_TYPE_SOURCE_FIELD.equals(payload.sourceType())
+                    && sourceField != null
+                    && "DECIMAL".equals(sourceFieldType)
+                    && targetMeta.precision() != null
+                    && sourceField.precision() != null
+                    && sourceField.precision() > targetMeta.precision()) {
+                errors.add(fieldError(payload.targetField(), "PRECISION_EXCEEDED",
+                        "来源字段精度超出目标字段精度：" + payload.sourceFieldCode()
+                                + "（" + sourceField.precision() + " > " + targetMeta.precision()
+                                + "），执行期将丢失小数"));
             }
         }
 
@@ -555,21 +586,18 @@ public class DataRuleService {
         }
     }
 
-    /** 目标字段类型（filter_field_meta 白名单；不在白名单时为 null） */
-    private String targetFieldTypeOf(String targetField) {
-        return filterFieldMetaReadService.findByFieldName(targetField)
-                .map(FilterFieldMeta::fieldType)
-                .orElse(null);
+    /** 目标字段元数据（filter_field_meta 白名单；不在白名单时为 null） */
+    private FilterFieldMeta targetMetaOf(String targetField) {
+        return filterFieldMetaReadService.findByFieldName(targetField).orElse(null);
     }
 
-    /** SOURCE_FIELD 来源字段类型（绑定接口字段定义中存在时非空） */
-    private String sourceFieldTypeOf(DataRule dataRule, FieldPayload payload) {
+    /** SOURCE_FIELD 来源字段行（绑定接口字段定义中存在时非空） */
+    private InterfaceFieldDef sourceFieldOf(DataRule dataRule, FieldPayload payload) {
         if (!SOURCE_TYPE_SOURCE_FIELD.equals(payload.sourceType()) || isBlank(payload.sourceFieldCode())) {
             return null;
         }
         return interfaceFieldDefMapper
                 .selectByInterfaceIdAndFieldCode(dataRule.interfaceId(), payload.sourceFieldCode())
-                .map(InterfaceFieldDef::fieldType)
                 .orElse(null);
     }
 

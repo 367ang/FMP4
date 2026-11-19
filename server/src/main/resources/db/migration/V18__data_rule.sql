@@ -9,7 +9,7 @@
 --       （config_type='data_rule'），解冻为原地 FROZEN→DRAFT 状态 CAS，不新建行，历史由快照保留。
 -- 红线：发布快照不可变（第 4 条）；状态迁移使用前置状态 + row_version 条件更新（第 5 条）；
 --       本表无金额列；constant_value 为 TEXT，执行期按目标类型解析为 BigDecimal/日期字符串（禁浮点）
--- 约束：expand-only，仅 CREATE ... IF NOT EXISTS，无 DROP；
+-- 约束：expand-only，仅 CREATE ... IF NOT EXISTS / ADD COLUMN IF NOT EXISTS / CREATE OR REPLACE VIEW，无 DROP；
 --       interface_id 为绑定身份（NOT NULL FK，一经创建不可变，service 层拒绝修改）；
 --       target_type 值域（一期仅 'PAY_ORDER'）由应用层校验兜底，不加 CHECK——便于后续目标类型
 --       扩展免改约束（expand-only，新增枚举值不应触发迁移）；
@@ -91,3 +91,45 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_data_rule_field_source
     ON data_rule_field (data_rule_id, source_field_code) WHERE source_type = 'SOURCE_FIELD';
 -- 按规则查字段行
 CREATE INDEX IF NOT EXISTS idx_data_rule_field_rule_id ON data_rule_field (data_rule_id);
+
+-- ========== 4. 目标字段元数据长度/精度补齐 + tgt_pay_order 币种列（P3-06 收尾） ==========
+
+-- 4.1 filter_field_meta 补长度/精度两列：目标侧长度/精度相容性校验的元数据前提
+--     （来源 CHAR length > 目标 length / 来源 DECIMAL precision > 目标 precision 拒绝，
+--      防止执行期截断/精度丢失；条件组白名单不受影响）
+ALTER TABLE filter_field_meta ADD COLUMN IF NOT EXISTS length INTEGER;
+ALTER TABLE filter_field_meta ADD COLUMN IF NOT EXISTS precision INTEGER;
+
+COMMENT ON COLUMN filter_field_meta.length IS '字段长度（CHAR/NUMBER 有意义，空=不校验；目标字段元数据，供数据规则相容性校验）';
+COMMENT ON COLUMN filter_field_meta.precision IS '小数位数（仅 DECIMAL 有意义，空=不校验；目标字段元数据，供数据规则相容性校验）';
+
+-- 4.2 PAY_ORDER 目标字段元数据回填（对照 V14 target_record/tgt_pay_order 实际列定义）：
+--     biz_no→VARCHAR(128)、direction/currency→VARCHAR(16)、accounting_status→VARCHAR(24)、
+--     amount→NUMERIC(28,2)；WHERE 精确到 field_name，可重复执行；
+--     DATE 字段（trans_date/accounting_date）与无长度语义字段两列保持 NULL 不校验
+UPDATE filter_field_meta SET length = 128, precision = NULL WHERE field_name = 'biz_no';
+UPDATE filter_field_meta SET length = 16,  precision = NULL WHERE field_name = 'direction';
+UPDATE filter_field_meta SET length = 16,  precision = NULL WHERE field_name = 'currency';
+UPDATE filter_field_meta SET length = 24,  precision = NULL WHERE field_name = 'accounting_status';
+UPDATE filter_field_meta SET length = NULL, precision = 2   WHERE field_name = 'amount';
+
+-- 4.3 tgt_pay_order 补币种列 + v_tgt_pay_order 视图重建纳入 tpo.currency：
+--     修复 V11 预置 currency 字段元数据但目标表无列的既有缺陷（07 数据规则执行依赖）
+ALTER TABLE tgt_pay_order ADD COLUMN IF NOT EXISTS currency VARCHAR(16);
+
+CREATE OR REPLACE VIEW v_tgt_pay_order AS
+SELECT tr.id                  AS target_id,
+       tr.target_type,
+       tr.biz_no,
+       tr.accounting_date,
+       tr.accounting_status,
+       tr.reversal_status,
+       tr.remark,
+       tr.source_record_key,
+       tr.source_version,
+       tpo.trans_date,
+       tpo.amount,
+       tpo.direction,
+       tpo.currency
+FROM target_record tr
+JOIN tgt_pay_order tpo ON tpo.target_id = tr.id;

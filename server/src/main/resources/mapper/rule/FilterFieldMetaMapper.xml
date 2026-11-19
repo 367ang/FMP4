@@ -10,11 +10,13 @@
             <arg column="field_name" javaType="java.lang.String"/>
             <arg column="field_type" javaType="java.lang.String"/>
             <arg column="description" javaType="java.lang.String"/>
+            <arg column="length" javaType="java.lang.Integer"/>
+            <arg column="precision" javaType="java.lang.Integer"/>
         </constructor>
     </resultMap>
 
     <sql id="baseColumns">
-        id, field_name, field_type, description
+        id, field_name, field_type, description, length, precision
     </sql>
 
     <select id="selectAll" resultMap="filterFieldMetaMap">

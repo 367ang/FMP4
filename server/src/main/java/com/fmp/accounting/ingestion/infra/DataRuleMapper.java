@@ -51,6 +51,11 @@ public interface DataRuleMapper {
     Optional<DataRule> selectByCode(@Param("code") String code);
 
     /**
+     * 统计绑定指定接口的数据规则数（P3-06：接口删除保护，被绑定接口不可删除）。
+     */
+    long countByInterfaceId(@Param("interfaceId") Long interfaceId);
+
+    /**
      * 按 requestId 查询（创建幂等重放判定）。
      */
     Optional<DataRule> selectByRequestId(@Param("requestId") String requestId);

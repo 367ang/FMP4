@@ -85,6 +85,13 @@
         WHERE code = #{code}
     </select>
 
+    <!-- 按绑定接口统计规则数（接口删除保护：ING_INTERFACE_BOUND_BY_DATA_RULE） -->
+    <select id="countByInterfaceId" resultType="long">
+        SELECT COUNT(*)
+        FROM data_rule
+        WHERE interface_id = #{interfaceId}
+    </select>
+
     <select id="selectByRequestId" resultMap="dataRuleMap">
         SELECT <include refid="baseColumns"/>
         FROM data_rule

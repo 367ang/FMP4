@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -310,6 +311,23 @@ class DataRuleReleaseServiceIT {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("ING_DATA_RULE_HAS_VERSIONS");
+    }
+
+    @Test
+    void 删除被数据规则绑定的接口被拒_解绑后可删() {
+        Long interfaceId = createInterface();
+        Long ruleId = dataRuleService.create(new DataRuleCreateRequest(
+                randomCode(), "绑定保护测试规则", null, interfaceId, "PAY_ORDER", null, false, requestId())).id();
+
+        // 接口被数据规则绑定（绑定身份）→ 删除接口 409（P3-06 引用完整性）
+        assertThatThrownBy(() -> interfaceDefService.delete(interfaceId))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("ING_INTERFACE_BOUND_BY_DATA_RULE");
+
+        // 解绑（删除规则）后接口恢复可删除
+        dataRuleService.delete(ruleId);
+        assertThatCode(() -> interfaceDefService.delete(interfaceId)).doesNotThrowAnyException();
     }
 
     // ===== 测试辅助 =====

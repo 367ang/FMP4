@@ -1012,7 +1012,8 @@ function DataRuleFieldDrawer({ dataRule, onClose }: { dataRule: DataRuleRow | nu
             optionFilterProp="label"
             options={(filterFieldsQuery.data ?? []).map((meta) => ({
               value: meta.fieldName as string,
-              label: `${meta.fieldName}（${meta.fieldType ?? ''}）`,
+              // 候选展示带目标长度/精度（V18 元数据，与后端 LENGTH/PRECISION_EXCEEDED 校验同口径）
+              label: `${meta.fieldName}（${meta.fieldType ?? ''}${meta.length ? `，L${meta.length}` : ''}${meta.precision ? `，P${meta.precision}` : ''}）`,
             }))}
             loading={filterFieldsQuery.isLoading}
           />
