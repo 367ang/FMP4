@@ -2,17 +2,52 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 职责 | 接口定义（头行、唯一键、发布）、上游接入（HTTPS 通用接口 + Kafka 消费通道 K1）、原始报文存储、请求与业务双重防重、接口验证（完整错误明细）、目标层同步与来源版本控制 |
+| 职责 | 接口定义（头行、唯一键、发布）、上游接入（HTTPS 通用接口 + Kafka 消费通道 K1）、原始报文存储、请求与业务双重防重、接口验证（完整错误明细）、数据规则维护与发布、目标层同步与来源版本控制 |
 | 不承担 | 凭证生成 |
 | 表所有权 | `interface_def` · `interface_version` · `interface_field_def` · `data_rule` · `data_rule_field` · `ingest_request` · `interface_header` · `interface_line` · `target_record` · `tgt_*` · `v_tgt_*`（逻辑视图） |
-| 建设阶段 | P3 进行中：P3-03（V14 接入事实与目标层重塑）、P3-05（V15 接口定义 + 页面）、P3-07（V16 interface_version：发布/解冻/停用 CAS + 配置模板导入/导出）、P3-08（上游 HTTPS 接收 + 请求级防重：正式接收端点替换 P1 Stub、content_json 驱动验证、行级 DUPLICATE、最小接口权限）、P3-05-W3（V17 行级隔离验证：无效行 REJECTED + error_details 落库、有效行 VALIDATED 待同步、请求内/跨请求重复可区分、/interface-lines 分页与 traceId）与 P3-06-W3（V18 data_rule/data_rule_field：数据规则维护、绑定接口+目标表、字段取值三型+符号+相容性校验、发布复用 rule_release 快照 + 数据规则页）已交付；数据规则执行归后续票（P3-07 数据规则执行） |
+| 建设阶段 | P3 进行中：P3-03（V14 接入事实与目标层重塑）、P3-05（V15 接口定义 + 页面）、P3-07（V16 interface_version：发布/解冻/停用 CAS + 配置模板导入/导出）、P3-08（上游 HTTPS 接收 + 请求级防重）、P3-05-W3（V17 行级隔离验证）与 P3-06-W3（V18 data_rule/data_rule_field：维护/发布/页面）已交付；P3-07-W3 目标同步批已交付（接收事务提交后同请求线程按已发布数据规则快照执行同步：筛选门控/字段传递/映射/符号/插入更新，行级事务 + 单行失败隔离） |
 
 ## 分层
 
-`api/` 上游通用接口 `/api/v1/ingestion/{interfaceCode}/records`、批次查询、配置模板导入导出 · `service/` 验证、防重、数据规则维护与发布、数据规则执行、目标同步 · `domain/` 接口契约、验证结果、目标状态机（`NEW`/`NO_POSTING`/`GENERATED`/`GENERATED_ERROR`/`REV_GENERATED`…）· `infra/` 对应 Mapper。
+`api/` 上游通用接口 `/api/v1/ingestion/{interfaceCode}/records`、批次查询、配置模板导入导出 · `service/` 验证、防重、数据规则维护与发布、目标同步批（`TargetSyncService` 编排 + `TargetSyncLineExecutor` 行级事务 + `DataRuleSnapshot` 快照还原）· `domain/` 接口契约、验证结果、目标状态机（`NEW`/`NO_POSTING`/`GENERATED`/`GENERATED_ERROR`/`REV_GENERATED`…）· `infra/` 对应 Mapper。
+
+## 状态机
+
+### 接口行（`interface_line.status`）
+
+| 迁移 | 触发 | 说明 |
+| --- | --- | --- |
+| （接收）→ `VALIDATED` | 接收验证通过 | 待同步 |
+| （接收）→ `REJECTED` | 行验证失败 | 留痕 + `error_details`，不参与同步 |
+| `VALIDATED` → `SYNCED` | 同步批该行完成全部规则处理且至少一次成功写入/更新 | 规则级 DUPLICATE/筛选跳过不阻断 |
+| `VALIDATED` → `SYNC_FAILED` | 同步批执行失败 | `error_message` 首错 + `error_details` 完整明细；已成功规则写入保留（重跑幂等归后续票） |
+| 保持 `VALIDATED` | 全部规则筛选未命中/全部 DUPLICATE/无 FROZEN 规则 | 无规则写入，待后续执行 |
+
+验证阶段 `DUPLICATE` 行不入库（不参与同步）。
+
+### 接收请求（`ingest_request.status`）
+
+| 迁移 | 触发 |
+| --- | --- |
+| （接收）→ `VALIDATED` | 存在 ≥1 个通过候选行 |
+| （接收）→ `REJECTED` | 全部行 REJECTED / 无行可收 |
+| `VALIDATED` → `SYNCED` | 同步批全部参与行 SYNCED（带前置状态条件更新） |
+| `VALIDATED` → `SYNC_FAILED` | 同步批存在 SYNC_FAILED 行（`error_message` 承载摘要统计） |
+| 保持 `VALIDATED` | 无参与行（全部 DUPLICATE/筛选跳过/无 FROZEN 规则） |
+
+### 目标记录（`target_record.accounting_status`）
+
+| 值 | 写入方 |
+| --- | --- |
+| `NEW` | 目标同步批首次写入（初始状态） |
+| `NO_POSTING` | P4 账务处理域 |
+| `GENERATED` / `GENERATED_ERROR` / `REV_GENERATED` | P4 凭证生成 |
+
+同步批更新语义：目标同键已存在且规则 `update_existing=true` 时，仅 `NEW` 可按 `update_flag=true` 的字段条件更新（CAS 前置 `accounting_status='NEW'`，不递增 `source_version`——版本递增/显式更正归票据 08）；非 `NEW` 一律拒绝并记行失败。规则 `update_existing=false` 时目标已存在记 DUPLICATE 不覆盖。
 
 ## 关键约束
 
 - 未发布接口拒绝接收；同一业务键同报文哈希重推返回原结果，不同报文仅 `NEW` 时显式更正递增 `source_version`；`GENERATED`/`REV_GENERATED` 不可覆盖。
 - 验证一次性返回并保存全部不符合项（类型、必输、长度、精度、枚举、唯一键），错误定位到记录和字段（recordIndex/fieldPath/rule/message）；行级隔离：无效行落库 REJECTED 留痕、有效行 VALIDATED 待同步不回滚整批，请求内重复（DUPLICATE_IN_REQUEST）与跨请求已存在（DUPLICATE_KEY_EXISTS）不入库、摘要入请求 error_message。
+- 目标同步批（P3-07）：接收事务提交后同请求线程执行（无异步 worker，批次调度归后续票）；同步批启动时固定版本——按接口查全部 FROZEN 数据规则、每条取 `rule_release`（config_type='data_rule'）最新发布快照为唯一执行材料，运行时不回查字段行/映射/筛选组草稿表（账务红线第 4 条）；筛选复用 rule 模块 `FilterEvaluator`、映射复用 `MappingExecutor`（不在 ingestion 另写解释器）；金额全程 BigDecimal（NUMERIC(28,2)）、禁浮点与规则内 now()/随机；`target_record` 与 `tgt_pay_order` 同一本地事务写入，`source_line_id`/`source_record_key`/`source_payload_hash` 可追溯，`batch_id` 保持 NULL（P4 执行批概念）；数据库唯一索引兜底重复推送不产生重复目标事实。
 - 历史补推按 `accounting_date` 归期；原始报文保留 12 个月（清理动作归 audit 模块留痕）。

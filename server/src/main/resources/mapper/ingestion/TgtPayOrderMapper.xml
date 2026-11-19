@@ -8,16 +8,32 @@
         <result property="transDate" column="trans_date"/>
         <result property="amount" column="amount"/>
         <result property="direction" column="direction"/>
+        <result property="currency" column="currency"/>
     </resultMap>
 
     <insert id="insert"
             parameterType="com.fmp.accounting.ingestion.domain.TgtPayOrder">
         INSERT INTO tgt_pay_order (
-            target_id, trans_date, amount, direction
+            target_id, trans_date, amount, direction, currency
         ) VALUES (
-            #{targetId}, #{transDate}, #{amount}, #{direction}
+            #{targetId}, #{transDate}, #{amount}, #{direction}, #{currency}
         )
     </insert>
+
+    <!-- 条件更新（P3-07 update_existing=true 路径）：仅 update_flag=true 的字段进入 SET
+         （动态 SET，调用方保证至少一个字段参与更新）；目标状态前置条件
+         （accounting_status='NEW'）已由 TargetRecordMapper.touchIfNewBySourceRecordKey 的
+         CAS 在同一事务内判定，本语句按 target_id 直更 -->
+    <update id="updateFieldsByTargetId">
+        UPDATE tgt_pay_order
+        <set>
+            <if test="updateTransDate">trans_date = #{transDate},</if>
+            <if test="updateAmount">amount = #{amount},</if>
+            <if test="updateDirection">direction = #{direction,jdbcType=VARCHAR},</if>
+            <if test="updateCurrency">currency = #{currency,jdbcType=VARCHAR},</if>
+        </set>
+        WHERE target_id = #{targetId}
+    </update>
 
     <select id="findByTargetId" resultMap="recordMap">
         SELECT * FROM tgt_pay_order WHERE target_id = #{targetId}

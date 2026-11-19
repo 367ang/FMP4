@@ -41,6 +41,15 @@
         WHERE source_record_key = #{sourceRecordKey}
     </select>
 
+    <!-- 状态 CAS 触碰（P3-07 update_existing=true 路径）：仅 NEW 允许按规则更新（更新 updated_at，
+         不递增 source_version——版本递增/显式更正归票据 08；账务红线第 5 条） -->
+    <update id="touchIfNewBySourceRecordKey">
+        UPDATE target_record
+        SET updated_at = now()
+        WHERE source_record_key = #{sourceRecordKey}
+          AND accounting_status = 'NEW'
+    </update>
+
     <select id="count" resultType="long">
         SELECT count(*) FROM target_record
     </select>

@@ -56,6 +56,13 @@ public interface DataRuleMapper {
     long countByInterfaceId(@Param("interfaceId") Long interfaceId);
 
     /**
+     * 按绑定接口查询全部 FROZEN（已发布）数据规则（P3-07 目标同步批：版本固定取数），
+     * 按主键升序（执行顺序确定性）。仅查头清单（status/绑定身份），执行材料一律取发布快照，
+     * 运行时不回查字段行草稿（账务红线第 4 条）。
+     */
+    List<DataRule> selectFrozenByInterfaceId(@Param("interfaceId") Long interfaceId);
+
+    /**
      * 按 requestId 查询（创建幂等重放判定）。
      */
     Optional<DataRule> selectByRequestId(@Param("requestId") String requestId);

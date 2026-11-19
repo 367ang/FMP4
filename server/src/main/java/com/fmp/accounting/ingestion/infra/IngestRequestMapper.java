@@ -39,5 +39,18 @@ public interface IngestRequestMapper {
      */
     int updateErrorMessage(@Param("id") Long id, @Param("errorMessage") String errorMessage);
 
+    /**
+     * 请求同步状态迁移 CAS（P3-07 目标同步批）：
+     * {@code WHERE id = ? AND status = 'VALIDATED'} 前置状态条件更新（账务红线第 5 条），
+     * 成功写 status（SYNCED/SYNC_FAILED）；error_message 为空时保留既有验证摘要
+     * （COALESCE 语义），非空时以同步摘要覆盖（最新状态说明优先）。
+     * 影响行数 0 = 请求状态非 VALIDATED（并发/重放），调用方跳过。
+     *
+     * @return 影响行数（0 或 1）
+     */
+    int updateSyncStatus(@Param("id") Long id,
+                         @Param("status") String status,
+                         @Param("errorMessage") String errorMessage);
+
     long count();
 }

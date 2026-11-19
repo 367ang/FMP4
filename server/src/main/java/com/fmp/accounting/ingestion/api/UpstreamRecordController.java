@@ -1,5 +1,6 @@
 package com.fmp.accounting.ingestion.api;
 
+import com.fmp.accounting.ingestion.service.TargetSyncService;
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageRequest;
@@ -34,9 +35,11 @@ import java.util.Map;
  * 行级隔离验证失败（整批无有效行）422（details.errors 一次性完整明细 + details.batchId，
  * 无效行已留痕、批次完整）；
  * 同键异报文 409。请求体按原始字节接收（payload_hash 与 JSONB 报文均以此为准）。
+ * 接收事务提交后同请求线程执行目标同步批（P3-07：按已发布数据规则快照写目标层，
+ * 响应 syncStatus/syncMessage 摘要）。
  *
  * <p>{@code GET /api/v1/ingestion/batches/{batchId}}：批次查询，返回请求状态
- * （VALIDATED/REJECTED）、traceId、头验证明细与行级状态（含结构化 errorDetails）；
+ * （VALIDATED/SYNCED/SYNC_FAILED/REJECTED）、traceId、头验证明细与行级状态（含结构化 errorDetails）；
  * {@code GET /api/v1/ingestion/interface-lines}：接口记录行分页查询（batchId/status 过滤）。
  * 两查询端点走内部会话认证。
  */
@@ -47,9 +50,12 @@ import java.util.Map;
 public class UpstreamRecordController {
 
     private final UpstreamRecordService upstreamRecordService;
+    private final TargetSyncService targetSyncService;
 
-    public UpstreamRecordController(UpstreamRecordService upstreamRecordService) {
+    public UpstreamRecordController(UpstreamRecordService upstreamRecordService,
+                                    TargetSyncService targetSyncService) {
         this.upstreamRecordService = upstreamRecordService;
+        this.targetSyncService = targetSyncService;
     }
 
     @Operation(summary = "上游推送记录",
@@ -58,7 +64,9 @@ public class UpstreamRecordController {
                     + "同键不同报文 409；未发布或已停用接口拒收 422；"
                     + "行级隔离验证：无效行 REJECTED 留痕、有效行 VALIDATED，"
                     + "整批无有效行时 422（details.errors 完整明细 + details.batchId 追溯）；"
-                    + "存在有效行 202 + batchId（ingest_request.id，行级摘要含 status/message/errorDetails）。")
+                    + "存在有效行 202 + batchId（ingest_request.id，行级摘要含 status/message/errorDetails）。"
+                    + "接收事务提交后同请求线程按已发布数据规则快照执行目标层同步（P3-07），"
+                    + "响应 syncStatus/syncMessage 携带同步结果摘要，行级同步终态经批次查询获取。")
     @PostMapping("/{interfaceCode}/records")
     public ResponseEntity<UpstreamReceiveResponse> receive(
             @Parameter(description = "接口编码", example = "PAY_ORDER") @PathVariable String interfaceCode,
@@ -71,7 +79,7 @@ public class UpstreamRecordController {
         UpstreamRecordService.ReceiveOutcome outcome =
                 upstreamRecordService.receive(interfaceCode, idempotencyKey, rawBody);
         // 幂等重放一律 202 + 首次批次摘要（status 字段区分，客户端经 batchId 查完整明细）；
-        // 仅首次接收且整批无有效行（status=REJECTED）时转 422
+        // 仅首次接收且整批无有效行（status=REJECTED）时转 422（无 VALIDATED 参与行，不触发同步批）
         if (!outcome.replayed() && "REJECTED".equals(outcome.status())) {
             // 整批无有效行：REJECTED 留痕已提交，转统一错误体（一次性完整明细 + batchId 供追溯）
             Map<String, Object> details = new LinkedHashMap<>();
@@ -80,10 +88,14 @@ public class UpstreamRecordController {
             throw BizException.unprocessable("ING_RECORDS_INVALID",
                     "接收校验失败（一次性完整明细见 details.errors）", details);
         }
+        // P3-07 目标同步批：接收事务已提交，同请求线程对本次批次的 VALIDATED 行按已发布
+        // 数据规则快照执行同步（版本固定 + 行级事务 + 单行失败隔离）；重放/已同步批次在
+        // 同步服务内按请求状态幂等跳过
+        TargetSyncService.SyncOutcome sync = targetSyncService.syncBatch(outcome.batchId());
         return ResponseEntity.accepted().body(new UpstreamReceiveResponse(
                 outcome.batchId(), outcome.interfaceCode(), outcome.sourceSystem(),
                 outcome.status(), outcome.recordCount(), toLineResults(outcome.records()),
-                outcome.errorMessage()));
+                outcome.errorMessage(), sync.syncStatus(), sync.syncMessage()));
     }
 
     @Operation(summary = "查询接收批次状态",
@@ -96,14 +108,16 @@ public class UpstreamRecordController {
     }
 
     @Operation(summary = "分页查询接口记录行",
-            description = "概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status（VALIDATED/REJECTED）"
+            description = "概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status"
+                    + "（VALIDATED/REJECTED/SYNCED/SYNC_FAILED，P3-07 起含同步终态）"
                     + "可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list。")
     @GetMapping("/interface-lines")
     public PageResponse<InterfaceLineResponse> listLines(
             @Parameter(description = "批次 ID（ingest_request.id）", example = "1")
             @RequestParam(required = false) Long batchId,
             @Parameter(description = "行状态过滤", example = "REJECTED")
-            @Pattern(regexp = "VALIDATED|REJECTED", message = "status 仅支持 VALIDATED/REJECTED")
+            @Pattern(regexp = "VALIDATED|REJECTED|SYNCED|SYNC_FAILED",
+                    message = "status 仅支持 VALIDATED/REJECTED/SYNCED/SYNC_FAILED")
             @RequestParam(required = false) String status,
             @ParameterObject @Valid PageRequest pageRequest) {
         return upstreamRecordService.listLines(batchId, status, pageRequest);
