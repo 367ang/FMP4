@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.DataRuleMapper">
+
+    <!-- DataRule 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="dataRuleMap" type="com.fmp.accounting.ingestion.domain.DataRule">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="description" javaType="java.lang.String"/>
+            <arg column="interface_id" javaType="java.lang.Long"/>
+            <arg column="target_type" javaType="java.lang.String"/>
+            <arg column="filter_group_id" javaType="java.lang.Long"/>
+            <arg column="update_existing" javaType="java.lang.Boolean"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, code, name, description, interface_id, target_type, filter_group_id,
+        update_existing, status, request_id, row_version, created_at, updated_at
+    </sql>
+
+    <select id="selectPage" resultMap="dataRuleMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                AND POSITION(#{codeLike} IN code) > 0
+            </if>
+            <if test="nameLike != null and nameLike != ''">
+                AND POSITION(#{nameLike} IN name) > 0
+            </if>
+        </where>
+        ORDER BY code
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM data_rule
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                AND POSITION(#{codeLike} IN code) > 0
+            </if>
+            <if test="nameLike != null and nameLike != ''">
+                AND POSITION(#{nameLike} IN name) > 0
+            </if>
+        </where>
+    </select>
+
+    <!-- 主键由序列生成，插入后由 service 按 code 重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.ingestion.domain.DataRule">
+        INSERT INTO data_rule (
+            code, name, description, interface_id, target_type, filter_group_id,
+            update_existing, status, request_id
+        ) VALUES (
+            #{code},
+            #{name},
+            #{description,jdbcType=VARCHAR},
+            #{interfaceId},
+            #{targetType},
+            #{filterGroupId,jdbcType=BIGINT},
+            #{updateExisting},
+            #{status},
+            #{requestId}
+        )
+    </insert>
+
+    <select id="selectById" resultMap="dataRuleMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByCode" resultMap="dataRuleMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule
+        WHERE code = #{code}
+    </select>
+
+    <select id="selectByRequestId" resultMap="dataRuleMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule
+        WHERE request_id = #{requestId}
+    </select>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（概要设计 §10.1 / 账务红线第 5 条）。
+         绑定身份列（interface_id/target_type）一经创建不可变，不出现在本语句 SET 中；
+         status 仅由下方 updateStatus 专用 CAS（发布/解冻/停用端点）变更。 -->
+    <update id="update" parameterType="com.fmp.accounting.ingestion.domain.DataRule">
+        UPDATE data_rule
+        SET code            = #{code},
+            name            = #{name},
+            description     = #{description,jdbcType=VARCHAR},
+            filter_group_id = #{filterGroupId,jdbcType=BIGINT},
+            update_existing = #{updateExisting},
+            row_version     = row_version + 1,
+            updated_at      = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <!-- 状态迁移专用 CAS：前置状态 + row_version 条件更新，影响行数 0 → service 转 409（账务红线第 5 条）。
+         发布 DRAFT→FROZEN；解冻 FROZEN→DRAFT / DISABLED→DRAFT（原地迁移，不新建行）；停用 FROZEN→DISABLED。 -->
+    <update id="updateStatus">
+        UPDATE data_rule
+        SET status     = #{toStatus},
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+          AND status = #{fromStatus}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM data_rule
+        WHERE id = #{id}
+    </delete>
+
+</mapper>
