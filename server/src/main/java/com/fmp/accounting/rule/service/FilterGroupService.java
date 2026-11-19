@@ -338,6 +338,6 @@ public class FilterGroupService {
 
     private static FilterFieldMetaResponse toFieldResponse(FilterFieldMeta field) {
         return new FilterFieldMetaResponse(field.id(), field.fieldName(), field.fieldType(),
-                field.description());
+                field.description(), field.length(), field.precision());
     }
 }

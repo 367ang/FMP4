@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.DataRuleFieldMapper">
+
+    <!-- DataRuleField 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="dataRuleFieldMap" type="com.fmp.accounting.ingestion.domain.DataRuleField">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="data_rule_id" javaType="java.lang.Long"/>
+            <arg column="target_field" javaType="java.lang.String"/>
+            <arg column="source_type" javaType="java.lang.String"/>
+            <arg column="source_field_code" javaType="java.lang.String"/>
+            <arg column="constant_value" javaType="java.lang.String"/>
+            <arg column="mapping_def_id" javaType="java.lang.Long"/>
+            <arg column="symbol" javaType="java.lang.String"/>
+            <arg column="update_flag" javaType="java.lang.Boolean"/>
+            <arg column="display_order" javaType="java.lang.Integer"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, data_rule_id, target_field, source_type, source_field_code, constant_value,
+        mapping_def_id, symbol, update_flag, display_order, row_version, created_at, updated_at
+    </sql>
+
+    <!-- 主键由序列生成，插入后由 service 按目标字段重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.ingestion.domain.DataRuleField">
+        INSERT INTO data_rule_field (
+            data_rule_id, target_field, source_type, source_field_code, constant_value,
+            mapping_def_id, symbol, update_flag, display_order
+        ) VALUES (
+            #{dataRuleId},
+            #{targetField},
+            #{sourceType},
+            #{sourceFieldCode,jdbcType=VARCHAR},
+            #{constantValue,jdbcType=VARCHAR},
+            #{mappingDefId,jdbcType=BIGINT},
+            #{symbol},
+            #{updateFlag},
+            #{displayOrder}
+        )
+    </insert>
+
+    <select id="selectById" resultMap="dataRuleFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule_field
+        WHERE id = #{id}
+    </select>
+
+    <!-- 按显示顺序、目标字段升序（发布内容快照按同一排序序列化，确定可复现） -->
+    <select id="selectByRuleId" resultMap="dataRuleFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule_field
+        WHERE data_rule_id = #{dataRuleId}
+        ORDER BY display_order, target_field
+    </select>
+
+    <select id="selectByRuleIdAndTargetField" resultMap="dataRuleFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule_field
+        WHERE data_rule_id = #{dataRuleId}
+          AND target_field = #{targetField}
+    </select>
+
+    <!-- SOURCE_FIELD 行来源字段编码唯一（部分唯一索引 uk_data_rule_field_source 兜底并发） -->
+    <select id="selectByRuleIdAndSourceField" resultMap="dataRuleFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule_field
+        WHERE data_rule_id = #{dataRuleId}
+          AND source_type = 'SOURCE_FIELD'
+          AND source_field_code = #{sourceFieldCode}
+    </select>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1（账务红线第 5 条） -->
+    <update id="update" parameterType="com.fmp.accounting.ingestion.domain.DataRuleField">
+        UPDATE data_rule_field
+        SET target_field      = #{targetField},
+            source_type       = #{sourceType},
+            source_field_code = #{sourceFieldCode,jdbcType=VARCHAR},
+            constant_value    = #{constantValue,jdbcType=VARCHAR},
+            mapping_def_id    = #{mappingDefId,jdbcType=BIGINT},
+            symbol            = #{symbol},
+            update_flag       = #{updateFlag},
+            display_order     = #{displayOrder},
+            row_version       = row_version + 1,
+            updated_at        = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM data_rule_field
+        WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteByRuleId">
+        DELETE FROM data_rule_field
+        WHERE data_rule_id = #{dataRuleId}
+    </delete>
+
+</mapper>

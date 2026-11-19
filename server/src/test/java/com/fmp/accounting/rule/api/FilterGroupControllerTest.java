@@ -193,7 +193,7 @@ class FilterGroupControllerTest {
 
     @Test
     void 查询字段白名单返回数组结构() throws Exception {
-        var field = new FilterFieldMetaResponse(1L, "amount", "DECIMAL", "金额（本位币）");
+        var field = new FilterFieldMetaResponse(1L, "amount", "DECIMAL", "金额（本位币）", null, 2);
         when(filterGroupService.listFields()).thenReturn(List.of(field));
 
         mockMvc.perform(get("/api/v1/filter-fields"))

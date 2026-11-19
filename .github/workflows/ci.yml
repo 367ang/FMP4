@@ -67,6 +67,8 @@ jobs:
       # 上游接收 + 行级隔离验证 IT（UpstreamRecordReceiveIT，P3-05 起由本开关承载，
       # 替代原 UPSTREAM_ACCESS_IT_LOCAL 开关）
       INTERFACE_VALIDATION_IT_LOCAL: "true"
+      # 数据规则维护/发布/页面 IT（P3-W3-06）
+      DATA_RULE_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"

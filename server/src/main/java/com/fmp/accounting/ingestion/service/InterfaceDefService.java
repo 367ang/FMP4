@@ -8,6 +8,7 @@ import com.fmp.accounting.ingestion.api.InterfaceFieldDefResponse;
 import com.fmp.accounting.ingestion.api.InterfaceFieldDefUpdateRequest;
 import com.fmp.accounting.ingestion.domain.InterfaceDef;
 import com.fmp.accounting.ingestion.domain.InterfaceFieldDef;
+import com.fmp.accounting.ingestion.infra.DataRuleMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceDefMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceFieldDefMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceVersionMapper;
@@ -35,6 +36,7 @@ import java.util.Set;
  * <p>{@code status} 复用 rule 模块 ConfigStatus 字符串值（DRAFT/FROZEN/DISABLED）；
  * 一期仅 DRAFT 草稿可编辑（FROZEN 语义为已发布、内容不可变，账务红线第 5 条），
  * 发布流转归后续票；头行更新均携带 {@code rowVersion} 乐观锁，冲突 409（概要设计 §10.1）。
+ * 删除保护（P3-06）：已有发布版本历史或已被数据规则绑定的接口不可物理删除。
  */
 @Service
 public class InterfaceDefService {
@@ -51,13 +53,16 @@ public class InterfaceDefService {
     private final InterfaceDefMapper interfaceDefMapper;
     private final InterfaceFieldDefMapper interfaceFieldDefMapper;
     private final InterfaceVersionMapper interfaceVersionMapper;
+    private final DataRuleMapper dataRuleMapper;
 
     public InterfaceDefService(InterfaceDefMapper interfaceDefMapper,
                                InterfaceFieldDefMapper interfaceFieldDefMapper,
-                               InterfaceVersionMapper interfaceVersionMapper) {
+                               InterfaceVersionMapper interfaceVersionMapper,
+                               DataRuleMapper dataRuleMapper) {
         this.interfaceDefMapper = interfaceDefMapper;
         this.interfaceFieldDefMapper = interfaceFieldDefMapper;
         this.interfaceVersionMapper = interfaceVersionMapper;
+        this.dataRuleMapper = dataRuleMapper;
     }
 
     @Transactional(readOnly = true)
@@ -135,7 +140,9 @@ public class InterfaceDefService {
     /**
      * 删除接口：先删字段行再删头。非 DRAFT（已发布/已停用）禁止删除（账务红线第 5 条：
      * 已发布内容不可变，须先经解冻端点回 DRAFT）；已有发布版本历史的接口不可删除
-     * （interface_version 不可变快照以 FK 引用接口头，历史版本须保留）。
+     * （interface_version 不可变快照以 FK 引用接口头，历史版本须保留）；
+     * 已被数据规则绑定的接口不可删除（data_rule.interface_id 为绑定身份，
+     * 先删除规则后重试，P3-06）。
      */
     @Transactional
     public void delete(Long id) {
@@ -144,6 +151,10 @@ public class InterfaceDefService {
         if (interfaceVersionMapper.selectMaxVersionNo(id) != null) {
             throw BizException.conflict("ING_INTERFACE_HAS_VERSIONS",
                     "接口已有发布版本历史，不可删除（可停用后经解冻重新编辑）：id=" + id);
+        }
+        if (dataRuleMapper.countByInterfaceId(id) > 0) {
+            throw BizException.conflict("ING_INTERFACE_BOUND_BY_DATA_RULE",
+                    "接口已被数据规则绑定，先删除规则后重试：id=" + id);
         }
         interfaceFieldDefMapper.deleteByInterfaceId(id);
         interfaceDefMapper.deleteById(id);

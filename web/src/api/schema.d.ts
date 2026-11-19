@@ -244,7 +244,7 @@ export interface paths {
         post?: never;
         /**
          * 删除接口
-         * @description 同时删除其全部字段行；被下游配置引用的删除保护在后续票补齐。
+         * @description 同时删除其全部字段行；已有发布版本历史或已被数据规则绑定的接口不可删除（409 ING_INTERFACE_HAS_VERSIONS / ING_INTERFACE_BOUND_BY_DATA_RULE）。
          */
         delete: operations["delete_3"];
         options?: never;
@@ -317,6 +317,55 @@ export interface paths {
         post?: never;
         /** 删除叶子条件 */
         delete: operations["deleteCondition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询数据规则详情 */
+        get: operations["get_4"];
+        /**
+         * 更新数据规则
+         * @description 命令携带 rowVersion 乐观锁：前置版本不匹配返回 409；仅 DRAFT 可编辑。绑定身份（interfaceId/targetType）不可变：更新请求不含二者；筛选门控/更新方式等其余内容经发布新版本调整。
+         */
+        put: operations["update_5"];
+        post?: never;
+        /**
+         * 删除数据规则
+         * @description 同时删除其全部字段行；仅 DRAFT 可删除；已有发布版本历史（rule_release 快照）的规则不可删除（409 ING_DATA_RULE_HAS_VERSIONS）。
+         */
+        delete: operations["delete_5"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}/fields/{fieldId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 更新字段传递行
+         * @description 命令携带 rowVersion 乐观锁：前置版本不匹配返回 409；仅 DRAFT 规则可编辑。校验口径同新增。
+         */
+        put: operations["updateField_2"];
+        post?: never;
+        /**
+         * 删除字段传递行
+         * @description 直接物理删除；发布前完整性校验会拦截目标必输字段缺失。
+         */
+        delete: operations["deleteField_2"];
         options?: never;
         head?: never;
         patch?: never;
@@ -806,6 +855,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询数据规则
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         */
+        get: operations["page_6"];
+        put?: never;
+        /**
+         * 创建数据规则
+         * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；绑定接口与目标类型为绑定身份，创建后不可变；code 全局唯一冲突返回 409；绑定接口不存在返回 404、筛选门控条件组不存在返回 422。
+         */
+        post: operations["create_6"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 校验预览数据规则
+         * @description 执行与发布前完全相同的完整性校验（只校验不落库、不迁移状态），返回 valid 与 errors[targetField/rule/message] 完整明细。
+         */
+        post: operations["validate_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 解冻数据规则回草稿
+         * @description 状态 CAS 原地迁移 FROZEN→DRAFT 或 DISABLED→DRAFT（停用规则重新编辑的唯一路径），不新建行，历史内容由发布快照保留；未发布/未停用或版本冲突返回 409。
+         */
+        post: operations["unfreeze_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发布数据规则
+         * @description 发布前执行全量校验（字段完整性、目标必输字段、引用有效性与类型相容），未通过返回 422 与 details.errors 明细；生成不可变 rule_release 快照（config_type='data_rule'，内联筛选组树/映射/值集/接口绑定/目标结构与内容哈希），状态 CAS 迁移 DRAFT→FROZEN；重复发布或非 DRAFT 返回 409。
+         */
+        post: operations["publish_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询数据规则的字段传递行列表
+         * @description 按显示顺序、目标字段升序返回全部字段行。
+         */
+        get: operations["listFields_2"];
+        put?: never;
+        /**
+         * 新增字段传递行
+         * @description 目标字段须在 filter_field_meta 白名单；SOURCE_FIELD 来源字段须存在于绑定接口且类型相容（允许同型直传、NUMBER→DECIMAL、CHAR→DECIMAL、CHAR→DATE）；CONSTANT 按目标类型解析；MAPPING 映射须存在且未停用；违反返回 422 与 details.errors 完整明细。目标字段同规则内唯一、SOURCE_FIELD 来源字段编码同规则内唯一，冲突返回 409。
+         */
+        post: operations["addField_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 停用数据规则
+         * @description 状态 CAS 迁移 FROZEN→DISABLED，停用后不再被执行批次选择；仅已发布规则可停用。
+         */
+        post: operations["disable_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/batch-jobs": {
         parameters: {
             query?: never;
@@ -815,7 +992,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["create_6"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1057,7 +1234,27 @@ export interface paths {
          * 查询字段元数据白名单
          * @description 返回 filter_field_meta 全部字段（fieldName/fieldType/description），供前端元数据选择。
          */
-        get: operations["listFields_2"];
+        get: operations["listFields_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-rules/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询数据规则发布版本历史
+         * @description 返回全部发布快照（version_no 倒序），首项为当前生效版本；内容与依赖快照只读。
+         */
+        get: operations["versions_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1073,7 +1270,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_4"];
+        get: operations["get_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1128,7 +1325,7 @@ export interface paths {
          * 删除值集
          * @description 被引用的值集不可物理删除（409，概要设计 §5.3）；无引用才允许删除，并级联删除其全部值项。
          */
-        delete: operations["delete_5"];
+        delete: operations["delete_6"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2323,6 +2520,230 @@ export interface components {
              */
             updatedAt?: string;
         };
+        /** @description 数据规则更新命令 */
+        DataRuleUpdateRequest: {
+            /**
+             * @description 数据规则编码（大写字母/数字/下划线，全局唯一）
+             * @example PAY_ORDER_RULE
+             */
+            code: string;
+            /**
+             * @description 数据规则名称
+             * @example 付款单数据规则
+             */
+            name: string;
+            /** @description 描述（补充性说明） */
+            description?: string;
+            /**
+             * Format: int64
+             * @description 记录级筛选门控条件组 ID（可空=不过滤，可经新版本调整）
+             * @example 1
+             */
+            filterGroupId?: number;
+            /**
+             * @description 记录级插入/更新方式：目标已有同键记录且状态为 NEW 时是否按规则更新
+             * @example false
+             */
+            updateExisting: boolean;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号：原样携带当前值，冲突返回 409
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 数据规则响应 */
+        DataRuleResponse: {
+            /**
+             * Format: int64
+             * @description 主键
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 数据规则编码
+             * @example PAY_ORDER_RULE
+             */
+            code?: string;
+            /**
+             * @description 数据规则名称
+             * @example 付款单数据规则
+             */
+            name?: string;
+            /** @description 描述 */
+            description?: string;
+            /**
+             * Format: int64
+             * @description 绑定接口 ID（绑定身份，创建后不可变）
+             * @example 1
+             */
+            interfaceId?: number;
+            /**
+             * @description 目标业务类型（一期仅 PAY_ORDER）
+             * @example PAY_ORDER
+             */
+            targetType?: string;
+            /**
+             * Format: int64
+             * @description 记录级筛选门控条件组 ID（空=不过滤）
+             * @example 1
+             */
+            filterGroupId?: number;
+            /**
+             * @description 插入/更新方式：目标已有同键记录且状态为 NEW 时是否按规则更新
+             * @example false
+             */
+            updateExisting?: boolean;
+            /**
+             * @description 配置状态：DRAFT/FROZEN/DISABLED（FROZEN 语义为已发布）
+             * @example DRAFT
+             */
+            status?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             * @example 2026-11-19T10:00:00+08:00
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             * @example 2026-11-19T10:00:00+08:00
+             */
+            updatedAt?: string;
+        };
+        /** @description 数据规则字段行更新命令 */
+        DataRuleFieldUpdateRequest: {
+            /**
+             * @description 目标字段编码（候选来自 filter_field_meta 中 v_tgt_pay_order 暴露的字段，同规则内唯一）
+             * @example amount
+             */
+            targetField: string;
+            /**
+             * @description 取值方式：SOURCE_FIELD/CONSTANT/MAPPING
+             * @example SOURCE_FIELD
+             */
+            sourceType: string;
+            /**
+             * @description 来源字段编码（sourceType=SOURCE_FIELD 时必填）
+             * @example bizNo
+             */
+            sourceFieldCode?: string;
+            /**
+             * @description 常数值（sourceType=CONSTANT 时必填）
+             * @example CNY
+             */
+            constantValue?: string;
+            /**
+             * Format: int64
+             * @description 映射定义 ID（sourceType=MAPPING 时必填）
+             * @example 1
+             */
+            mappingDefId?: number;
+            /**
+             * @description 金额符号：+1/-1（仅目标字段为 DECIMAL 类型时可配 -1），缺省 +1
+             * @example +1
+             */
+            symbol?: string;
+            /**
+             * @description 字段级更新旗标：仅规则 updateExisting=true 时该字段参与更新，缺省 false
+             * @example false
+             */
+            updateFlag?: boolean;
+            /**
+             * Format: int32
+             * @description 显示顺序，缺省 0
+             * @example 10
+             */
+            displayOrder?: number;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号：原样携带当前值，冲突返回 409
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 数据规则字段行响应 */
+        DataRuleFieldResponse: {
+            /**
+             * Format: int64
+             * @description 字段行主键
+             * @example 10
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 所属数据规则 ID
+             * @example 1
+             */
+            dataRuleId?: number;
+            /**
+             * @description 目标字段编码
+             * @example amount
+             */
+            targetField?: string;
+            /**
+             * @description 取值方式：SOURCE_FIELD/CONSTANT/MAPPING
+             * @example SOURCE_FIELD
+             */
+            sourceType?: string;
+            /**
+             * @description 来源字段编码（SOURCE_FIELD 时非空）
+             * @example bizNo
+             */
+            sourceFieldCode?: string;
+            /**
+             * @description 常数值（CONSTANT 时非空）
+             * @example CNY
+             */
+            constantValue?: string;
+            /**
+             * Format: int64
+             * @description 映射定义 ID（MAPPING 时非空）
+             * @example 1
+             */
+            mappingDefId?: number;
+            /**
+             * @description 金额符号：+1/-1
+             * @example +1
+             */
+            symbol?: string;
+            /**
+             * @description 字段级更新旗标
+             * @example false
+             */
+            updateFlag?: boolean;
+            /**
+             * Format: int32
+             * @description 显示顺序
+             * @example 10
+             */
+            displayOrder?: number;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             * @example 2026-11-19T10:00:00+08:00
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             * @example 2026-11-19T10:00:00+08:00
+             */
+            updatedAt?: string;
+        };
         /** @description 凭证表创建命令 */
         VoucherTemplateCreateRequest: {
             /**
@@ -3221,6 +3642,162 @@ export interface components {
              */
             displayOrder?: number;
         };
+        /** @description 数据规则创建命令 */
+        DataRuleCreateRequest: {
+            /**
+             * @description 数据规则编码（大写字母/数字/下划线，全局唯一）
+             * @example PAY_ORDER_RULE
+             */
+            code: string;
+            /**
+             * @description 数据规则名称
+             * @example 付款单数据规则
+             */
+            name: string;
+            /**
+             * @description 描述（补充性说明）
+             * @example 付款单接入目标层的数据规则
+             */
+            description?: string;
+            /**
+             * Format: int64
+             * @description 绑定接口 ID（绑定身份，创建后不可变）
+             * @example 1
+             */
+            interfaceId: number;
+            /**
+             * @description 目标业务类型（一期仅 PAY_ORDER）
+             * @example PAY_ORDER
+             */
+            targetType: string;
+            /**
+             * Format: int64
+             * @description 记录级筛选门控条件组 ID（可空=不过滤，引用 rule.filter_group）
+             * @example 1
+             */
+            filterGroupId?: number;
+            /**
+             * @description 记录级插入/更新方式：目标已有同键记录且状态为 NEW 时是否按规则更新，缺省 false
+             * @example false
+             */
+            updateExisting?: boolean;
+            /**
+             * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
+             * @example req-20261119-0001
+             */
+            requestId: string;
+        };
+        /** @description 数据规则校验预览响应 */
+        DataRuleValidateResponse: {
+            /**
+             * @description 是否通过校验
+             * @example false
+             */
+            valid?: boolean;
+            /** @description 命中的校验错误明细（通过时为空数组） */
+            errors?: {
+                [key: string]: string;
+            }[];
+        };
+        /** @description 数据规则发布动作命令 */
+        DataRuleActionRequest: {
+            /**
+             * @description 操作人（空按 system 处理）
+             * @example zhangsan
+             */
+            operator?: string;
+        };
+        /** @description 数据规则发布版本响应 */
+        DataRuleVersionResponse: {
+            /**
+             * Format: int64
+             * @description 快照主键（rule_release.release_id，执行批次固定引用）
+             * @example 1
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 数据规则 ID
+             * @example 1
+             */
+            dataRuleId?: number;
+            /**
+             * Format: int32
+             * @description 版本号（同规则配置线内从 1 递增）
+             * @example 1
+             */
+            versionNo?: number;
+            /** @description 内容快照 JSON（规则头 + 字段传递行） */
+            contentJson?: string;
+            /**
+             * @description 内容哈希（规范序列化后 SHA-256 十六进制 64 字符）
+             * @example 3f1a…（64 位）
+             */
+            contentHash?: string;
+            /** @description 依赖版本快照 JSON（筛选组树 + 映射定义 + 值集 + 接口绑定 + 目标结构） */
+            dependencyJson?: string;
+            /**
+             * @description 发布操作人
+             * @example system
+             */
+            operator?: string;
+            /**
+             * Format: date-time
+             * @description 发布时间（ISO 8601）
+             * @example 2026-11-19T10:00:00+08:00
+             */
+            createdAt?: string;
+        };
+        /** @description 数据规则字段行创建命令 */
+        DataRuleFieldCreateRequest: {
+            /**
+             * @description 目标字段编码（候选来自 filter_field_meta 中 v_tgt_pay_order 暴露的字段，同规则内唯一）
+             * @example amount
+             */
+            targetField: string;
+            /**
+             * @description 取值方式：SOURCE_FIELD/CONSTANT/MAPPING
+             * @example SOURCE_FIELD
+             */
+            sourceType: string;
+            /**
+             * @description 来源字段编码（sourceType=SOURCE_FIELD 时必填，须存在于绑定接口字段定义）
+             * @example bizNo
+             */
+            sourceFieldCode?: string;
+            /**
+             * @description 常数值（sourceType=CONSTANT 时必填，执行期按目标类型解析）
+             * @example CNY
+             */
+            constantValue?: string;
+            /**
+             * Format: int64
+             * @description 映射定义 ID（sourceType=MAPPING 时必填，引用 rule.mapping_def）
+             * @example 1
+             */
+            mappingDefId?: number;
+            /**
+             * @description 金额符号：+1/-1（仅目标字段为 DECIMAL 类型时可配 -1 表示取相反数），缺省 +1
+             * @example +1
+             */
+            symbol?: string;
+            /**
+             * @description 字段级更新旗标：仅规则 updateExisting=true 时该字段参与更新，缺省 false
+             * @example false
+             */
+            updateFlag?: boolean;
+            /**
+             * Format: int32
+             * @description 显示顺序，缺省 0
+             * @example 10
+             */
+            displayOrder?: number;
+            /**
+             * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
+             * @example req-20261119-0002
+             */
+            requestId: string;
+        };
         CreateBatchRequest: {
             jobType?: string;
             params?: string;
@@ -3638,6 +4215,41 @@ export interface components {
              * @example 金额（本位币）
              */
             description?: string;
+            /**
+             * Format: int32
+             * @description 字段长度（CHAR/NUMBER 有意义，空=不校验）
+             * @example 128
+             */
+            length?: number;
+            /**
+             * Format: int32
+             * @description 小数位数（仅 DECIMAL 有意义，空=不校验）
+             * @example 2
+             */
+            precision?: number;
+        };
+        /** @description 通用分页响应 */
+        PageResponseDataRuleResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["DataRuleResponse"][];
         };
         LoginUser: {
             /** Format: int64 */
@@ -5449,6 +6061,330 @@ export interface operations {
                  * @example 10
                  */
                 conditionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataRuleUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateField_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 字段行 ID
+                 * @example 10
+                 */
+                fieldId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataRuleFieldUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleFieldResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteField_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 字段行 ID
+                 * @example 10
+                 */
+                fieldId: number;
             };
             cookie?: never;
         };
@@ -7637,7 +8573,520 @@ export interface operations {
             };
         };
     };
+    page_6: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 数据规则编码模糊过滤
+                 * @example PAY
+                 */
+                code?: string;
+                /**
+                 * @description 数据规则名称模糊过滤
+                 * @example 付款
+                 */
+                name?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseDataRuleResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     create_6: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataRuleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleValidateResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unfreeze_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publish_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DataRuleActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleVersionResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listFields_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleFieldResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addField_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataRuleFieldCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleFieldResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    disable_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -8440,7 +9889,7 @@ export interface operations {
             };
         };
     };
-    listFields_2: {
+    listFields_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -8496,7 +9945,69 @@ export interface operations {
             };
         };
     };
-    get_4: {
+    versions_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 数据规则 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRuleVersionResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -8670,7 +10181,7 @@ export interface operations {
             };
         };
     };
-    delete_5: {
+    delete_6: {
         parameters: {
             query?: never;
             header?: never;
