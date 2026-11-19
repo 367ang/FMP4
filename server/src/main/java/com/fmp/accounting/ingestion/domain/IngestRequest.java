@@ -25,6 +25,8 @@ public class IngestRequest {
     private String payload;
     private String status;
     private String errorMessage;
+    /** 链路标识（V17：TraceContext.traceId，批次查询响应透出；Kafka 链与历史行为空） */
+    private String traceId;
     private String kafkaTopic;
     private Integer kafkaPartition;
     private Long kafkaOffset;
@@ -97,6 +99,14 @@ public class IngestRequest {
 
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
+    }
+
+    public String getTraceId() {
+        return traceId;
+    }
+
+    public void setTraceId(String traceId) {
+        this.traceId = traceId;
     }
 
     public String getKafkaTopic() {

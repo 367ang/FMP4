@@ -2,16 +2,23 @@ package com.fmp.accounting.ingestion.api;
 
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
 import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.api.PageRequest;
+import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
@@ -19,20 +26,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 上游通用接入端点（P3-08，概要设计 §10.2）——以正式接收替换 P1 Stub。
+ * 上游通用接入端点（P3-08 建链 + P3-05 增强，概要设计 §10.2/§10.3）——以正式接收替换 P1 Stub。
  *
  * <p>{@code POST /api/v1/ingestion/{interfaceCode}/records}：HMAC 认证与最小接口权限
  * 由 {@code UpstreamHmacAuthFilter} 前置完成（401/403），本端点承担幂等、验证与落库：
  * 请求头 {@code Idempotency-Key} 必填（缺失 400）；成功 202 + batchId；
- * 同步校验失败 422（details.errors 一次性完整明细，不创建半批次）；
+ * 行级隔离验证失败（整批无有效行）422（details.errors 一次性完整明细 + details.batchId，
+ * 无效行已留痕、批次完整）；
  * 同键异报文 409。请求体按原始字节接收（payload_hash 与 JSONB 报文均以此为准）。
  *
  * <p>{@code GET /api/v1/ingestion/batches/{batchId}}：批次查询，返回请求状态
- * （RECEIVED/VALIDATED/REJECTED）、记录数、行级状态与错误明细；走内部会话认证。
+ * （VALIDATED/REJECTED）、traceId、头验证明细与行级状态（含结构化 errorDetails）；
+ * {@code GET /api/v1/ingestion/interface-lines}：接口记录行分页查询（batchId/status 过滤）。
+ * 两查询端点走内部会话认证。
  */
 @Tag(name = "ingestion", description = "数据接入 · 上游通用接口")
 @RestController
 @RequestMapping("/api/v1/ingestion")
+@Validated
 public class UpstreamRecordController {
 
     private final UpstreamRecordService upstreamRecordService;
@@ -44,8 +55,10 @@ public class UpstreamRecordController {
     @Operation(summary = "上游推送记录",
             description = "上游客户端 HMAC 签名调用（X-Client-Id/X-Timestamp/X-Nonce/X-Signature）。"
                     + "请求头 Idempotency-Key 必填：同键同报文返回首次结果（202 + 原 batchId），"
-                    + "同键不同报文 409；未发布或已停用接口拒收 422；同步校验失败 422 且不创建半批次；"
-                    + "成功 202 + batchId（ingest_request.id）。")
+                    + "同键不同报文 409；未发布或已停用接口拒收 422；"
+                    + "行级隔离验证：无效行 REJECTED 留痕、有效行 VALIDATED，"
+                    + "整批无有效行时 422（details.errors 完整明细 + details.batchId 追溯）；"
+                    + "存在有效行 202 + batchId（ingest_request.id，行级摘要含 status/message/errorDetails）。")
     @PostMapping("/{interfaceCode}/records")
     public ResponseEntity<UpstreamReceiveResponse> receive(
             @Parameter(description = "接口编码", example = "PAY_ORDER") @PathVariable String interfaceCode,
@@ -57,8 +70,10 @@ public class UpstreamRecordController {
         }
         UpstreamRecordService.ReceiveOutcome outcome =
                 upstreamRecordService.receive(interfaceCode, idempotencyKey, rawBody);
-        if (!outcome.accepted()) {
-            // 同步校验失败：REJECTED 留痕已提交，这里转统一错误体（一次性完整明细 + batchId 供追踪）
+        // 幂等重放一律 202 + 首次批次摘要（status 字段区分，客户端经 batchId 查完整明细）；
+        // 仅首次接收且整批无有效行（status=REJECTED）时转 422
+        if (!outcome.replayed() && "REJECTED".equals(outcome.status())) {
+            // 整批无有效行：REJECTED 留痕已提交，转统一错误体（一次性完整明细 + batchId 供追溯）
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("errors", outcome.errors());
             details.put("batchId", outcome.batchId());
@@ -72,15 +87,29 @@ public class UpstreamRecordController {
     }
 
     @Operation(summary = "查询接收批次状态",
-            description = "按 batchId（ingest_request.id）返回请求状态（RECEIVED/VALIDATED/REJECTED）、"
-                    + "记录数与行级状态；验证失败批次不落头/行，错误明细由 errorMessage 承载。")
+            description = "按 batchId（ingest_request.id）返回请求状态（VALIDATED/REJECTED）、traceId（空为空串）、"
+                    + "头验证明细与行级状态；REJECTED 行携带结构化 errorDetails。")
     @GetMapping("/batches/{batchId}")
     public IngestBatchResponse batch(
             @Parameter(description = "批次 ID（ingest_request.id）", example = "1") @PathVariable Long batchId) {
         return upstreamRecordService.batch(batchId);
     }
 
-    /** service 行级结果 → API 响应行级摘要 */
+    @Operation(summary = "分页查询接口记录行",
+            description = "概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status（VALIDATED/REJECTED）"
+                    + "可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list。")
+    @GetMapping("/interface-lines")
+    public PageResponse<InterfaceLineResponse> listLines(
+            @Parameter(description = "批次 ID（ingest_request.id）", example = "1")
+            @RequestParam(required = false) Long batchId,
+            @Parameter(description = "行状态过滤", example = "REJECTED")
+            @Pattern(regexp = "VALIDATED|REJECTED", message = "status 仅支持 VALIDATED/REJECTED")
+            @RequestParam(required = false) String status,
+            @ParameterObject @Valid PageRequest pageRequest) {
+        return upstreamRecordService.listLines(batchId, status, pageRequest);
+    }
+
+    /** service 行级结果 → API 响应行级摘要（REJECTED/DUPLICATE 行含结构化 errorDetails） */
     private static List<UpstreamReceiveResponse.LineResult> toLineResults(
             List<UpstreamRecordService.LineResult> records) {
         if (records == null) {
@@ -88,7 +117,7 @@ public class UpstreamRecordController {
         }
         return records.stream()
                 .map(line -> new UpstreamReceiveResponse.LineResult(line.lineNo(), line.bizNo(),
-                        line.sourceRecordKey(), line.status(), line.message()))
+                        line.sourceRecordKey(), line.status(), line.message(), line.errorDetails()))
                 .toList();
     }
 }

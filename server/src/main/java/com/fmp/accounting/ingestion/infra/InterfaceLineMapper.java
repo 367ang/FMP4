@@ -25,5 +25,15 @@ public interface InterfaceLineMapper {
      */
     List<InterfaceLine> selectByRequestId(@Param("requestId") Long requestId);
 
+    /**
+     * 分页查询记录行（P3-05 错误查询 /interface-lines）：batchId 经头表 request_id 关联、
+     * status 可选过滤（落库行仅 VALIDATED/REJECTED），id 升序（插入顺序 = 批次 + 行序）。
+     */
+    List<InterfaceLine> selectPage(@Param("batchId") Long batchId, @Param("status") String status,
+                                   @Param("limit") int limit, @Param("offset") int offset);
+
+    /** 分页总数（过滤条件与 {@link #selectPage} 一致） */
+    long countPage(@Param("batchId") Long batchId, @Param("status") String status);
+
     long count();
 }

@@ -11,6 +11,7 @@
         <result property="headerValues" column="header_values"/>
         <result property="status" column="status"/>
         <result property="errorMessage" column="error_message"/>
+        <result property="errorDetails" column="error_details"/>
         <result property="receivedAt" column="received_at"/>
     </resultMap>
 
@@ -18,12 +19,16 @@
             parameterType="com.fmp.accounting.ingestion.domain.InterfaceHeader"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO interface_header (
-            request_id, interface_code, source_system, header_values, status, error_message
+            request_id, interface_code, source_system, header_values, status, error_message, error_details
         ) VALUES (
             #{requestId}, #{interfaceCode}, #{sourceSystem}, #{headerValues}::jsonb,
-            #{status}, #{errorMessage}
+            #{status}, #{errorMessage}, #{errorDetails}::jsonb
         )
     </insert>
+
+    <select id="findByRequestId" resultMap="recordMap">
+        SELECT * FROM interface_header WHERE request_id = #{requestId}
+    </select>
 
     <select id="count" resultType="long">
         SELECT count(*) FROM interface_header

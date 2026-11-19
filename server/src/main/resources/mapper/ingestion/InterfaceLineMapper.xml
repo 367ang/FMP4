@@ -14,7 +14,14 @@
         <result property="lineValues" column="line_values"/>
         <result property="status" column="status"/>
         <result property="errorMessage" column="error_message"/>
+        <result property="errorDetails" column="error_details"/>
         <result property="receivedAt" column="received_at"/>
+    </resultMap>
+
+    <!-- 分页查询变体：追加 JOIN 出的批次 ID（= interface_header.request_id，行归属批次） -->
+    <resultMap id="recordWithRequestMap" type="com.fmp.accounting.ingestion.domain.InterfaceLine"
+               extends="recordMap">
+        <result property="requestId" column="request_id"/>
     </resultMap>
 
     <!-- 业务记录防重：(interface_code, source_record_key) 唯一兜底（§8.2） -->
@@ -23,10 +30,10 @@
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO interface_line (
             header_id, interface_code, line_no, biz_no, source_record_key,
-            line_payload, line_values, status, error_message
+            line_payload, line_values, status, error_message, error_details
         ) VALUES (
             #{headerId}, #{interfaceCode}, #{lineNo}, #{bizNo}, #{sourceRecordKey},
-            #{linePayload}::jsonb, #{lineValues}::jsonb, #{status}, #{errorMessage}
+            #{linePayload}::jsonb, #{lineValues}::jsonb, #{status}, #{errorMessage}, #{errorDetails}::jsonb
         )
         ON CONFLICT DO NOTHING
     </insert>
@@ -47,6 +54,31 @@
 
     <select id="count" resultType="long">
         SELECT count(*) FROM interface_line
+    </select>
+
+    <!-- 分页查询（P3-05 错误查询 /interface-lines）：batchId 经头表 request_id 关联、status 可选过滤；
+         id 升序（插入顺序 = 批次 + 行序，跨批次稳定） -->
+    <sql id="pageFilter">
+        <where>
+            <if test="batchId != null">AND h.request_id = #{batchId}</if>
+            <if test="status != null and status != ''">AND l.status = #{status}</if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultMap="recordWithRequestMap">
+        SELECT l.*, h.request_id
+        FROM interface_line l
+        JOIN interface_header h ON h.id = l.header_id
+        <include refid="pageFilter"/>
+        ORDER BY l.id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*)
+        FROM interface_line l
+        JOIN interface_header h ON h.id = l.header_id
+        <include refid="pageFilter"/>
     </select>
 
 </mapper>
