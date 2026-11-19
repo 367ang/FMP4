@@ -1,10 +1,12 @@
 package com.fmp.accounting.ingestion.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fmp.accounting.ingestion.api.IngestBatchResponse;
+import com.fmp.accounting.ingestion.api.InterfaceLineResponse;
 import com.fmp.accounting.ingestion.domain.IngestRequest;
 import com.fmp.accounting.ingestion.domain.InterfaceDef;
 import com.fmp.accounting.ingestion.domain.InterfaceFieldDef;
@@ -19,7 +21,10 @@ import com.fmp.accounting.ingestion.infra.InterfaceLineMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceVersionMapper;
 import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.api.PageRequest;
+import com.fmp.accounting.shared.api.PageResponse;
 import com.fmp.accounting.shared.support.CanonicalJson;
+import com.fmp.accounting.shared.support.TraceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -38,14 +43,26 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 上游 HTTPS 接入接收用例（P3-08，概要设计 §10.2 端点契约 / §11.3 验证口径 / §8.2 请求幂等）。
+ * 上游 HTTPS 接入接收用例（P3-08 建链 + P3-05 行级隔离验证，概要设计 §10.2 端点契约 /
+ * §11.3 验证口径 / §8.2 请求幂等）。
  *
  * <p>接收流程（单个 {@code @Transactional} 事务，§8.3 终态一次落库）：
  * 接口状态检查（未发布/已停用拒收）→ 取当前发布版本（只依据 interface_version.content_json，
  * 禁止回查 interface_field_def 草稿表——账务红线第 4 条）→ 请求级幂等四态判定 →
- * 按发布版本验证（一次性完整错误明细）→ 验证失败落 REJECTED 留痕后 422（头/行不落，不创建半批次）；
- * 验证通过落 ingest_request(VALIDATED) + interface_header + interface_line（不写目标层，
- * 目标同步归数据规则票）。
+ * 按发布版本逐行隔离验证（一次性保存全部不符合项，§11.3）：
+ * 头验证失败 → 头落 REJECTED + error_details；行验证失败 → 行落库 REJECTED + error_details
+ * （无效行留痕，不再丢弃）；验证通过的行落 VALIDATED（待同步）。请求状态只由行判定：
+ * 存在 ≥1 个 VALIDATED 行 → VALIDATED；全部行 REJECTED（或无行可收）→ REJECTED。
+ * 不写目标层（目标同步归数据规则票）。
+ *
+ * <p>行级重复（均不入库，概要 §10.2 不覆盖已有数据；两类 message/errorDetails 可区分）：
+ * <ul>
+ *   <li>请求内重复：同请求两条 record 组合出相同 source_record_key，先到行 VALIDATED，
+ *       后到行记 DUPLICATE（rule=DUPLICATE_IN_REQUEST）；</li>
+ *   <li>跨请求已存在：行落库 {@code insertOnConflictDoNothing} 冲突
+ *       （uk_interface_line_source 兜底），该行记 DUPLICATE（rule=DUPLICATE_KEY_EXISTS）。</li>
+ * </ul>
+ * 重复行由响应行级摘要与请求 error_message 摘要承载，批次内落库行仅 VALIDATED/REJECTED 两态。
  *
  * <p>幂等四态（键 = source_system + interface_code + Idempotency-Key，V14 部分唯一索引兜底并发）：
  * <table border="1">
@@ -56,13 +73,19 @@ import java.util.Set;
  *   <tr><td>插入 0 行（并发同键）</td><td>重查后同上比对</td><td>同哈希重放 / 异哈希 409</td></tr>
  * </table>
  *
- * <p>行级业务重复：行落库 {@code insertOnConflictDoNothing}（uk_interface_line_source 兜底），
- * 冲突行不覆盖已有数据（概要 §10.2），该行在响应中记 DUPLICATE、摘要写入请求 error_message，
- * 其余行正常 VALIDATED，请求整体仍 202（与 Kafka 链「重复投递不重复入库」同口径）。
+ * <p>响应语义：status=VALIDATED → 202 + 批次摘要（行级 status/message/errorDetails）；
+ * status=REJECTED → 422，details.errors 为完整结构化明细、details.batchId 供追溯
+ * （无效行已留痕，批次是完整的）。幂等重放一律 202 + 首次批次摘要（status 字段区分，
+ * 客户端经 batchId 查完整明细）。
  *
- * <p>红线：payload_hash 为请求体原始字节 SHA-256（字节级同报文判定，不做 JSON 规范化）；
- * DECIMAL 字段必须是 JSON 字符串且可解析 BigDecimal，收到 JSON number 报错（禁止浮点）；
- * 密钥与签名值不落任何日志（红线 10）。
+ * <p>结构化错误明细（errors[] 每项）：fieldCode/rule/message 对齐
+ * {@link InterfaceDefService#fieldError} 并扩展 recordIndex（行序号 1 起，头错误为 0）、
+ * fieldPath（如 {@code records[2].amount} 或 {@code header.orgCode}，数组下标与报文一致）。
+ *
+ * <p>traceId：接收时写入 ingest_request.trace_id（shared/support/TraceContext 当前值，空则 NULL），
+ * 批次查询响应透出（空转空串）。红线：payload_hash 为请求体原始字节 SHA-256（字节级同报文判定，
+ * 不做 JSON 规范化）；DECIMAL 字段必须是 JSON 字符串且可解析 BigDecimal，收到 JSON number 报错
+ * （禁止浮点）；密钥与签名值不落任何日志（红线 10）。
  */
 @Service
 public class UpstreamRecordService {
@@ -80,6 +103,10 @@ public class UpstreamRecordService {
 
     /** 行级业务重复标记（不入库，仅响应与请求 error_message 摘要承载） */
     private static final String LINE_DUPLICATE = "DUPLICATE";
+
+    /** 结构化明细重复错误码：请求内重复 / 跨请求业务键已存在（两类 message 可区分） */
+    private static final String RULE_DUPLICATE_IN_REQUEST = "DUPLICATE_IN_REQUEST";
+    private static final String RULE_DUPLICATE_KEY_EXISTS = "DUPLICATE_KEY_EXISTS";
 
     /** ingest_request.error_message 列宽（VARCHAR(1024)） */
     private static final int ERROR_MESSAGE_MAX = 1024;
@@ -112,12 +139,11 @@ public class UpstreamRecordService {
     }
 
     /**
-     * 接收结果：accepted=false 表示验证失败（errors 完整明细，Controller 转 422，
+     * 接收结果：status=REJECTED 表示整批无有效行（errors 完整明细，Controller 转 422，
      * 此时事务已正常提交 REJECTED 留痕——catch-rethrow 会回滚留痕行，故用结果对象回传）。
      * replayed=true 表示幂等重放（返回首次结果，records 行级摘要不再重建）。
      */
     public record ReceiveOutcome(
-            boolean accepted,
             boolean replayed,
             Long batchId,
             String interfaceCode,
@@ -126,18 +152,20 @@ public class UpstreamRecordService {
             Integer recordCount,
             List<LineResult> records,
             String errorMessage,
-            List<Map<String, String>> errors) {
+            List<Map<String, Object>> errors) {
     }
 
     /**
-     * 行级接收结果：VALIDATED 已入库 / DUPLICATE 业务级重复未入库。
+     * 行级接收结果：VALIDATED 已入库 / REJECTED 验证失败已入库（errorDetails 明细）/
+     * DUPLICATE 业务级重复未入库（errorDetails 指明请求内重复或跨请求已存在）。
      */
     public record LineResult(
             Integer lineNo,
             String bizNo,
             String sourceRecordKey,
             String status,
-            String message) {
+            String message,
+            List<Map<String, Object>> errorDetails) {
     }
 
     /**
@@ -209,54 +237,54 @@ public class UpstreamRecordService {
             return resolveIdempotent(existing, payloadHash);
         }
 
-        // 6) 按发布版本验证（§11.3 一次性返回完整不符合项；头信息同口径）
+        // 6) 头/行逐行隔离验证（§11.3 一次性保存全部不符合项；纯内存阶段，落库顺序见下）
         JsonNode headerNode = root.get("header");
         JsonNode recordsNode = root.get("records");
         Map<String, Set<String>> valueSetItems = loadValueSetItems(fields);
-        List<Map<String, String>> errors = new ArrayList<>();
-        List<ObjectNode> recordValues = new ArrayList<>();
         var headerValidation = validateAndNormalize("HEADER",
                 headerNode == null || headerNode.isNull() ? objectMapper.createObjectNode() : headerNode,
                 fields, valueSetItems);
-        errors.addAll(headerValidation.errors());
+        // 头错误明细归属：recordIndex=0、fieldPath=header.<fieldCode>
+        List<Map<String, Object>> headerErrorDetails =
+                wrapFieldErrors(headerValidation.errors(), 0, "header");
+        List<Map<String, Object>> batchErrors = new ArrayList<>(headerErrorDetails);
+
+        // 行验证（内存）：rowErrors 非空 = 失败行（无唯一键可组合，落库阶段占位留痕）；
+        // 通过候选行按发布版本唯一键组合 source_record_key
+        List<PendingLine> pendingLines = new ArrayList<>();
         if (recordsNode == null || !recordsNode.isArray() || recordsNode.isEmpty()) {
-            errors.add(InterfaceDefService.fieldError("", "RECORDS_REQUIRED", "records 须为非空数组"));
+            batchErrors.add(errorDetail(null, null, "", "RECORDS_REQUIRED", "records 须为非空数组"));
         } else {
             for (int i = 0; i < recordsNode.size(); i++) {
                 JsonNode record = recordsNode.get(i);
+                int recordIndex = i + 1;
                 if (!record.isObject()) {
-                    errors.add(InterfaceDefService.fieldError("", "RECORD_INVALID",
-                            "records[" + i + "] 须为 JSON 对象"));
+                    List<Map<String, Object>> rowErrors = List.of(errorDetail(recordIndex,
+                            "records[" + i + "]", "", "RECORD_INVALID", "records[" + i + "] 须为 JSON 对象"));
+                    batchErrors.addAll(rowErrors);
+                    pendingLines.add(new PendingLine(recordIndex, record, rowErrors, null, null));
                     continue;
                 }
                 var validation = validateAndNormalize("LINE", record, fields, valueSetItems);
-                errors.addAll(validation.errors());
-                recordValues.add(validation.normalized());
+                List<Map<String, Object>> rowErrors =
+                        wrapFieldErrors(validation.errors(), recordIndex, "records[" + i + "]");
+                batchErrors.addAll(rowErrors);
+                String sourceRecordKey = rowErrors.isEmpty()
+                        ? SourceRecordKeyBuilder.build(fields, toValueMap(validation.normalized()))
+                        : null;
+                pendingLines.add(new PendingLine(recordIndex, record, rowErrors,
+                        validation.normalized(), sourceRecordKey));
             }
         }
 
-        if (!errors.isEmpty()) {
-            // 7a) 验证失败：请求落 REJECTED + error_message（payload 照存供排查），头/行不落（不创建半批次）；
-            //     事务正常提交后由 Controller 转 422（统一错误体 details.errors）
-            IngestRequest request = newIngestRequest(sourceSystem, interfaceCode, idempotencyKey,
-                    rawBody, payloadHash, STATUS_REJECTED, truncate(toJson(errors)));
-            if (requestMapper.insertOnConflictDoNothing(request) == 0) {
-                // 并发同键且双方均验证失败：按同报文重放返回首次结果
-                IngestRequest first = requestMapper.findByIdempotencyKey(sourceSystem, interfaceCode, idempotencyKey);
-                if (first == null) {
-                    throw new IllegalStateException("请求级幂等插入失败且重查不可见：" + idempotencyKey);
-                }
-                return resolveIdempotent(first, payloadHash);
-            }
-            log.info("上游接收校验失败落 REJECTED, interfaceCode={}, batchId={}, 错误数={}",
-                    interfaceCode, request.getId(), errors.size());
-            return new ReceiveOutcome(false, false, request.getId(), interfaceCode, sourceSystem,
-                    STATUS_REJECTED, 0, null, request.getErrorMessage(), errors);
-        }
-
-        // 7b) 验证通过：请求(VALIDATED) → 头 → 行，同事务终态直写（§8.3）；不写目标层（归数据规则票）
+        // 7) 请求终态落库（§8.3 同事务直写终态）。状态只由行判定（头失败不影响行隔离）：
+        //    存在 ≥1 个通过候选行 → VALIDATED（含落库阶段全部转 DUPLICATE 的边界）；
+        //    全部行 REJECTED / 无行可收 → REJECTED
+        boolean anyValidatedCandidate =
+                pendingLines.stream().anyMatch(line -> line.sourceRecordKey() != null);
+        String requestStatus = anyValidatedCandidate ? STATUS_VALIDATED : STATUS_REJECTED;
         IngestRequest request = newIngestRequest(sourceSystem, interfaceCode, idempotencyKey,
-                rawBody, payloadHash, STATUS_VALIDATED, null);
+                rawBody, payloadHash, requestStatus, null);
         if (requestMapper.insertOnConflictDoNothing(request) == 0) {
             // 并发同键兜底（部分唯一索引）：插入 0 行 = 重查后按同哈希重放 / 异哈希 409
             IngestRequest first = requestMapper.findByIdempotencyKey(sourceSystem, interfaceCode, idempotencyKey);
@@ -266,58 +294,108 @@ public class UpstreamRecordService {
             return resolveIdempotent(first, payloadHash);
         }
 
+        // 8) 头落库：验证失败 REJECTED + error_details（无效头留痕）；成功 VALIDATED
         InterfaceHeader header = new InterfaceHeader();
         header.setRequestId(request.getId());
         header.setInterfaceCode(interfaceCode);
         header.setSourceSystem(sourceSystem);
         header.setHeaderValues(headerValidation.normalized().toString());
-        header.setStatus(STATUS_VALIDATED);
+        header.setStatus(headerErrorDetails.isEmpty() ? STATUS_VALIDATED : STATUS_REJECTED);
+        header.setErrorMessage(headerErrorDetails.isEmpty() ? null
+                : truncate("头验证拒绝 " + headerErrorDetails.size() + " 项："
+                        + headerErrorDetails.get(0).get("message")));
+        header.setErrorDetails(headerErrorDetails.isEmpty() ? null : toJson(headerErrorDetails));
         headerMapper.insert(header);
 
+        // 9) 行逐行落库（行级隔离：失败行 REJECTED 留痕不丢弃；成功行业务防重唯一索引兜底）
         List<LineResult> lineResults = new ArrayList<>();
-        List<String> duplicates = new ArrayList<>();
-        // errors 为空保证 records 全部为对象且验证通过，recordValues 与之按序对齐
-        int lineNo = 0;
-        for (JsonNode record : recordsNode) {
-            lineNo++;
-            String lineValuesJson = recordValues.get(lineNo - 1).toString();
-            Map<String, String> valueMap = toValueMap(recordValues.get(lineNo - 1));
-            String sourceRecordKey = SourceRecordKeyBuilder.build(fields, valueMap);
-
+        int rejectedLines = 0;
+        int duplicatesInRequest = 0;
+        int duplicatesExisting = 0;
+        // 请求内重复判定：sourceRecordKey → 先到行号（首个出现即登记，与落库结果无关）
+        Map<String, Integer> seenKeys = new HashMap<>();
+        for (PendingLine pending : pendingLines) {
+            int lineNo = pending.recordIndex();
+            if (pending.sourceRecordKey() == null) {
+                // 验证失败行：占位键 INVALID|batchId|lineNo 三段唯一（不与任何有效行冲突），
+                // 原始报文与部分规范化值照存，结构化明细落 error_details 供批次查询
+                rejectedLines++;
+                String placeholderKey = "INVALID|" + request.getId() + "|" + lineNo;
+                InterfaceLine line = new InterfaceLine();
+                line.setHeaderId(header.getId());
+                line.setInterfaceCode(interfaceCode);
+                line.setLineNo(lineNo);
+                line.setBizNo(bizNoOf(pending.record(), placeholderKey));
+                line.setSourceRecordKey(placeholderKey);
+                line.setLinePayload(pending.record().toString());
+                line.setLineValues(pending.normalized() == null ? "{}" : pending.normalized().toString());
+                line.setStatus(STATUS_REJECTED);
+                line.setErrorMessage(truncate("验证拒绝 " + pending.rowErrors().size() + " 项："
+                        + pending.rowErrors().get(0).get("message")));
+                line.setErrorDetails(toJson(pending.rowErrors()));
+                lineMapper.insertOnConflictDoNothing(line);
+                lineResults.add(new LineResult(lineNo, line.getBizNo(), placeholderKey,
+                        STATUS_REJECTED, line.getErrorMessage(), pending.rowErrors()));
+                continue;
+            }
+            String sourceRecordKey = pending.sourceRecordKey();
+            String bizNo = bizNoOf(pending.record(), sourceRecordKey);
+            Integer firstLineNo = seenKeys.putIfAbsent(sourceRecordKey, lineNo);
+            if (firstLineNo != null) {
+                // 请求内重复：同请求后到行，不重复入库（先到行已登记）
+                duplicatesInRequest++;
+                List<Map<String, Object>> duplicateErrors = List.of(errorDetail(lineNo,
+                        "records[" + (lineNo - 1) + "]", "", RULE_DUPLICATE_IN_REQUEST,
+                        "请求内重复：与本请求第 " + firstLineNo + " 行业务唯一键相同，本行未入库"));
+                lineResults.add(new LineResult(lineNo, bizNo, sourceRecordKey, LINE_DUPLICATE,
+                        "请求内业务唯一键重复，本行未重复入库", duplicateErrors));
+                continue;
+            }
             InterfaceLine line = new InterfaceLine();
             line.setHeaderId(header.getId());
             line.setInterfaceCode(interfaceCode);
             line.setLineNo(lineNo);
-            line.setBizNo(bizNoOf(record, sourceRecordKey));
+            line.setBizNo(bizNo);
             line.setSourceRecordKey(sourceRecordKey);
-            line.setLinePayload(record.toString());
-            line.setLineValues(lineValuesJson);
+            line.setLinePayload(pending.record().toString());
+            line.setLineValues(pending.normalized().toString());
             line.setStatus(STATUS_VALIDATED);
             if (lineMapper.insertOnConflictDoNothing(line) == 1) {
-                lineResults.add(new LineResult(lineNo, line.getBizNo(), sourceRecordKey, STATUS_VALIDATED, null));
+                lineResults.add(new LineResult(lineNo, bizNo, sourceRecordKey, STATUS_VALIDATED, null, null));
             } else {
-                // 业务级重复：不覆盖已有数据（概要 §10.2），本行记 DUPLICATE，其余行不受影响
-                duplicates.add(sourceRecordKey);
-                lineResults.add(new LineResult(lineNo, line.getBizNo(), sourceRecordKey, LINE_DUPLICATE,
-                        "业务唯一键已存在，本行未重复入库"));
+                // 跨请求已存在：业务防重唯一索引兜底，不覆盖已有数据（概要 §10.2）
+                duplicatesExisting++;
+                List<Map<String, Object>> duplicateErrors = List.of(errorDetail(lineNo,
+                        "records[" + (lineNo - 1) + "]", "", RULE_DUPLICATE_KEY_EXISTS,
+                        "业务唯一键已存在（此前接收的同键记录不覆盖），本行未入库"));
+                lineResults.add(new LineResult(lineNo, bizNo, sourceRecordKey, LINE_DUPLICATE,
+                        "业务唯一键已存在，本行未重复入库", duplicateErrors));
             }
         }
 
-        String errorMessage = null;
-        if (!duplicates.isEmpty()) {
-            errorMessage = truncate("业务级重复未入库 " + duplicates.size() + " 行: "
-                    + String.join(", ", duplicates));
+        // 10) 摘要留痕：拒绝/重复行数；无行可数（如 records 缺失）时取请求级首条错误说明
+        String errorMessage = buildSummary(rejectedLines, duplicatesInRequest, duplicatesExisting);
+        if (errorMessage == null && !batchErrors.isEmpty()) {
+            errorMessage = truncate("接收校验拒绝：" + batchErrors.get(0).get("message"));
+        }
+        if (errorMessage != null) {
             requestMapper.updateErrorMessage(request.getId(), errorMessage);
         }
-        log.info("上游接收落库成功, interfaceCode={}, batchId={}, 行数={}, 重复行={}",
-                interfaceCode, request.getId(), lineResults.size(), duplicates.size());
-        return new ReceiveOutcome(true, false, request.getId(), interfaceCode, sourceSystem,
-                STATUS_VALIDATED, lineResults.size(), lineResults, errorMessage, null);
+        log.info("上游接收落库完成, interfaceCode={}, batchId={}, status={}, 行数={}, 拒绝行={}, "
+                        + "请求内重复={}, 业务键已存在={}",
+                interfaceCode, request.getId(), requestStatus, lineResults.size(),
+                rejectedLines, duplicatesInRequest, duplicatesExisting);
+        // status=REJECTED 时 errors 为完整结构化明细（Controller 转 422 details.errors）；202 不携带
+        return new ReceiveOutcome(false, request.getId(), interfaceCode, sourceSystem,
+                requestStatus, lineResults.size(), lineResults, errorMessage,
+                STATUS_REJECTED.equals(requestStatus) ? batchErrors : null);
     }
 
     /**
-     * 批次查询（GET /api/v1/ingestion/batches/{batchId}）：请求状态 + 行级状态。
-     * 验证失败的批次不落头/行（不创建半批次），行列表为空、错误明细由 error_message 承载。
+     * 批次查询（GET /api/v1/ingestion/batches/{batchId}，P3-05 增强）：请求状态 + 行级状态 +
+     * 行级结构化错误明细（REJECTED 行）+ 头验证明细（headerErrorDetails）+ traceId（空转空串）。
+     * DUPLICATE 行不入库（由首次响应行级摘要与请求 error_message 摘要承载），
+     * 库中落库行仅 VALIDATED/REJECTED 两态。
      */
     @Transactional(readOnly = true)
     public IngestBatchResponse batch(Long batchId) {
@@ -327,11 +405,35 @@ public class UpstreamRecordService {
         }
         List<IngestBatchResponse.LineStatus> lines = lineMapper.selectByRequestId(batchId).stream()
                 .map(line -> new IngestBatchResponse.LineStatus(line.getId(), line.getLineNo(),
-                        line.getBizNo(), line.getSourceRecordKey(), line.getStatus(), line.getErrorMessage()))
+                        line.getBizNo(), line.getSourceRecordKey(), line.getStatus(), line.getErrorMessage(),
+                        parseErrorDetails(line.getErrorDetails())))
                 .toList();
+        InterfaceHeader header = headerMapper.findByRequestId(batchId);
+        List<Map<String, Object>> headerErrorDetails =
+                header == null ? null : parseErrorDetails(header.getErrorDetails());
         return new IngestBatchResponse(request.getId(), request.getInterfaceCode(),
                 request.getSourceSystem(), request.getStatus(), request.getErrorMessage(),
+                request.getTraceId() == null ? "" : request.getTraceId(), headerErrorDetails,
                 request.getReceivedAt(), lines);
+    }
+
+    /**
+     * interface-lines 分页查询（GET /api/v1/ingestion/interface-lines，P3-05 新增，
+     * 概要设计 §10.3 预留端点）：batchId（ingest_request.id）/status（VALIDATED/REJECTED）
+     * 可选过滤 + 服务端分页（PageRequest/PageResponse 仓库惯例）。
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<InterfaceLineResponse> listLines(Long batchId, String status, PageRequest pageRequest) {
+        long total = lineMapper.countPage(batchId, status);
+        List<InterfaceLineResponse> list = lineMapper
+                .selectPage(batchId, status, pageRequest.getPageSize(), pageRequest.offset())
+                .stream()
+                .map(line -> new InterfaceLineResponse(line.getId(), line.getRequestId(),
+                        line.getInterfaceCode(), line.getLineNo(), line.getBizNo(),
+                        line.getSourceRecordKey(), line.getStatus(), line.getErrorMessage(),
+                        parseErrorDetails(line.getErrorDetails()), line.getReceivedAt()))
+                .toList();
+        return PageResponse.of(total, pageRequest, list);
     }
 
     // ===== 幂等与私有辅助 =====
@@ -343,7 +445,7 @@ public class UpstreamRecordService {
                     "同一幂等键已绑定不同报文，拒绝覆盖：batchId=" + existing.getId());
         }
         // 行级摘要不再重建（首次响应已返回）；recordCount 取库中落库行数
-        return new ReceiveOutcome(true, true, existing.getId(), existing.getInterfaceCode(),
+        return new ReceiveOutcome(true, existing.getId(), existing.getInterfaceCode(),
                 existing.getSourceSystem(), existing.getStatus(),
                 lineMapper.selectByRequestId(existing.getId()).size(), null,
                 existing.getErrorMessage(), null);
@@ -540,10 +642,12 @@ public class UpstreamRecordService {
         request.setPayload(new String(rawBody, StandardCharsets.UTF_8));
         request.setStatus(status);
         request.setErrorMessage(errorMessage);
+        // traceId 写入（P3-05）：TraceContext 当前链路标识（TraceIdFilter 生成或透传），空则 NULL
+        request.setTraceId(TraceContext.currentTraceId());
         return request;
     }
 
-    private String toJson(List<Map<String, String>> errors) {
+    private String toJson(List<Map<String, Object>> errors) {
         try {
             return objectMapper.writeValueAsString(errors);
         } catch (Exception e) {
@@ -551,6 +655,70 @@ public class UpstreamRecordService {
         }
     }
 
+    /**
+     * 行内存验证结果（验证与落库解耦：请求终态先行落库，行落库需 batchId 生成失败行占位键）。
+     * {@code sourceRecordKey} 为 null 表示验证失败行（无唯一键可组合）。
+     */
+    record PendingLine(int recordIndex, JsonNode record, List<Map<String, Object>> rowErrors,
+                       ObjectNode normalized, String sourceRecordKey) {
+    }
+
+    /**
+     * 字段级错误（InterfaceDefService.fieldError 三键）→ 记录归属的结构化明细：
+     * 扩展 recordIndex（头错误 0、行错误 1 起）与 fieldPath（header.<fieldCode> /
+     * records[i].<fieldCode>，数组下标与报文 0 起下标一致；请求级错误两者为空）。
+     */
+    static List<Map<String, Object>> wrapFieldErrors(List<Map<String, String>> fieldErrors,
+                                                     int recordIndex, String pathPrefix) {
+        List<Map<String, Object>> details = new ArrayList<>();
+        for (Map<String, String> fieldError : fieldErrors) {
+            String fieldCode = fieldError.getOrDefault("fieldCode", "");
+            details.add(errorDetail(recordIndex,
+                    fieldCode.isEmpty() ? pathPrefix : pathPrefix + "." + fieldCode,
+                    fieldCode, fieldError.get("rule"), fieldError.get("message")));
+        }
+        return details;
+    }
+
+    /** 结构化错误明细项（fieldCode/rule/message 对齐 fieldError 并扩展 recordIndex/fieldPath；公开供契约测试构造） */
+    public static Map<String, Object> errorDetail(Integer recordIndex, String fieldPath,
+                                                  String fieldCode, String rule, String message) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("fieldCode", fieldCode == null ? "" : fieldCode);
+        error.put("rule", rule);
+        error.put("message", message);
+        error.put("recordIndex", recordIndex);
+        error.put("fieldPath", fieldPath);
+        return error;
+    }
+
+    /** 请求 error_message 摘要（拒绝/重复行数；全通过返回 null） */
+    private static String buildSummary(int rejectedLines, int duplicatesInRequest, int duplicatesExisting) {
+        List<String> parts = new ArrayList<>();
+        if (rejectedLines > 0) {
+            parts.add("验证拒绝 " + rejectedLines + " 行");
+        }
+        if (duplicatesInRequest + duplicatesExisting > 0) {
+            parts.add("重复未入库 " + (duplicatesInRequest + duplicatesExisting) + " 行（请求内 "
+                    + duplicatesInRequest + "、业务键已存在 " + duplicatesExisting + "）");
+        }
+        return parts.isEmpty() ? null : truncate(String.join("；", parts));
+    }
+
+    /** error_details JSONB 文本 → 结构化明细列表（空/NULL 返回 null，表示无明细；自产 JSON 解析失败即终止） */
+    private List<Map<String, Object>> parseErrorDetails(String errorDetailsJson) {
+        if (errorDetailsJson == null || errorDetailsJson.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(errorDetailsJson, new TypeReference<>() {
+            });
+        } catch (Exception e) {
+            throw new IllegalStateException("error_details 解析失败：" + e.getMessage(), e);
+        }
+    }
+
+    /** error_message 列宽截断（VARCHAR(1024)） */
     private static String truncate(String message) {
         if (message == null || message.length() <= ERROR_MESSAGE_MAX) {
             return message;

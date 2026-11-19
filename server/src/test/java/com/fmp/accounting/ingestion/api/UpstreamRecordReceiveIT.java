@@ -46,15 +46,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 上游 HTTPS 接入全链路集成测试（P3-08，直连本地真实 PG + Redis）。
+ * 上游 HTTPS 接入全链路集成测试（P3-08 建链 + P3-05 行级隔离验证，直连本地真实 PG + Redis）。
  *
  * <p>运行模式：本机无 docker，直连本地 PG（环境变量 DB_URL 指向独立库），
- * 通过环境变量 {@code UPSTREAM_ACCESS_IT_LOCAL=true} 启用。
+ * 通过环境变量 {@code INTERFACE_VALIDATION_IT_LOCAL=true} 启用（P3-05 起由本开关承载）。
  *
  * <p>HMAC 全链路：测试内经 @DynamicPropertySource 注册客户端密钥与接口允许列表
  * （不依赖 application.yml 占位值），用 {@code HmacSignatureService.sign} 计算签名走真实过滤器链，
  * 覆盖签名/时间戳窗口/nonce 防重放/body hash/越权接口与幂等四态（同键同报文、同键异报文、
  * 并发同键唯一索引兜底）。
+ *
+ * <p>行级隔离验证（P3-05）：头/行验证失败各自落库 REJECTED + error_details（无效行留痕不丢弃），
+ * 有效行 VALIDATED 待同步、不回滚整批；请求内重复（DUPLICATE_IN_REQUEST）与跨请求已存在
+ * （DUPLICATE_KEY_EXISTS）两类可区分；批次查询与 /interface-lines 分页返回结构化明细与 traceId。
  *
  * <p>数据隔离：接口/值集编码与幂等键均用随机基数（UUID），多次执行互不影响。
  */
@@ -62,7 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Tag(TestTags.LOCAL)
 @EnabledIf(value = "com.fmp.accounting.ingestion.api.UpstreamRecordReceiveIT#isLocalPgEnabled",
-        disabledReason = "未设置 UPSTREAM_ACCESS_IT_LOCAL=true，跳过上游接入全链路集成测试")
+        disabledReason = "未设置 INTERFACE_VALIDATION_IT_LOCAL=true，跳过上游接入与行级验证集成测试")
 class UpstreamRecordReceiveIT {
 
     private static final String CLIENT_ID = "it-upstream-client";
@@ -79,7 +83,7 @@ class UpstreamRecordReceiveIT {
     private static final String VALUE_SET_CODE = "ITV" + UUID.randomUUID().toString().replace("-", "").substring(0, 13).toUpperCase();
 
     static boolean isLocalPgEnabled() {
-        return "true".equalsIgnoreCase(System.getenv("UPSTREAM_ACCESS_IT_LOCAL"));
+        return "true".equalsIgnoreCase(System.getenv("INTERFACE_VALIDATION_IT_LOCAL"));
     }
 
     @DynamicPropertySource
@@ -241,35 +245,50 @@ class UpstreamRecordReceiveIT {
     }
 
     @Test
-    void 验证失败422完整明细_REJECTED留痕不创建半批次() throws Exception {
+    void 验证失败422完整明细_无效行REJECTED落库留痕() throws Exception {
         String idemKey = "it-" + UUID.randomUUID();
-        // 金额 JSON number（防浮点红线）+ 枚举无效 + 头必输缺失，一次性完整明细
+        // 头必输缺失（无 header）+ 金额 JSON number（防浮点红线）+ 枚举无效，一次性完整明细
         String body = """
                 {"sourceSystem":"PAYMENT","records":[{"bizNo":"%s","transDate":"2026-11-01",
                 "amount":100.5,"currency":"EUR"}]}""".formatted("PAY" + uuid());
 
-        mvc.perform(signedPost(IFACE_CODE, body, idemKey))
+        String content = mvc.perform(signedPost(IFACE_CODE, body, idemKey))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("ING_RECORDS_INVALID"))
                 .andExpect(jsonPath("$.details.batchId").isNumber())
                 .andExpect(jsonPath("$.details.errors[*].rule").value(
-                        hasItems("REQUIRED", "TYPE_INVALID", "VALUE_NOT_IN_SET")));
+                        hasItems("REQUIRED", "TYPE_INVALID", "VALUE_NOT_IN_SET")))
+                .andExpect(jsonPath("$.details.errors[*].fieldPath").value(
+                        hasItems("header.headerOrg", "records[0].amount", "records[0].currency")))
+                .andReturn().getResponse().getContentAsString();
+        Long batchId = new ObjectMapper().readTree(content).get("details").get("batchId").asLong();
 
-        Long batchId = jdbcTemplate.queryForObject(
-                "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, idemKey);
-        // REJECTED 留痕：payload 照存，头/行不落（不创建半批次）
+        // 行级隔离：无效行 REJECTED 落库留痕（不丢弃）、整批无有效行 → 请求 REJECTED
         Map<String, Object> request = jdbcTemplate.queryForMap(
-                "SELECT status, error_message, payload::text AS payload_text FROM ingest_request WHERE id = ?", batchId);
+                "SELECT status, error_message, trace_id FROM ingest_request WHERE id = ?", batchId);
         assertThat(request.get("status")).isEqualTo("REJECTED");
-        assertThat((String) request.get("error_message")).contains("TYPE_INVALID");
-        assertThat((String) request.get("payload_text")).contains("amount");
-        Integer headerCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM interface_header WHERE request_id = ?", Integer.class, batchId);
-        assertThat(headerCount).isZero();
-        Integer lineCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM interface_line l JOIN interface_header h ON h.id = l.header_id "
-                        + "WHERE h.request_id = ?", Integer.class, batchId);
-        assertThat(lineCount).isZero();
+        assertThat((String) request.get("error_message")).contains("验证拒绝 1 行");
+        // traceId 写入（TraceIdFilter 经 MockMvc 过滤器链生效）
+        assertThat((String) request.get("trace_id")).isNotBlank();
+        // 头 REJECTED + error_details（recordIndex=0）
+        Map<String, Object> header = jdbcTemplate.queryForMap(
+                "SELECT status, error_details::text AS error_details_text FROM interface_header WHERE request_id = ?",
+                batchId);
+        assertThat(header.get("status")).isEqualTo("REJECTED");
+        assertThat((String) header.get("error_details_text"))
+                .contains("REQUIRED").contains("header.headerOrg").contains("\"recordIndex\": 0");
+        // 行 REJECTED + error_details：占位键留痕（不与有效行冲突）、原始报文照存
+        Map<String, Object> line = jdbcTemplate.queryForMap(
+                "SELECT l.status, l.error_message, l.error_details::text AS error_details_text, "
+                        + "l.source_record_key, l.line_payload::text AS line_payload_text "
+                        + "FROM interface_line l JOIN interface_header h ON h.id = l.header_id WHERE h.request_id = ?",
+                batchId);
+        assertThat(line.get("status")).isEqualTo("REJECTED");
+        assertThat((String) line.get("error_message")).contains("验证拒绝");
+        assertThat((String) line.get("error_details_text"))
+                .contains("TYPE_INVALID").contains("records[0].amount").contains("\"recordIndex\": 1");
+        assertThat((String) line.get("source_record_key")).isEqualTo("INVALID|" + batchId + "|1");
+        assertThat((String) line.get("line_payload_text")).contains("amount");
     }
 
     @Test
@@ -279,14 +298,14 @@ class UpstreamRecordReceiveIT {
                 {"sourceSystem":"PAYMENT","records":[{"bizNo":"","transDate":"2026-11-01",
                 "amount":"1.00","currency":"CNY"}]}""";
 
-        // 首次：同步校验失败 422（bizNo 空白）
+        // 首次：行验证失败 422（bizNo 空白 → REQUIRED + UNIQUE_KEY_FIELD_REQUIRED），无效行 REJECTED 留痕
         String firstContent = mvc.perform(signedPost(IFACE_CODE, body, idemKey))
                 .andExpect(status().isUnprocessableEntity())
                 .andReturn().getResponse().getContentAsString();
         Long firstBatchId = new ObjectMapper().readTree(firstContent).get("details").get("batchId").asLong();
         assertThat(firstBatchId).isNotNull();
 
-        // 重放（同键同报文）：202 + 原 batchId + 首次 REJECTED 状态
+        // 重放（同键同报文）：202 + 原 batchId + 首次 REJECTED 状态（幂等重放不重建行级摘要）
         mvc.perform(signedPost(IFACE_CODE, body, idemKey))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.batchId").value(firstBatchId))
@@ -315,14 +334,17 @@ class UpstreamRecordReceiveIT {
                 .andExpect(jsonPath("$.recordCount").value(2))
                 .andExpect(jsonPath("$.records[0].status").value("DUPLICATE"))
                 .andExpect(jsonPath("$.records[0].message").isNotEmpty())
+                .andExpect(jsonPath("$.records[0].errorDetails[0].rule").value("DUPLICATE_KEY_EXISTS"))
+                .andExpect(jsonPath("$.records[0].errorDetails[0].fieldPath").value("records[0]"))
                 .andExpect(jsonPath("$.records[1].status").value("VALIDATED"));
 
         Long secondBatchId = jdbcTemplate.queryForObject(
                 "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, secondIdemKey);
-        // 重复摘要留痕在请求 error_message；重复行不覆盖（首投内容不变）、仅一行
+        // 重复摘要留痕在请求 error_message（行数口径；键与说明经响应 records[0].errorDetails 返回）；
+        // 重复行不覆盖（首投内容不变）、仅一行
         String errorMessage = jdbcTemplate.queryForObject(
                 "SELECT error_message FROM ingest_request WHERE id = ?", String.class, secondBatchId);
-        assertThat(errorMessage).contains("业务级重复未入库").contains(bizNo);
+        assertThat(errorMessage).contains("重复未入库 1 行").contains("业务键已存在 1");
         String firstLineValues = jdbcTemplate.queryForObject(
                 "SELECT line_values::text FROM interface_line WHERE interface_code = ? AND source_record_key = ?",
                 String.class, IFACE_CODE, bizNo + "|2026-11-01");
@@ -445,15 +467,18 @@ class UpstreamRecordReceiveIT {
         String idemKey = "it-" + UUID.randomUUID();
         String batchId = receiveBatchId(idemKey, validBody("PAY" + uuid(), "30.00", "CNY"));
 
-        // 内部会话认证（链 2）查询
+        // 内部会话认证（链 2）查询：traceId 透出（空为空串）、行级状态可查
         mvc.perform(get("/api/v1/ingestion/batches/" + batchId).with(user("admin")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.batchId").value(Long.parseLong(batchId)))
                 .andExpect(jsonPath("$.status").value("VALIDATED"))
                 .andExpect(jsonPath("$.sourceSystem").value("PAYMENT"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.headerErrorDetails").doesNotExist())
                 .andExpect(jsonPath("$.lines[0].status").value("VALIDATED"))
                 .andExpect(jsonPath("$.lines[0].lineNo").value(1))
-                .andExpect(jsonPath("$.lines[0].sourceRecordKey").isNotEmpty());
+                .andExpect(jsonPath("$.lines[0].sourceRecordKey").isNotEmpty())
+                .andExpect(jsonPath("$.lines[0].errorDetails").doesNotExist());
 
         // 不存在批次 404
         mvc.perform(get("/api/v1/ingestion/batches/999999999").with(user("admin")))
@@ -463,6 +488,236 @@ class UpstreamRecordReceiveIT {
         // 未登录（无会话）401
         mvc.perform(get("/api/v1/ingestion/batches/" + batchId))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // ===== 行级隔离验证（P3-05）=====
+
+    @Test
+    void 多记录多字段错误一次返回_无效行REJECTED落库_有效行VALIDATED整体202() throws Exception {
+        String idemKey = "it-" + UUID.randomUUID();
+        String goodBizNo = "PAY" + uuid();
+        // 行1 合规；行2 金额精度超限（3 位小数 > 2）+ memo 边界超长（33 > 32）；行3 币种不在值集
+        String body = """
+                {"sourceSystem":"PAYMENT","header":{"headerOrg":"ORG01"},"records":[
+                {"bizNo":"%s","transDate":"2026-11-01","amount":"10.00","currency":"CNY"},
+                {"bizNo":"%s","transDate":"2026-11-02","amount":"1.999","currency":"CNY","memo":"%s"},
+                {"bizNo":"%s","transDate":"2026-11-03","amount":"20.00","currency":"EUR"}]}"""
+                .formatted(goodBizNo, "PAY" + uuid(), "M".repeat(33), "PAY" + uuid());
+
+        String content = mvc.perform(signedPost(IFACE_CODE, body, idemKey))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("VALIDATED"))
+                .andExpect(jsonPath("$.recordCount").value(3))
+                .andExpect(jsonPath("$.records[0].status").value("VALIDATED"))
+                .andExpect(jsonPath("$.records[1].status").value("REJECTED"))
+                .andExpect(jsonPath("$.records[1].errorDetails[*].rule").value(
+                        hasItems("PRECISION_EXCEEDED", "LENGTH_EXCEEDED")))
+                .andExpect(jsonPath("$.records[2].status").value("REJECTED"))
+                .andExpect(jsonPath("$.records[2].errorDetails[0].rule").value("VALUE_NOT_IN_SET"))
+                .andExpect(jsonPath("$.records[2].errorDetails[0].recordIndex").value(3))
+                .andExpect(jsonPath("$.records[2].errorDetails[0].fieldPath").value("records[2].currency"))
+                .andReturn().getResponse().getContentAsString();
+        Long batchId = new ObjectMapper().readTree(content).get("batchId").asLong();
+
+        // 行级隔离不回滚整批：请求 VALIDATED（存在有效行）、error_message 存拒绝行数摘要
+        Map<String, Object> request = jdbcTemplate.queryForMap(
+                "SELECT status, error_message FROM ingest_request WHERE id = ?", batchId);
+        assertThat(request.get("status")).isEqualTo("VALIDATED");
+        assertThat((String) request.get("error_message")).contains("验证拒绝 2 行");
+        // 库中行状态：1 行 VALIDATED 待同步 + 2 行 REJECTED 留痕（占位键）
+        List<Map<String, Object>> lines = jdbcTemplate.queryForList(
+                "SELECT l.status, l.line_no, l.source_record_key, l.error_details::text AS error_details_text "
+                        + "FROM interface_line l JOIN interface_header h ON h.id = l.header_id "
+                        + "WHERE h.request_id = ? ORDER BY l.line_no", batchId);
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(0).get("status")).isEqualTo("VALIDATED");
+        assertThat(lines.get(0).get("source_record_key")).isEqualTo(goodBizNo + "|2026-11-01");
+        assertThat(lines.get(1).get("status")).isEqualTo("REJECTED");
+        assertThat((String) lines.get(1).get("source_record_key")).isEqualTo("INVALID|" + batchId + "|2");
+        assertThat((String) lines.get(1).get("error_details_text"))
+                .contains("PRECISION_EXCEEDED").contains("records[1].amount");
+        assertThat(lines.get(2).get("status")).isEqualTo("REJECTED");
+        assertThat((String) lines.get(2).get("error_details_text")).contains("VALUE_NOT_IN_SET");
+    }
+
+    @Test
+    void 空值与边界长度精度枚举一次完整明细() throws Exception {
+        String idemKey = "it-" + UUID.randomUUID();
+        // 单行四类错误一次返回：空串 bizNo（REQUIRED + UNIQUE_KEY_FIELD_REQUIRED）、
+        // 边界超长 memo（33 > 32）、精度超限 amount（3 位小数 > 2）、枚举无效 currency
+        String body = """
+                {"sourceSystem":"PAYMENT","header":{"headerOrg":"ORG01"},"records":[
+                {"bizNo":"","transDate":"2026-11-01","amount":"1.999","currency":"EUR","memo":"%s"}]}"""
+                .formatted("M".repeat(33));
+
+        mvc.perform(signedPost(IFACE_CODE, body, idemKey))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.details.errors[*].rule").value(hasItems(
+                        "REQUIRED", "UNIQUE_KEY_FIELD_REQUIRED", "PRECISION_EXCEEDED",
+                        "LENGTH_EXCEEDED", "VALUE_NOT_IN_SET")));
+
+        Map<String, Object> request = jdbcTemplate.queryForMap(
+                "SELECT status, error_message FROM ingest_request WHERE idempotency_key = ?", idemKey);
+        assertThat(request.get("status")).isEqualTo("REJECTED");
+        assertThat((String) request.get("error_message")).contains("验证拒绝 1 行");
+    }
+
+    @Test
+    void 请求内重复与跨请求已存在两类DUPLICATE可区分() throws Exception {
+        String bizNo = "PAY" + uuid();
+        // 跨请求已存在：第一次投递该业务键行入库
+        receiveBatchId("it-" + UUID.randomUUID(), validBody(bizNo, "10.00", "CNY"));
+
+        // 第二次投递三行：record[0] 跨请求已存在；record[1] 新键 VALIDATED；record[2] 与 record[1] 请求内重复
+        String newBizNo = "PAY" + uuid();
+        String body = """
+                {"sourceSystem":"PAYMENT","header":{"headerOrg":"ORG02"},"records":[
+                {"bizNo":"%s","transDate":"2026-11-01","amount":"10.00","currency":"CNY"},
+                {"bizNo":"%s","transDate":"2026-11-02","amount":"30.00","currency":"USD"},
+                {"bizNo":"%s","transDate":"2026-11-02","amount":"40.00","currency":"USD"}]}"""
+                .formatted(bizNo, newBizNo, newBizNo);
+        String idemKey = "it-" + UUID.randomUUID();
+
+        mvc.perform(signedPost(IFACE_CODE, body, idemKey))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("VALIDATED"))
+                .andExpect(jsonPath("$.records[0].status").value("DUPLICATE"))
+                .andExpect(jsonPath("$.records[0].errorDetails[0].rule").value("DUPLICATE_KEY_EXISTS"))
+                .andExpect(jsonPath("$.records[0].message").value(containsString("业务唯一键已存在")))
+                .andExpect(jsonPath("$.records[1].status").value("VALIDATED"))
+                .andExpect(jsonPath("$.records[2].status").value("DUPLICATE"))
+                .andExpect(jsonPath("$.records[2].errorDetails[0].rule").value("DUPLICATE_IN_REQUEST"))
+                .andExpect(jsonPath("$.records[2].errorDetails[0].recordIndex").value(3))
+                .andExpect(jsonPath("$.records[2].message").value(containsString("请求内业务唯一键重复")))
+                .andExpect(jsonPath("$.records[2].errorDetails[0].message").value(containsString("第 2 行")));
+
+        // 摘要区分两类重复行数；落库行仅 VALIDATED（record[1]）——两类 DUPLICATE 均不入库
+        Long batchId = jdbcTemplate.queryForObject(
+                "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, idemKey);
+        String errorMessage = jdbcTemplate.queryForObject(
+                "SELECT error_message FROM ingest_request WHERE id = ?", String.class, batchId);
+        assertThat(errorMessage).contains("重复未入库 2 行").contains("请求内 1、业务键已存在 1");
+        Integer lineCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM interface_line l JOIN interface_header h ON h.id = l.header_id "
+                        + "WHERE h.request_id = ?", Integer.class, batchId);
+        assertThat(lineCount).isEqualTo(1);
+    }
+
+    @Test
+    void 头验证失败REJECTED落库_行有效整体202不回滚() throws Exception {
+        String idemKey = "it-" + UUID.randomUUID();
+        // 头 headerOrg 缺失（必输），行合规：头 REJECTED 留痕、行 VALIDATED、请求状态只由行判定
+        String body = """
+                {"sourceSystem":"PAYMENT","records":[
+                {"bizNo":"%s","transDate":"2026-11-01","amount":"5.00","currency":"CNY"}]}"""
+                .formatted("PAY" + uuid());
+
+        mvc.perform(signedPost(IFACE_CODE, body, idemKey))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("VALIDATED"))
+                .andExpect(jsonPath("$.records[0].status").value("VALIDATED"));
+
+        Long batchId = jdbcTemplate.queryForObject(
+                "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, idemKey);
+        Map<String, Object> header = jdbcTemplate.queryForMap(
+                "SELECT status, error_details::text AS error_details_text FROM interface_header WHERE request_id = ?",
+                batchId);
+        assertThat(header.get("status")).isEqualTo("REJECTED");
+        assertThat((String) header.get("error_details_text"))
+                .contains("REQUIRED").contains("\"fieldPath\": \"header.headerOrg\"");
+        Map<String, Object> line = jdbcTemplate.queryForMap(
+                "SELECT status FROM interface_line WHERE header_id = (SELECT id FROM interface_header WHERE request_id = ?)",
+                batchId);
+        assertThat(line.get("status")).isEqualTo("VALIDATED");
+    }
+
+    @Test
+    void records缺失落请求级REJECTED_头照常落库() throws Exception {
+        String idemKey = "it-" + UUID.randomUUID();
+        // records 缺失：请求级错误（recordIndex/fieldPath 空），头合规照常 VALIDATED 落库
+        mvc.perform(signedPost(IFACE_CODE, """
+                {"sourceSystem":"PAYMENT","header":{"headerOrg":"ORG01"}}""", idemKey))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.details.errors[0].rule").value("RECORDS_REQUIRED"));
+
+        Long batchId = jdbcTemplate.queryForObject(
+                "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, idemKey);
+        Map<String, Object> request = jdbcTemplate.queryForMap(
+                "SELECT status, error_message FROM ingest_request WHERE id = ?", batchId);
+        assertThat(request.get("status")).isEqualTo("REJECTED");
+        assertThat((String) request.get("error_message")).contains("records 须为非空数组");
+        Map<String, Object> header = jdbcTemplate.queryForMap(
+                "SELECT status FROM interface_header WHERE request_id = ?", batchId);
+        assertThat(header.get("status")).isEqualTo("VALIDATED");
+    }
+
+    @Test
+    void 批次查询返回REJECTED行结构化errorDetails与traceId() throws Exception {
+        // 构造 1 行 REJECTED（bizNo 空白）批次
+        String idemKey = "it-" + UUID.randomUUID();
+        String body = """
+                {"sourceSystem":"PAYMENT","header":{"headerOrg":"ORG01"},"records":[
+                {"bizNo":"","transDate":"2026-11-01","amount":"1.00","currency":"CNY"}]}""";
+        String content = mvc.perform(signedPost(IFACE_CODE, body, idemKey))
+                .andExpect(status().isUnprocessableEntity())
+                .andReturn().getResponse().getContentAsString();
+        Long batchId = new ObjectMapper().readTree(content).get("details").get("batchId").asLong();
+
+        // 批次查询：traceId 透出 + REJECTED 行结构化明细（recordIndex/fieldPath/rule/message）
+        mvc.perform(get("/api/v1/ingestion/batches/" + batchId).with(user("admin")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.lines[0].status").value("REJECTED"))
+                .andExpect(jsonPath("$.lines[0].errorDetails[0].rule").value("REQUIRED"))
+                .andExpect(jsonPath("$.lines[0].errorDetails[0].recordIndex").value(1))
+                .andExpect(jsonPath("$.lines[0].errorDetails[0].fieldPath").value("records[0].bizNo"))
+                .andExpect(jsonPath("$.lines[0].errorDetails[0].message").isNotEmpty());
+    }
+
+    @Test
+    void interfaceLines分页与状态过滤() throws Exception {
+        // 一次投递 3 行：1 VALIDATED + 2 REJECTED（精度超限 + 枚举无效）
+        String idemKey = "it-" + UUID.randomUUID();
+        String body = """
+                {"sourceSystem":"PAYMENT","header":{"headerOrg":"ORG01"},"records":[
+                {"bizNo":"%s","transDate":"2026-11-01","amount":"10.00","currency":"CNY"},
+                {"bizNo":"%s","transDate":"2026-11-02","amount":"1.999","currency":"CNY"},
+                {"bizNo":"%s","transDate":"2026-11-03","amount":"20.00","currency":"EUR"}]}"""
+                .formatted("PAY" + uuid(), "PAY" + uuid(), "PAY" + uuid());
+        String content = mvc.perform(signedPost(IFACE_CODE, body, idemKey))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        Long batchId = new ObjectMapper().readTree(content).get("batchId").asLong();
+
+        // REJECTED 过滤 + 服务端分页（pageSize=1）：total=2、当前页 1 行、含结构化明细与批次归属
+        mvc.perform(get("/api/v1/ingestion/interface-lines").with(user("admin"))
+                        .param("batchId", String.valueOf(batchId))
+                        .param("status", "REJECTED")
+                        .param("page", "1").param("pageSize", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.pageSize").value(1))
+                .andExpect(jsonPath("$.list.length()").value(1))
+                .andExpect(jsonPath("$.list[0].status").value("REJECTED"))
+                .andExpect(jsonPath("$.list[0].batchId").value(batchId))
+                .andExpect(jsonPath("$.list[0].errorDetails").isNotEmpty());
+
+        // VALIDATED 过滤：恰好 1 行且为有效行
+        mvc.perform(get("/api/v1/ingestion/interface-lines").with(user("admin"))
+                        .param("batchId", String.valueOf(batchId))
+                        .param("status", "VALIDATED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].status").value("VALIDATED"))
+                .andExpect(jsonPath("$.list[0].errorDetails").doesNotExist());
+
+        // 不带过滤：批次内 3 行全量（id 升序 = 行序）
+        mvc.perform(get("/api/v1/ingestion/interface-lines").with(user("admin"))
+                        .param("batchId", String.valueOf(batchId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3));
     }
 
     // ===== 测试辅助 =====

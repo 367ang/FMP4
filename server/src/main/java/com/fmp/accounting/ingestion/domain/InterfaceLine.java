@@ -13,6 +13,8 @@ public class InterfaceLine {
 
     private Long id;
     private Long headerId;
+    /** 所属批次 ID（= interface_header.request_id；仅 /interface-lines 分页查询 JOIN 填充，其余查询为 null） */
+    private Long requestId;
     private String interfaceCode;
     private Integer lineNo;
     private String bizNo;
@@ -23,6 +25,8 @@ public class InterfaceLine {
     private String lineValues;
     private String status;
     private String errorMessage;
+    /** 行验证结构化错误明细 JSON 文本（V17：fieldCode/rule/message/recordIndex/fieldPath 数组；仅 REJECTED 非空） */
+    private String errorDetails;
     private OffsetDateTime receivedAt;
 
     /**
@@ -47,6 +51,14 @@ public class InterfaceLine {
 
     public void setHeaderId(Long headerId) {
         this.headerId = headerId;
+    }
+
+    public Long getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(Long requestId) {
+        this.requestId = requestId;
     }
 
     public String getInterfaceCode() {
@@ -111,6 +123,14 @@ public class InterfaceLine {
 
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
+    }
+
+    public String getErrorDetails() {
+        return errorDetails;
+    }
+
+    public void setErrorDetails(String errorDetails) {
+        this.errorDetails = errorDetails;
     }
 
     public OffsetDateTime getReceivedAt() {

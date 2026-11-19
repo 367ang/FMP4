@@ -18,6 +18,8 @@ public class InterfaceHeader {
     private String headerValues;
     private String status;
     private String errorMessage;
+    /** 头验证结构化错误明细 JSON 文本（V17：fieldCode/rule/message/recordIndex/fieldPath 数组；仅 REJECTED 非空） */
+    private String errorDetails;
     private OffsetDateTime receivedAt;
 
     public Long getId() {
@@ -74,6 +76,14 @@ public class InterfaceHeader {
 
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
+    }
+
+    public String getErrorDetails() {
+        return errorDetails;
+    }
+
+    public void setErrorDetails(String errorDetails) {
+        this.errorDetails = errorDetails;
     }
 
     public OffsetDateTime getReceivedAt() {
