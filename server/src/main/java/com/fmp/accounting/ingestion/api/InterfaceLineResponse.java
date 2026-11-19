@@ -22,7 +22,9 @@ public record InterfaceLineResponse(
         @Schema(description = "业务单号（缺失时为业务键组合值或失败占位键）", example = "PAY20261101001") String bizNo,
         @Schema(description = "业务唯一键（验证失败行为 INVALID|batchId|lineNo 占位键）",
                 example = "PAY20261101001|2026-11-01") String sourceRecordKey,
-        @Schema(description = "行状态：VALIDATED 已校验待同步 / REJECTED 验证失败已留痕", example = "REJECTED") String status,
+        @Schema(description = "行状态：VALIDATED 已校验待同步 / REJECTED 验证失败已留痕 / "
+                + "SYNCED 目标同步完成 / SYNC_FAILED 目标同步失败（P3-07 起含同步终态）",
+                example = "REJECTED") String status,
         @Schema(description = "错误摘要（拒绝项数与首条说明；通过行为空）", example = "验证拒绝 2 项：……") String errorMessage,
         @Schema(description = "结构化错误明细（fieldCode/rule/message/recordIndex/fieldPath；通过行为空）")
         List<Map<String, Object>> errorDetails,

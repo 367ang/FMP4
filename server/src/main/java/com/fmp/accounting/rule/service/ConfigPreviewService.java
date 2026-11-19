@@ -1,6 +1,5 @@
 package com.fmp.accounting.rule.service;
 
-import com.fmp.accounting.masterdata.domain.ValueSetItem;
 import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.rule.api.FilterConditionPreview;
 import com.fmp.accounting.rule.api.MappingPreviewError;
@@ -24,10 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -37,9 +34,10 @@ import java.util.stream.Collectors;
  *
  * <ul>
  *   <li>filter_group：复用 {@link FilterEvaluator} 求值整体命中 + 逐条件命中明细（前端不另写规则解释器）；</li>
- *   <li>mapping_def：按映射行计算目标字段——SOURCE 取样本源字段值、CONSTANT 用常数、
- *       VALUESET 按样本字段值匹配 {@code item_code} 返回 {@code item_label}（未匹配返回 null 并注明）、
- *       CONCAT 按片段顺序拼接 {@code source_field} 样本值与 {@code constant_value} 常数。</li>
+ *   <li>mapping_def：复用 {@link MappingExecutor}（P3-07 抽取的映射执行单源实现）计算目标字段——
+ *       SOURCE 取样本源字段值、CONSTANT 用常数、VALUESET 按样本字段值匹配 {@code item_code}
+ *       返回 {@code item_label}（未匹配返回 null 并注明）、CONCAT 按片段顺序拼接
+ *       {@code source_field} 样本值与 {@code constant_value} 常数。</li>
  * </ul>
  *
  * <p>金额/数值不做浮点运算：拼接按字符串、比较用 BigDecimal（账务红线第 1/8 条）。
@@ -139,91 +137,42 @@ public class ConfigPreviewService {
 
     // ===== mapping_def =====
 
+    /**
+     * 映射预览：解析逻辑复用 {@link MappingExecutor}（P3-07 抽取的单源实现，
+     * 与数据规则 MAPPING 取值执行同口径）；预览差异仅在材料来源——
+     * 映射行取当前配置（mapping_item）、值集标签经 {@link ValueSetReadService} 实时读取。
+     */
     private PreviewResponse previewMapping(Long configId, Map<String, String> sample) {
         requireMapping(configId);
         List<MappingItem> items = mappingItemMapper.selectByMappingId(configId);
+        Map<Long, Map<String, String>> valueSetLabels = loadValueSetLabels(items);
+        MappingExecutor.MappingResult result = MappingExecutor.execute(
+                items.stream().map(ConfigPreviewService::toSnapshot).toList(), sample, valueSetLabels);
+        List<MappingPreviewError> errors = result.errors().stream()
+                .map(e -> new MappingPreviewError(e.targetField(), e.rule(), e.message()))
+                .toList();
+        return PreviewResponse.forMappingDef(result.values(), errors);
+    }
 
-        Map<String, String> targetFields = new LinkedHashMap<>();
-        List<MappingPreviewError> errors = new ArrayList<>();
+    /** 映射定义行 → 执行快照行（仅执行所需字段） */
+    private static MappingExecutor.MappingItemSnapshot toSnapshot(MappingItem item) {
+        return new MappingExecutor.MappingItemSnapshot(item.targetField(), item.valueMethod(),
+                item.sourceField(), item.constantValue(), item.valueSetId(), item.concatOrder());
+    }
+
+    /** 加载映射行引用的全部值集标签（valueSetId → itemCode → itemLabel，预览低频，一次一查） */
+    private Map<Long, Map<String, String>> loadValueSetLabels(List<MappingItem> items) {
+        Map<Long, Map<String, String>> labels = new HashMap<>();
         for (MappingItem item : items) {
-            String target = item.targetField();
-            switch (item.valueMethod()) {
-                case "SOURCE" -> previewSource(item, target, sample, targetFields, errors);
-                case "CONSTANT" -> targetFields.put(target, item.constantValue());
-                case "VALUESET" -> previewValueSet(item, target, sample, targetFields, errors);
-                case "CONCAT" -> previewConcat(item, target, sample, targetFields, errors);
-                default -> {
-                    // 取值方式非法时保存路径/校验已拦截；预览防御性给出错误明细，不中断
-                    errors.add(new MappingPreviewError(target, "VALUE_METHOD_INVALID",
-                            "取值方式不受支持：" + item.valueMethod()));
-                    targetFields.put(target, null);
-                }
+            if (item.valueSetId() == null || labels.containsKey(item.valueSetId())) {
+                continue;
             }
+            Map<String, String> itemLabels = new HashMap<>();
+            valueSetReadService.listItems(item.valueSetId())
+                    .forEach(valueItem -> itemLabels.put(valueItem.itemCode(), valueItem.itemLabel()));
+            labels.put(item.valueSetId(), itemLabels);
         }
-        return PreviewResponse.forMappingDef(targetFields, errors);
-    }
-
-    /**
-     * SOURCE：取样本源字段值；缺失时目标值为 null 并记缺失来源明细。
-     */
-    private void previewSource(MappingItem item, String target, Map<String, String> sample,
-                               Map<String, String> targetFields, List<MappingPreviewError> errors) {
-        String value = sample.get(item.sourceField());
-        if (value == null) {
-            errors.add(new MappingPreviewError(target, "SOURCE_FIELD_MISSING",
-                    "样本缺少来源字段：" + item.sourceField()));
-            targetFields.put(target, null);
-        } else {
-            targetFields.put(target, value);
-        }
-    }
-
-    /**
-     * VALUESET：取 value_set_id 对应值项，按样本字段值匹配 item_code 返回 item_label；
-     * 未匹配返回 null 并注明。样本字段取 {@code sourceField}（兼容既有数据），缺省用目标字段名。
-     */
-    private void previewValueSet(MappingItem item, String target, Map<String, String> sample,
-                                 Map<String, String> targetFields, List<MappingPreviewError> errors) {
-        String lookupField = item.sourceField() != null ? item.sourceField() : target;
-        String lookup = sample.get(lookupField);
-        if (lookup == null) {
-            errors.add(new MappingPreviewError(target, "SOURCE_FIELD_MISSING",
-                    "样本缺少来源字段：" + lookupField));
-            targetFields.put(target, null);
-            return;
-        }
-        Optional<ValueSetItem> matched = valueSetReadService.findItem(item.valueSetId(), lookup);
-        if (matched.isPresent()) {
-            targetFields.put(target, matched.get().itemLabel());
-        } else {
-            errors.add(new MappingPreviewError(target, "VALUE_SET_ITEM_NOT_MATCHED",
-                    "值集未匹配 item_code：" + lookup + "（valueSetId=" + item.valueSetId() + "）"));
-            targetFields.put(target, null);
-        }
-    }
-
-    /**
-     * CONCAT：按片段顺序拼接 source_field 样本值与 constant_value 常数（字符串拼接，不参与数值运算）；
-     * 来源字段缺失记缺失来源明细，常数仍照常拼接（确定性：不因缺失来源中断整行计算）。
-     */
-    private void previewConcat(MappingItem item, String target, Map<String, String> sample,
-                               Map<String, String> targetFields, List<MappingPreviewError> errors) {
-        StringBuilder builder = new StringBuilder();
-        boolean missing = false;
-        if (item.sourceField() != null) {
-            String value = sample.get(item.sourceField());
-            if (value == null) {
-                missing = true;
-                errors.add(new MappingPreviewError(target, "SOURCE_FIELD_MISSING",
-                        "样本缺少来源字段：" + item.sourceField()));
-            } else {
-                builder.append(value);
-            }
-        }
-        if (item.constantValue() != null) {
-            builder.append(item.constantValue());
-        }
-        targetFields.put(target, missing && builder.isEmpty() ? null : builder.toString());
+        return labels;
     }
 
     // ===== 私有辅助 =====

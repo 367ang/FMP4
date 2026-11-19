@@ -69,6 +69,8 @@ jobs:
       INTERFACE_VALIDATION_IT_LOCAL: "true"
       # 数据规则维护/发布/页面 IT（P3-W3-06）
       DATA_RULE_IT_LOCAL: "true"
+      # 目标同步批 IT（数据规则执行 → 目标层同步，P3-W3-07）
+      TARGET_SYNC_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"

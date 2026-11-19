@@ -35,5 +35,18 @@ public interface InterfaceLineMapper {
     /** 分页总数（过滤条件与 {@link #selectPage} 一致） */
     long countPage(@Param("batchId") Long batchId, @Param("status") String status);
 
+    /**
+     * 行同步状态迁移 CAS（P3-07 目标同步）：{@code WHERE id = ? AND status = ?} 前置状态条件更新，
+     * 成功写 status/error_message/error_details（账务红线第 5 条）。
+     * 影响行数 0 = 前置状态不符（并发迁移），调用方保留现状不覆盖。
+     *
+     * @return 影响行数（0 或 1）
+     */
+    int updateSyncStatus(@Param("id") Long id,
+                         @Param("fromStatus") String fromStatus,
+                         @Param("toStatus") String toStatus,
+                         @Param("errorMessage") String errorMessage,
+                         @Param("errorDetails") String errorDetails);
+
     long count();
 }

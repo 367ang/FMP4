@@ -798,7 +798,7 @@ export interface paths {
         put?: never;
         /**
          * 上游推送记录
-         * @description 上游客户端 HMAC 签名调用（X-Client-Id/X-Timestamp/X-Nonce/X-Signature）。请求头 Idempotency-Key 必填：同键同报文返回首次结果（202 + 原 batchId），同键不同报文 409；未发布或已停用接口拒收 422；行级隔离验证：无效行 REJECTED 留痕、有效行 VALIDATED，整批无有效行时 422（details.errors 完整明细 + details.batchId 追溯）；存在有效行 202 + batchId（ingest_request.id，行级摘要含 status/message/errorDetails）。
+         * @description 上游客户端 HMAC 签名调用（X-Client-Id/X-Timestamp/X-Nonce/X-Signature）。请求头 Idempotency-Key 必填：同键同报文返回首次结果（202 + 原 batchId），同键不同报文 409；未发布或已停用接口拒收 422；行级隔离验证：无效行 REJECTED 留痕、有效行 VALIDATED，整批无有效行时 422（details.errors 完整明细 + details.batchId 追溯）；存在有效行 202 + batchId（ingest_request.id，行级摘要含 status/message/errorDetails）。接收事务提交后同请求线程按已发布数据规则快照执行目标层同步（P3-07），响应 syncStatus/syncMessage 携带同步结果摘要，行级同步终态经批次查询获取。
          */
         post: operations["receive"];
         delete?: never;
@@ -1192,7 +1192,7 @@ export interface paths {
         };
         /**
          * 分页查询接口记录行
-         * @description 概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status（VALIDATED/REJECTED）可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list。
+         * @description 概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED，P3-07 起含同步终态）可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list。
          */
         get: operations["listLines"];
         put?: never;
@@ -3576,6 +3576,8 @@ export interface components {
             recordCount?: number;
             records?: components["schemas"]["LineResult"][];
             errorMessage?: string;
+            syncStatus?: string;
+            syncMessage?: string;
         };
         /** @description 条件组创建命令 */
         FilterGroupCreateRequest: {
@@ -4094,7 +4096,7 @@ export interface components {
              */
             sourceRecordKey?: string;
             /**
-             * @description 行状态：VALIDATED 已校验待同步 / REJECTED 验证失败已留痕
+             * @description 行状态：VALIDATED 已校验待同步 / REJECTED 验证失败已留痕 / SYNCED 目标同步完成 / SYNC_FAILED 目标同步失败（P3-07 起含同步终态）
              * @example REJECTED
              */
             status?: string;

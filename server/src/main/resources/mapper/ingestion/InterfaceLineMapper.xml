@@ -52,6 +52,16 @@
         ORDER BY l.line_no
     </select>
 
+    <!-- 行同步状态迁移 CAS（P3-07）：前置状态条件更新（账务红线第 5 条），error_details 可空 -->
+    <update id="updateSyncStatus">
+        UPDATE interface_line
+        SET status         = #{toStatus},
+            error_message  = #{errorMessage},
+            error_details  = #{errorDetails,jdbcType=VARCHAR}::jsonb
+        WHERE id = #{id}
+          AND status = #{fromStatus}
+    </update>
+
     <select id="count" resultType="long">
         SELECT count(*) FROM interface_line
     </select>

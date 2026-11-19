@@ -92,6 +92,16 @@
         WHERE interface_id = #{interfaceId}
     </select>
 
+    <!-- 目标同步批版本固定取数（P3-07）：绑定接口的全部 FROZEN（已发布）规则头清单，
+         按主键升序（执行顺序确定性）；执行材料一律取 rule_release 快照，不回查字段行草稿 -->
+    <select id="selectFrozenByInterfaceId" resultMap="dataRuleMap">
+        SELECT <include refid="baseColumns"/>
+        FROM data_rule
+        WHERE interface_id = #{interfaceId}
+          AND status = 'FROZEN'
+        ORDER BY id
+    </select>
+
     <select id="selectByRequestId" resultMap="dataRuleMap">
         SELECT <include refid="baseColumns"/>
         FROM data_rule

@@ -60,6 +60,16 @@
         UPDATE ingest_request SET error_message = #{errorMessage} WHERE id = #{id}
     </update>
 
+    <!-- 请求同步状态迁移 CAS（P3-07）：仅 VALIDATED 可迁移至 SYNCED/SYNC_FAILED（账务红线第 5 条）；
+         error_message 为空时保留既有验证摘要（COALESCE），非空时以同步摘要覆盖 -->
+    <update id="updateSyncStatus">
+        UPDATE ingest_request
+        SET status        = #{status},
+            error_message = COALESCE(#{errorMessage}, error_message)
+        WHERE id = #{id}
+          AND status = 'VALIDATED'
+    </update>
+
     <select id="count" resultType="long">
         SELECT count(*) FROM ingest_request
     </select>

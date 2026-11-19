@@ -1,5 +1,6 @@
 package com.fmp.accounting.ingestion.api;
 
+import com.fmp.accounting.ingestion.service.TargetSyncService;
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
 import com.fmp.accounting.shared.api.BizException;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,9 @@ class UpstreamRecordControllerTest {
     @MockitoBean
     private UpstreamRecordService upstreamRecordService;
 
+    @MockitoBean
+    private TargetSyncService targetSyncService;
+
     @Test
     void 缺少幂等键返回400统一错误体() throws Exception {
         mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
@@ -47,7 +51,7 @@ class UpstreamRecordControllerTest {
     }
 
     @Test
-    void 接收成功返回202与状态摘要() throws Exception {
+    void 接收成功返回202与状态摘要_同步结果随响应透出() throws Exception {
         when(upstreamRecordService.receive(eq("PAY_ORDER"), eq("idem-1"), any()))
                 .thenReturn(new UpstreamRecordService.ReceiveOutcome(false, 100L,
                         "PAY_ORDER", "PAYMENT", "VALIDATED", 2,
@@ -58,6 +62,8 @@ class UpstreamRecordControllerTest {
                                         List.of(UpstreamRecordService.errorDetail(2, "records[1]",
                                                 "", "DUPLICATE_KEY_EXISTS", "业务唯一键已存在")))),
                         "重复未入库 1 行（请求内 0、业务键已存在 1）", null));
+        when(targetSyncService.syncBatch(100L))
+                .thenReturn(new TargetSyncService.SyncOutcome("SYNCED", "同步完成 1 行"));
 
         mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -69,7 +75,9 @@ class UpstreamRecordControllerTest {
                 .andExpect(jsonPath("$.recordCount").value(2))
                 .andExpect(jsonPath("$.records[0].status").value("VALIDATED"))
                 .andExpect(jsonPath("$.records[1].status").value("DUPLICATE"))
-                .andExpect(jsonPath("$.records[1].errorDetails[0].rule").value("DUPLICATE_KEY_EXISTS"));
+                .andExpect(jsonPath("$.records[1].errorDetails[0].rule").value("DUPLICATE_KEY_EXISTS"))
+                .andExpect(jsonPath("$.syncStatus").value("SYNCED"))
+                .andExpect(jsonPath("$.syncMessage").value("同步完成 1 行"));
     }
 
     @Test
