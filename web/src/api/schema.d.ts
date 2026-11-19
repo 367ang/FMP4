@@ -749,7 +749,7 @@ export interface paths {
         put?: never;
         /**
          * 上游推送记录
-         * @description 上游客户端 HMAC 签名调用（X-Client-Id/X-Timestamp/X-Nonce/X-Signature）。请求头 Idempotency-Key 必填：同键同报文返回首次结果（202 + 原 batchId），同键不同报文 409；未发布或已停用接口拒收 422；同步校验失败 422 且不创建半批次；成功 202 + batchId（ingest_request.id）。
+         * @description 上游客户端 HMAC 签名调用（X-Client-Id/X-Timestamp/X-Nonce/X-Signature）。请求头 Idempotency-Key 必填：同键同报文返回首次结果（202 + 原 batchId），同键不同报文 409；未发布或已停用接口拒收 422；行级隔离验证：无效行 REJECTED 留痕、有效行 VALIDATED，整批无有效行时 422（details.errors 完整明细 + details.batchId 追溯）；存在有效行 202 + batchId（ingest_request.id，行级摘要含 status/message/errorDetails）。
          */
         post: operations["receive"];
         delete?: never;
@@ -1006,6 +1006,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ingestion/interface-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询接口记录行
+         * @description 概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status（VALIDATED/REJECTED）可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list。
+         */
+        get: operations["listLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ingestion/batches/{batchId}": {
         parameters: {
             query?: never;
@@ -1015,7 +1035,7 @@ export interface paths {
         };
         /**
          * 查询接收批次状态
-         * @description 按 batchId（ingest_request.id）返回请求状态（RECEIVED/VALIDATED/REJECTED）、记录数与行级状态；验证失败批次不落头/行，错误明细由 errorMessage 承载。
+         * @description 按 batchId（ingest_request.id）返回请求状态（VALIDATED/REJECTED）、traceId（空为空串）、头验证明细与行级状态；REJECTED 行携带结构化 errorDetails。
          */
         get: operations["batch"];
         put?: never;
@@ -3121,6 +3141,9 @@ export interface components {
             sourceRecordKey?: string;
             status?: string;
             message?: string;
+            errorDetails?: {
+                [key: string]: unknown;
+            }[];
         };
         UpstreamReceiveResponse: {
             /** Format: int64 */
@@ -3458,6 +3481,84 @@ export interface components {
              */
             contentHash?: string;
         };
+        /** @description 接口记录行（接收事实，验证状态与结构化错误明细） */
+        InterfaceLineResponse: {
+            /**
+             * Format: int64
+             * @description 行 ID
+             * @example 101
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 批次 ID（ingest_request.id）
+             * @example 1
+             */
+            batchId?: number;
+            /**
+             * @description 接口编码
+             * @example PAY_ORDER
+             */
+            interfaceCode?: string;
+            /**
+             * Format: int32
+             * @description 行序号（1 起）
+             * @example 1
+             */
+            lineNo?: number;
+            /**
+             * @description 业务单号（缺失时为业务键组合值或失败占位键）
+             * @example PAY20261101001
+             */
+            bizNo?: string;
+            /**
+             * @description 业务唯一键（验证失败行为 INVALID|batchId|lineNo 占位键）
+             * @example PAY20261101001|2026-11-01
+             */
+            sourceRecordKey?: string;
+            /**
+             * @description 行状态：VALIDATED 已校验待同步 / REJECTED 验证失败已留痕
+             * @example REJECTED
+             */
+            status?: string;
+            /**
+             * @description 错误摘要（拒绝项数与首条说明；通过行为空）
+             * @example 验证拒绝 2 项：……
+             */
+            errorMessage?: string;
+            /** @description 结构化错误明细（fieldCode/rule/message/recordIndex/fieldPath；通过行为空） */
+            errorDetails?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Format: date-time
+             * @description 接收时间
+             */
+            receivedAt?: string;
+        };
+        /** @description 通用分页响应 */
+        PageResponseInterfaceLineResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["InterfaceLineResponse"][];
+        };
         IngestBatchResponse: {
             /** Format: int64 */
             batchId?: number;
@@ -3465,6 +3566,15 @@ export interface components {
             sourceSystem?: string;
             status?: string;
             errorMessage?: string;
+            /**
+             * @description 接收请求链路标识（空为空串）
+             * @example 5f3a…c21
+             */
+            traceId?: string;
+            /** @description 头验证结构化错误明细（头 REJECTED 时非空，recordIndex=0） */
+            headerErrorDetails?: {
+                [key: string]: unknown;
+            }[];
             /** Format: date-time */
             receivedAt?: string;
             lines?: components["schemas"]["LineStatus"][];
@@ -3478,6 +3588,9 @@ export interface components {
             sourceRecordKey?: string;
             status?: string;
             errorMessage?: string;
+            errorDetails?: {
+                [key: string]: unknown;
+            }[];
         };
         /** @description 通用分页响应 */
         PageResponseFilterGroupResponse: {
@@ -8148,6 +8261,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InterfaceTemplateResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listLines: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 批次 ID（ingest_request.id）
+                 * @example 1
+                 */
+                batchId?: number;
+                /**
+                 * @description 行状态过滤
+                 * @example REJECTED
+                 */
+                status?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseInterfaceLineResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
