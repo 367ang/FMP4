@@ -15,6 +15,7 @@ const ValueSetListPage = lazy(() => import('@/modules/masterdata/pages/ValueSetL
 const VoucherTemplateListPage = lazy(() => import('@/modules/masterdata/pages/VoucherTemplateListPage'));
 const IngestionPage = lazy(() => import('@/modules/ingestion/pages/IngestionPage'));
 const InterfaceDefinitionListPage = lazy(() => import('@/modules/ingestion/pages/InterfaceDefinitionListPage'));
+const DataRuleListPage = lazy(() => import('@/modules/ingestion/pages/DataRuleListPage'));
 const RulesPage = lazy(() => import('@/modules/rules/pages/RulesPage'));
 const MappingDefListPage = lazy(() => import('@/modules/rules/pages/MappingDefListPage'));
 const FilterGroupListPage = lazy(() => import('@/modules/rules/pages/FilterGroupListPage'));
@@ -57,6 +58,7 @@ export const router = createBrowserRouter([
           { path: 'masterdata/voucher-templates', element: <VoucherTemplateListPage /> },
           { path: 'ingestion', element: <IngestionPage /> },
           { path: 'ingestion/interfaces', element: <InterfaceDefinitionListPage /> },
+          { path: 'ingestion/data-rules', element: <DataRuleListPage /> },
           { path: 'rules', element: <RulesPage /> },
           { path: 'rules/mappings', element: <MappingDefListPage /> },
           { path: 'rules/filter-groups', element: <FilterGroupListPage /> },
