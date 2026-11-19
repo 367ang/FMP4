@@ -49,13 +49,15 @@ class UpstreamRecordControllerTest {
     @Test
     void 接收成功返回202与状态摘要() throws Exception {
         when(upstreamRecordService.receive(eq("PAY_ORDER"), eq("idem-1"), any()))
-                .thenReturn(new UpstreamRecordService.ReceiveOutcome(true, false, 100L,
+                .thenReturn(new UpstreamRecordService.ReceiveOutcome(false, 100L,
                         "PAY_ORDER", "PAYMENT", "VALIDATED", 2,
                         List.of(new UpstreamRecordService.LineResult(1, "PAY001", "PAY001|2026-11-01",
-                                "VALIDATED", null),
+                                "VALIDATED", null, null),
                                 new UpstreamRecordService.LineResult(2, "PAY002", "PAY002|2026-11-01",
-                                        "DUPLICATE", "业务唯一键已存在，本行未重复入库")),
-                        "业务级重复未入库 1 行: PAY002|2026-11-01", null));
+                                        "DUPLICATE", "业务唯一键已存在，本行未重复入库",
+                                        List.of(UpstreamRecordService.errorDetail(2, "records[1]",
+                                                "", "DUPLICATE_KEY_EXISTS", "业务唯一键已存在")))),
+                        "重复未入库 1 行（请求内 0、业务键已存在 1）", null));
 
         mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -66,16 +68,17 @@ class UpstreamRecordControllerTest {
                 .andExpect(jsonPath("$.status").value("VALIDATED"))
                 .andExpect(jsonPath("$.recordCount").value(2))
                 .andExpect(jsonPath("$.records[0].status").value("VALIDATED"))
-                .andExpect(jsonPath("$.records[1].status").value("DUPLICATE"));
+                .andExpect(jsonPath("$.records[1].status").value("DUPLICATE"))
+                .andExpect(jsonPath("$.records[1].errorDetails[0].rule").value("DUPLICATE_KEY_EXISTS"));
     }
 
     @Test
     void 校验失败返回422完整错误明细与批次号() throws Exception {
         when(upstreamRecordService.receive(anyString(), anyString(), any()))
-                .thenReturn(new UpstreamRecordService.ReceiveOutcome(false, false, 101L,
+                .thenReturn(new UpstreamRecordService.ReceiveOutcome(false, 101L,
                         "PAY_ORDER", "PAYMENT", "REJECTED", 0, null, null,
-                        List.of(Map.of("fieldCode", "amount", "rule", "TYPE_INVALID",
-                                "message", "DECIMAL 字段须为 JSON 字符串（十进制），禁止浮点数字面量：amount"))));
+                        List.of(UpstreamRecordService.errorDetail(1, "records[0].amount", "amount",
+                                "TYPE_INVALID", "DECIMAL 字段须为 JSON 字符串（十进制），禁止浮点数字面量：amount"))));
 
         mockMvc.perform(post("/api/v1/ingestion/PAY_ORDER/records")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -84,6 +87,7 @@ class UpstreamRecordControllerTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("ING_RECORDS_INVALID"))
                 .andExpect(jsonPath("$.details.errors[0].rule").value("TYPE_INVALID"))
+                .andExpect(jsonPath("$.details.errors[0].fieldPath").value("records[0].amount"))
                 .andExpect(jsonPath("$.details.batchId").value(101));
     }
 
@@ -104,14 +108,15 @@ class UpstreamRecordControllerTest {
     @Test
     void 批次查询返回状态与行级明细() throws Exception {
         when(upstreamRecordService.batch(100L)).thenReturn(new IngestBatchResponse(
-                100L, "PAY_ORDER", "PAYMENT", "VALIDATED", null, null,
+                100L, "PAY_ORDER", "PAYMENT", "VALIDATED", null, "trace-1", null, null,
                 List.of(new IngestBatchResponse.LineStatus(1L, 1, "PAY001", "PAY001|2026-11-01",
-                        "VALIDATED", null))));
+                        "VALIDATED", null, null))));
 
         mockMvc.perform(get("/api/v1/ingestion/batches/100"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.batchId").value(100))
                 .andExpect(jsonPath("$.status").value("VALIDATED"))
+                .andExpect(jsonPath("$.traceId").value("trace-1"))
                 .andExpect(jsonPath("$.lines[0].sourceRecordKey").value("PAY001|2026-11-01"));
     }
 

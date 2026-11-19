@@ -135,6 +135,42 @@ class UpstreamRecordServiceValidationTest {
                 .isEmpty();
     }
 
+    @Test
+    void 错误明细包装扩展记录索引与字段路径() {
+        // 行级：recordIndex 1 起、fieldPath=records[i].<fieldCode>（数组下标与报文 0 起下标一致）
+        List<Map<String, String>> rowFieldErrors = List.of(
+                InterfaceDefService.fieldError("amount", "TYPE_INVALID", "DECIMAL 字段须为 JSON 字符串：amount"),
+                InterfaceDefService.fieldError("currency", "VALUE_NOT_IN_SET", "字段值不在值集 CURRENCY 内"));
+        assertThat(UpstreamRecordService.wrapFieldErrors(rowFieldErrors, 3, "records[2]")).satisfiesExactly(
+                e -> {
+                    assertThat(e.get("recordIndex")).isEqualTo(3);
+                    assertThat(e.get("fieldPath")).isEqualTo("records[2].amount");
+                    assertThat(e.get("fieldCode")).isEqualTo("amount");
+                    assertThat(e.get("rule")).isEqualTo("TYPE_INVALID");
+                },
+                e -> {
+                    assertThat(e.get("recordIndex")).isEqualTo(3);
+                    assertThat(e.get("fieldPath")).isEqualTo("records[2].currency");
+                });
+
+        // 头级：recordIndex=0、fieldPath=header.<fieldCode>
+        assertThat(UpstreamRecordService.wrapFieldErrors(
+                List.of(InterfaceDefService.fieldError("headerOrg", "REQUIRED", "头字段必输：headerOrg")),
+                0, "header")).satisfiesExactly(
+                e -> {
+                    assertThat(e.get("recordIndex")).isEqualTo(0);
+                    assertThat(e.get("fieldPath")).isEqualTo("header.headerOrg");
+                });
+
+        // 请求级错误（无字段归属）：fieldCode/fieldPath 落 pathPrefix 本身，recordIndex 不归属记录
+        assertThat(UpstreamRecordService.wrapFieldErrors(
+                List.of(InterfaceDefService.fieldError("", "VALUES_INVALID", "值须为 JSON 对象")),
+                2, "records[1]")).satisfiesExactly(e -> {
+            assertThat(e.get("fieldCode")).isEqualTo("");
+            assertThat(e.get("fieldPath")).isEqualTo("records[1]");
+        });
+    }
+
     /** 测试字段定义（InterfaceFieldDef record 的非关键位填 null） */
     private static InterfaceFieldDef field(String fieldCode, String scope, String fieldType, boolean required,
                                            Integer length, Integer precision, String valueSetCode,
