@@ -65,6 +65,7 @@ jobs:
       INTERFACE_DEF_IT_LOCAL: "true"
       INTERFACE_RELEASE_IT_LOCAL: "true"
       UPSTREAM_ACCESS_IT_LOCAL: "true"
+      DATA_RULE_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"
