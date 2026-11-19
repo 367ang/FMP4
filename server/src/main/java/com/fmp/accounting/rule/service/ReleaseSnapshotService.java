@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -84,6 +85,15 @@ public class ReleaseSnapshotService {
     private int nextVersion(String configType, Long configId) {
         Integer max = releaseMapper.selectMaxVersionNo(configType, configId);
         return max == null ? 1 : max + 1;
+    }
+
+    /**
+     * 查询配置线全部快照（P3-06：version_no 倒序，最新在前；只读）。
+     * 供数据规则等配置的版本历史端点读取（调用方经本服务访问，不直达 rule.infra）。
+     */
+    @Transactional(readOnly = true)
+    public List<Release> listSnapshots(String configType, Long configId) {
+        return releaseMapper.selectByConfig(configType, configId);
     }
 
     private static String normalizeOperator(String operator) {
