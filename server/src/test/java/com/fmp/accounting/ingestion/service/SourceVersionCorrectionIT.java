@@ -283,12 +283,14 @@ class SourceVersionCorrectionIT {
                 .andExpect(jsonPath("$.sourceVersion").value(2));
 
         // 同一更正体重复提交：幂等返回原结果（sourceVersion 仍为 2，历史无新增行）——
-        // 版本是内容版本，重复提交不得虚增版本（与筛选未命中拒绝同一语义依据）
+        // 版本是内容版本，重复提交不得虚增版本（与筛选未命中拒绝同一语义依据）；
+        // 响应附幂等提示（与首次成功 message=null 区分）
         mvc.perform(correctionPost(lineId, correctionBody))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.targetId").value(targetId))
                 .andExpect(jsonPath("$.sourceRecordKey").value(sourceRecordKey))
-                .andExpect(jsonPath("$.sourceVersion").value(2));
+                .andExpect(jsonPath("$.sourceVersion").value(2))
+                .andExpect(jsonPath("$.message").value("同哈希更正，返回原处理结果"));
 
         assertThat(sourceVersionOf(sourceRecordKey)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
@@ -316,7 +318,8 @@ class SourceVersionCorrectionIT {
                 .andExpect(jsonPath("$.sourceVersion").value(2));
         mvc.perform(correctionPost(lineId, correctionBody(bizNo, "66.66")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sourceVersion").value(3));
+                .andExpect(jsonPath("$.sourceVersion").value(3))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.nullValue()));
 
         assertThat(sourceVersionOf(sourceRecordKey)).isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject(

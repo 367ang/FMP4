@@ -3608,6 +3608,7 @@ export interface components {
             sourceVersion?: number;
             updatedFields?: string[];
             traceId?: string;
+            message?: string;
         };
         /** @description 条件组创建命令 */
         FilterGroupCreateRequest: {
