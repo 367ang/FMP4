@@ -99,6 +99,9 @@ jobs:
       # 接口任务/失败重跑 + 配置包 IT（job 框架 worker/scheduler + 重跑版本固定 + PAY_ORDER
       # 配置包导入与 HTTPS 全链路，P3-W5-11；IT 内用 @DynamicPropertySource 控制运行循环开关）
       INGESTION_JOB_IT_LOCAL: "true"
+      # M3 收口补缺 + 性能样本 IT（Kafka 部分失败/历史日期两格缺口 + 500 条性能样本，
+      # P3-W5-12；broker 由上方 services.kafka 提供，映射 localhost:9092）
+      M3_WRAPUP_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"
