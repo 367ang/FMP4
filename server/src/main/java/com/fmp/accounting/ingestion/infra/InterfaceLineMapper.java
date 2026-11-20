@@ -72,5 +72,13 @@ public interface InterfaceLineMapper {
                          @Param("errorMessage") String errorMessage,
                          @Param("errorDetails") String errorDetails);
 
+    /**
+     * 失败行批量重置为待同步（V21 重跑入口）：SYNC_FAILED → VALIDATED 并清空错误承载，
+     * 前置状态条件更新（CAS 风格，账务红线第 5 条）——重试即重新执行该行同步链。
+     *
+     * @return 重置行数
+     */
+    int resetSyncFailedByRequest(@Param("requestId") Long requestId);
+
     long count();
 }

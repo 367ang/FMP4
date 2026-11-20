@@ -17,6 +17,7 @@
         <result property="kafkaPartition" column="kafka_partition"/>
         <result property="kafkaOffset" column="kafka_offset"/>
         <result property="receivedAt" column="received_at"/>
+        <result property="syncReleaseIds" column="sync_release_ids"/>
     </resultMap>
 
     <!-- 报文哈希由服务层统一显式传入：HTTPS 请求体与 Kafka 消息均按原始字节 SHA-256 计算
@@ -94,15 +95,34 @@
         UPDATE ingest_request SET error_message = #{errorMessage} WHERE id = #{id}
     </update>
 
-    <!-- 请求同步状态迁移 CAS（P3-07）：仅 VALIDATED 可迁移至 SYNCED/SYNC_FAILED（账务红线第 5 条）；
+    <!-- 请求同步状态迁移 CAS（P3-07；V21 前置状态参数化，重跑入口复用同一 CAS 口径）：
          error_message 为空时保留既有验证摘要（COALESCE），非空时以同步摘要覆盖 -->
     <update id="updateSyncStatus">
         UPDATE ingest_request
         SET status        = #{status},
             error_message = COALESCE(#{errorMessage}, error_message)
         WHERE id = #{id}
-          AND status = 'VALIDATED'
+          AND status = #{fromStatus}
     </update>
+
+    <!-- 首写固定版本集合（V21 红线 4）：仅 NULL 时写入（首写），重跑读它还原原快照 -->
+    <update id="setSyncReleaseIdsIfAbsent">
+        UPDATE ingest_request
+        SET sync_release_ids = #{syncReleaseIds}::jsonb
+        WHERE id = #{id}
+          AND sync_release_ids IS NULL
+    </update>
+
+    <!-- 待同步接入批次选数（V21 handler 选数）：请求 VALIDATED/SYNC_FAILED 且存在未终态行 -->
+    <select id="selectSyncPendingIds" resultType="long">
+        SELECT DISTINCT r.id
+        FROM ingest_request r
+        JOIN interface_header h ON h.request_id = r.id
+        JOIN interface_line l ON l.header_id = h.id
+        WHERE r.status IN ('VALIDATED', 'SYNC_FAILED')
+          AND l.status IN ('VALIDATED', 'SYNC_FAILED')
+        ORDER BY r.id
+    </select>
 
     <select id="count" resultType="long">
         SELECT count(*) FROM ingest_request
