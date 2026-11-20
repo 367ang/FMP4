@@ -59,6 +59,11 @@ import java.util.Map;
  *       该规则当前最新发布快照（{@code rule_release} version_no 倒序首行，不回查草稿，
  *       红线 4）；无 INSERT 历史 → 422；快照 {@code updateExisting=false} → 409
  *       「规则声明为仅插入」；</li>
+ *   <li>同哈希幂等（CAS 前）：本次更正体行哈希（与 interface_line.payload_hash 同源表达式）
+ *       与最新一条历史记录 input_line_hash（无论 INSERT/CORRECTION，代表当前已应用到
+ *       目标的输入）相同 → 幂等返回原结果（source_version/updatedFields 取当前值，
+ *       附 message「同哈希更正，返回原处理结果」），不执行 CAS、不递增版本、不写历史——
+ *       版本是内容版本，重复提交不得虚增版本；无历史 → 正常流程兜底；</li>
  *   <li>重执行规则链（复用 {@link TargetFieldEvaluator}，与同步批共用）：筛选门控
  *       （row=新值+头值，未命中 → 422 拒绝，目标不动——source_version 是内容版本，
  *       字段未变不递增）→ 字段传递三型 → 符号 → 金额解析；</li>
@@ -186,6 +191,21 @@ public class TargetCorrectionService {
                     "首次写入规则声明为仅插入（update_existing=false），不允许更正：rule=" + snapshot.code());
         }
 
+        // 3.1) 同哈希幂等：本次更正体哈希与最新一条历史 input_line_hash 相同 = 内容未变，
+        //      返回原结果（不执行 CAS、不递增 source_version、不写历史）——版本是内容版本，
+        //      重复提交不得虚增版本（与筛选未命中拒绝同一语义依据）
+        String inputHash = lineMapper.computePayloadHash(body.toString());
+        TargetRecordHistory latestHistory = historyMapper.selectLatestByTargetId(target.getId());
+        if (latestHistory != null && latestHistory.getInputLineHash().equals(inputHash)) {
+            log.info("显式更正同哈希幂等返回, lineId={}, targetId={}, sourceVersion={}, operator={}",
+                    lineId, target.getId(), target.getSourceVersion(),
+                    operator == null || operator.isBlank() ? OPERATOR_SYSTEM : operator.trim());
+            return new TargetCorrectionResponse(target.getId(), target.getSourceRecordKey(),
+                    target.getSourceVersion(), fieldEvaluator.updateFieldCodes(snapshot),
+                    TraceContext.currentTraceId() == null ? "" : TraceContext.currentTraceId(),
+                    "同哈希更正，返回原处理结果");
+        }
+
         // 4) 重执行规则链（与同步批共用 TargetFieldEvaluator）：row = 原头规范化值 + 新值
         InterfaceHeader header = headerMapper.findById(line.getHeaderId());
         Map<String, Object> row = snapshotParser.mergeRow(
@@ -235,7 +255,7 @@ public class TargetCorrectionService {
         history.setTargetRecordId(target.getId());
         history.setSourceVersion(updated.getSourceVersion());
         history.setOperation(OPERATION_CORRECTION);
-        history.setInputLineHash(lineMapper.computePayloadHash(body.toString()));
+        history.setInputLineHash(inputHash);
         history.setRuleReleaseId(snapshot.releaseId());
         history.setDataRuleId(snapshot.ruleId());
         history.setOperator(operator == null || operator.isBlank() ? OPERATOR_SYSTEM : operator.trim());
@@ -247,7 +267,7 @@ public class TargetCorrectionService {
         // 7) 响应摘要（traceId 沿用 TraceContext）
         return new TargetCorrectionResponse(updated.getId(), updated.getSourceRecordKey(),
                 updated.getSourceVersion(), fieldEvaluator.updateFieldCodes(snapshot),
-                TraceContext.currentTraceId() == null ? "" : TraceContext.currentTraceId());
+                TraceContext.currentTraceId() == null ? "" : TraceContext.currentTraceId(), null);
     }
 
     /** 状态门控（验收 3）：仅 NEW 可更正；各禁止状态给明确 message（未来状态默认禁止） */

@@ -27,4 +27,11 @@ public interface TargetRecordHistoryMapper {
      * 目标无 INSERT 历史（如 07 之前的旧目标记录）返回 {@code null}。
      */
     TargetRecordHistory selectInsertByTargetId(@Param("targetRecordId") Long targetRecordId);
+
+    /**
+     * 按目标查最新一条处理历史（任意 operation，id 降序首行；P3-08 更正链同哈希幂等判定——
+     * 最新记录的 input_line_hash 代表「当前已应用到目标的输入」，同哈希重提返回原结果）。
+     * 目标无历史返回 {@code null}。
+     */
+    TargetRecordHistory selectLatestByTargetId(@Param("targetRecordId") Long targetRecordId);
 }

@@ -148,7 +148,7 @@ class UpstreamRecordControllerTest {
     void 显式更正成功返回目标摘要() throws Exception {
         when(targetCorrectionService.correct(eq(5L), any(), any()))
                 .thenReturn(new TargetCorrectionResponse(9L, "PAY001|2026-11-01", 2,
-                        List.of("amount"), "trace-9"));
+                        List.of("amount"), "trace-9", null));
 
         mockMvc.perform(post("/api/v1/ingestion/interface-lines/5/correction")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -159,6 +159,20 @@ class UpstreamRecordControllerTest {
                 .andExpect(jsonPath("$.sourceVersion").value(2))
                 .andExpect(jsonPath("$.updatedFields[0]").value("amount"))
                 .andExpect(jsonPath("$.traceId").value("trace-9"));
+    }
+
+    @Test
+    void 显式更正同哈希幂等响应message透出() throws Exception {
+        when(targetCorrectionService.correct(eq(5L), any(), any()))
+                .thenReturn(new TargetCorrectionResponse(9L, "PAY001|2026-11-01", 2,
+                        List.of("amount"), "trace-9", "同哈希更正，返回原处理结果"));
+
+        mockMvc.perform(post("/api/v1/ingestion/interface-lines/5/correction")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"55.55\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceVersion").value(2))
+                .andExpect(jsonPath("$.message").value("同哈希更正，返回原处理结果"));
     }
 
     @Test

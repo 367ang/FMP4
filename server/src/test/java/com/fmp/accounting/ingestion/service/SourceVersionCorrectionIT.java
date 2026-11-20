@@ -61,7 +61,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * NEW 显式更正（source_version 递增 + update_flag 字段更新 + 处理历史）、各禁止状态
  * （GENERATED/REV_GENERATED/GENERATED_ERROR）、更正值验证/求值失败目标不变、
  * 筛选未命中拒绝、规则仅插入 409、无首次写入历史 422、失败回滚（历史插入失败整体回滚）、
- * 并发更正 CAS（恰好一个成功）、历史版本/哈希追踪。
+ * 并发更正 CAS（恰好一个成功）、历史版本/哈希追踪、同哈希更正幂等（重复提交返回原结果
+ * 不递增版本，换体正常递增）。
  *
  * <p>数据隔离：接口编码用类加载期生成的随机池（HMAC 允许列表静态注册）、规则/幂等键随机，
  * 多次执行互不影响。
@@ -77,7 +78,7 @@ class SourceVersionCorrectionIT {
     private static final String SECRET = "{{SECRET_lw3r6xc9}}";
 
     /** 接口编码池（类加载期随机；HMAC 允许列表静态注册，用例按下标独占） */
-    private static final List<String> IFACES = IntStream.range(0, 10)
+    private static final List<String> IFACES = IntStream.range(0, 12)
             .mapToObj(i -> "SVS" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase())
             .toList();
 
@@ -258,6 +259,69 @@ class SourceVersionCorrectionIT {
         assertThat(history.get(1).get("operator")).isEqualTo("tester");
         // 首写历史与更正历史指向同一条规则（data_rule_id 一致）
         assertThat(history.get(0).get("data_rule_id")).isEqualTo(history.get(1).get("data_rule_id"));
+    }
+
+    @Test
+    void 同哈希更正幂等_重复提交返回原结果不递增版本() throws Exception {
+        String iface = IFACES.get(10);
+        ensureInterface(iface);
+        Long ruleId = createRule(iface, true, null);
+        addStandardFields(ruleId);
+        publish(ruleId);
+
+        String bizNo = "PAY" + uuid();
+        mvc.perform(signedPost(iface, body(bizNo, "2026-11-01", "100.00", "CNY", "0.00"), "it-" + UUID.randomUUID()))
+                .andExpect(status().isAccepted());
+        String sourceRecordKey = bizNo + "|2026-11-01";
+        Long targetId = targetIdOf(sourceRecordKey);
+        Long lineId = lineIdOf(sourceRecordKey);
+
+        // 首次更正：v1 → v2
+        String correctionBody = correctionBody(bizNo, "55.55");
+        mvc.perform(correctionPost(lineId, correctionBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceVersion").value(2));
+
+        // 同一更正体重复提交：幂等返回原结果（sourceVersion 仍为 2，历史无新增行）——
+        // 版本是内容版本，重复提交不得虚增版本（与筛选未命中拒绝同一语义依据）
+        mvc.perform(correctionPost(lineId, correctionBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetId").value(targetId))
+                .andExpect(jsonPath("$.sourceRecordKey").value(sourceRecordKey))
+                .andExpect(jsonPath("$.sourceVersion").value(2));
+
+        assertThat(sourceVersionOf(sourceRecordKey)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM target_record_history WHERE target_record_id = ?",
+                Long.class, targetId)).isEqualTo(2);
+    }
+
+    @Test
+    void 同哈希幂等仅拦同体_换体更正正常递增() throws Exception {
+        String iface = IFACES.get(11);
+        ensureInterface(iface);
+        Long ruleId = createRule(iface, true, null);
+        addStandardFields(ruleId);
+        publish(ruleId);
+
+        String bizNo = "PAY" + uuid();
+        mvc.perform(signedPost(iface, body(bizNo, "2026-11-01", "100.00", "CNY", "0.00"), "it-" + UUID.randomUUID()))
+                .andExpect(status().isAccepted());
+        String sourceRecordKey = bizNo + "|2026-11-01";
+        Long lineId = lineIdOf(sourceRecordKey);
+
+        // 更正体 A（v1→v2）→ 更正体 B（v2→v3）：幂等仅拦同哈希，不同内容正常递增
+        mvc.perform(correctionPost(lineId, correctionBody(bizNo, "55.55")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceVersion").value(2));
+        mvc.perform(correctionPost(lineId, correctionBody(bizNo, "66.66")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceVersion").value(3));
+
+        assertThat(sourceVersionOf(sourceRecordKey)).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM target_record_history WHERE target_record_id = ?",
+                Long.class, targetIdOf(sourceRecordKey))).isEqualTo(3);
     }
 
     @Test

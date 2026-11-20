@@ -36,4 +36,13 @@
         LIMIT 1
     </select>
 
+    <!-- 最新一条历史（任意 operation，id 降序首行）：更正链同哈希幂等判定
+         （最新 input_line_hash 代表当前已应用到目标的输入，同哈希重提返回原结果不递增版本） -->
+    <select id="selectLatestByTargetId" resultMap="recordMap">
+        SELECT * FROM target_record_history
+        WHERE target_record_id = #{targetRecordId}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
 </mapper>
