@@ -5,7 +5,7 @@
 | 职责 | 接口定义（头行、唯一键、发布）、上游接入（HTTPS 通用接口 + Kafka 消费通道 K1）、原始报文存储、请求与业务双重防重、接口验证（完整错误明细）、数据规则维护与发布、目标层同步与来源版本控制（行级报文哈希幂等 + 显式更正 + 目标处理历史） |
 | 不承担 | 凭证生成 |
 | 表所有权 | `interface_def` · `interface_version` · `interface_field_def` · `data_rule` · `data_rule_field` · `ingest_request` · `interface_header` · `interface_line` · `target_record` · `target_record_history` · `tgt_*` · `v_tgt_*`（逻辑视图） |
-| 建设阶段 | P3 进行中：P3-03（V14 接入事实与目标层重塑）、P3-05（V15 接口定义 + 页面）、P3-07（V16 interface_version：发布/解冻/停用 CAS + 配置模板导入/导出）、P3-08（上游 HTTPS 接收 + 请求级防重）、P3-05-W3（V17 行级隔离验证）与 P3-06-W3（V18 data_rule/data_rule_field：维护/发布/页面）已交付；P3-07-W3 目标同步批已交付（接收事务提交后同请求线程按已发布数据规则快照执行同步：筛选门控/字段传递/映射/符号/插入，行级事务 + 单行失败隔离）；P3-W4-08（V19）来源版本与防覆盖已交付（行级 payload_hash + 同哈希幂等判定、同步批防覆盖收窄、`POST /interface-lines/{lineId}/correction` 显式更正、`target_record_history` 目标处理历史）；P3-W4-10 Kafka 接收通道统一管线已交付（旧硬编码消费链退役：Kafka Listener 与 HTTPS Controller 共用 `UpstreamRecordService.receive` + `TargetSyncService.syncBatch` 同一管线） |
+| 建设阶段 | P3 进行中：P3-03（V14 接入事实与目标层重塑）、P3-05（V15 接口定义 + 页面）、P3-07（V16 interface_version：发布/解冻/停用 CAS + 配置模板导入/导出）、P3-08（上游 HTTPS 接收 + 请求级防重）、P3-05-W3（V17 行级隔离验证）与 P3-06-W3（V18 data_rule/data_rule_field：维护/发布/页面）已交付；P3-07-W3 目标同步批已交付（接收事务提交后同请求线程按已发布数据规则快照执行同步：筛选门控/字段传递/映射/符号/插入，行级事务 + 单行失败隔离）；P3-W4-08（V19）来源版本与防覆盖已交付（行级 payload_hash + 同哈希幂等判定、同步批防覆盖收窄、`POST /interface-lines/{lineId}/correction` 显式更正、`target_record_history` 目标处理历史）；P3-W4-10 Kafka 接收通道统一管线已交付（旧硬编码消费链退役：Kafka Listener 与 HTTPS Controller 共用 `UpstreamRecordService.receive` + `TargetSyncService.syncBatch` 同一管线）；P3-W4-09 导入查看与目标穿透已交付（`GET /batches` 批次分页列表、`/interface-lines` 扩展筛选、`GET /target-records` 目标记录分页与穿透详情——来源行原始报文/哈希链路/数据规则版本与处理历史，纯只读查询；历史补推语义由既有接收链锁定：目标 accounting_date 取报文映射值归期，重复补推受防覆盖约束） |
 
 ## Kafka 接收通道（P3-W4-10 统一管线）
 
@@ -17,7 +17,7 @@
 
 ## 分层
 
-`api/` 上游通用接口 `/api/v1/ingestion/{interfaceCode}/records`、批次查询、配置模板导入导出 · `service/` 验证、防重、数据规则维护与发布、目标同步批（`TargetSyncService` 编排 + `TargetSyncLineExecutor` 行级事务 + `DataRuleSnapshot` 快照还原）· `domain/` 接口契约、验证结果、目标状态机（`NEW`/`NO_POSTING`/`GENERATED`/`GENERATED_ERROR`/`REV_GENERATED`…）· `infra/` 对应 Mapper。
+`api/` 上游通用接口 `/api/v1/ingestion/{interfaceCode}/records`、批次查询（单批次详情 + 批次/行/目标记录分页列表与目标穿透详情）、配置模板导入导出 · `service/` 验证、防重、数据规则维护与发布、目标同步批（`TargetSyncService` 编排 + `TargetSyncLineExecutor` 行级事务 + `DataRuleSnapshot` 快照还原）、导入数据查询（`IngestionQueryService` 纯只读：批次/行/目标记录分页与穿透关联组装，跨模块读经 rule `ReleaseSnapshotService` 回查快照版本）· `domain/` 接口契约、验证结果、目标状态机（`NEW`/`NO_POSTING`/`GENERATED`/`GENERATED_ERROR`/`REV_GENERATED`…）· `infra/` 对应 Mapper。
 
 ## 状态机
 

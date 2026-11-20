@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 通用发布快照写入服务（P3-07）：按调用方给定的内容/依赖写一条不可变 {@code rule_release} 快照。
@@ -94,6 +95,17 @@ public class ReleaseSnapshotService {
     @Transactional(readOnly = true)
     public List<Release> listSnapshots(String configType, Long configId) {
         return releaseMapper.selectByConfig(configType, configId);
+    }
+
+    /**
+     * 按主键查询单条快照（P3-W4-09 目标穿透：按 target_record_history.rule_release_id
+     * 回查快照版本号；只读。调用方经本服务访问，不直达 rule.infra）。
+     *
+     * @return 快照；不存在时为空
+     */
+    @Transactional(readOnly = true)
+    public Optional<Release> findByReleaseId(Long releaseId) {
+        return Optional.ofNullable(releaseMapper.selectById(releaseId));
     }
 
     private static String normalizeOperator(String operator) {

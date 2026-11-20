@@ -21,6 +21,13 @@
 
     <!-- 报文哈希由服务层统一显式传入：HTTPS 请求体与 Kafka 消息均按原始字节 SHA-256 计算
          （P3-W4-10 统一管线后两通道同一口径；V14 时期的 Kafka 库端 jsonb 哈希双轨随旧链退役） -->
+
+    <!-- 批次分页变体：附加落库行数 line_count（标量子查询，列表展示用瞬态字段） -->
+    <resultMap id="recordWithLineCountMap" type="com.fmp.accounting.ingestion.domain.IngestRequest"
+               extends="recordMap">
+        <result property="lineCount" column="line_count"/>
+    </resultMap>
+
     <insert id="insertOnConflictDoNothing"
             parameterType="com.fmp.accounting.ingestion.domain.IngestRequest"
             useGeneratedKeys="true" keyProperty="id">
@@ -46,6 +53,35 @@
 
     <select id="findById" resultMap="recordMap">
         SELECT * FROM ingest_request WHERE id = #{id}
+    </select>
+
+    <!-- 批次分页（P3-W4-09 批次列表）：receivedFrom/To 按接收日期（received_at::date，含两端），
+         received_at 倒序 + id 倒序（同秒稳定）；line_count 标量子查询供列表展示 -->
+    <sql id="pageFilter">
+        <where>
+            <if test="interfaceCode != null and interfaceCode != ''">AND interface_code = #{interfaceCode}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="receivedFrom != null">AND received_at::date &gt;= #{receivedFrom}</if>
+            <if test="receivedTo != null">AND received_at::date &lt;= #{receivedTo}</if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultMap="recordWithLineCountMap">
+        SELECT r.*,
+               (SELECT COUNT(*)
+                FROM interface_line l
+                JOIN interface_header h ON h.id = l.header_id
+                WHERE h.request_id = r.id) AS line_count
+        FROM ingest_request r
+        <include refid="pageFilter"/>
+        ORDER BY r.received_at DESC, r.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*)
+        FROM ingest_request r
+        <include refid="pageFilter"/>
     </select>
 
     <update id="updateErrorMessage">

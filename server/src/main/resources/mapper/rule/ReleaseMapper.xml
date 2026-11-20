@@ -51,6 +51,12 @@
         ORDER BY version_no DESC
     </select>
 
+    <select id="selectById" resultMap="releaseMap">
+        SELECT <include refid="baseColumns"/>
+        FROM rule_release
+        WHERE release_id = #{releaseId}
+    </select>
+
     <select id="selectMaxVersionNo" resultType="java.lang.Integer">
         SELECT MAX(version_no)
         FROM rule_release

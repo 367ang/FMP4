@@ -4,6 +4,8 @@ import com.fmp.accounting.ingestion.domain.TargetRecordHistory;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * 目标处理历史 Mapper（target_record_history，V19，属主：ingestion）。
  *
@@ -34,4 +36,9 @@ public interface TargetRecordHistoryMapper {
      * 目标无历史返回 {@code null}。
      */
     TargetRecordHistory selectLatestByTargetId(@Param("targetRecordId") Long targetRecordId);
+
+    /**
+     * 按目标查全部处理历史（P3-W4-09 目标穿透时间线，id 升序 = 追加顺序）。
+     */
+    List<TargetRecordHistory> selectByTargetId(@Param("targetRecordId") Long targetRecordId);
 }

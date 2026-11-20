@@ -39,14 +39,25 @@ public interface InterfaceLineMapper {
     List<InterfaceLine> selectByRequestId(@Param("requestId") Long requestId);
 
     /**
-     * 分页查询记录行（P3-05 错误查询 /interface-lines）：batchId 经头表 request_id 关联、
-     * status 可选过滤（落库行仅 VALIDATED/REJECTED），id 升序（插入顺序 = 批次 + 行序）。
+     * 分页查询记录行（P3-05 错误查询 /interface-lines；P3-W4-09 扩展筛选，原参数不变）：
+     * batchId 经头表 request_id 关联、status（落库行 VALIDATED/REJECTED/SYNCED/SYNC_FAILED）、
+     * interfaceCode 精确、bizNo 精确、keyword 对 biz_no/source_record_key 模糊（POSITION），
+     * receivedFrom/receivedTo 为接收日期范围（received_at::date，含两端），
+     * id 升序（插入顺序 = 批次 + 行序）。
      */
     List<InterfaceLine> selectPage(@Param("batchId") Long batchId, @Param("status") String status,
+                                   @Param("interfaceCode") String interfaceCode, @Param("bizNo") String bizNo,
+                                   @Param("keyword") String keyword,
+                                   @Param("receivedFrom") java.time.LocalDate receivedFrom,
+                                   @Param("receivedTo") java.time.LocalDate receivedTo,
                                    @Param("limit") int limit, @Param("offset") int offset);
 
     /** 分页总数（过滤条件与 {@link #selectPage} 一致） */
-    long countPage(@Param("batchId") Long batchId, @Param("status") String status);
+    long countPage(@Param("batchId") Long batchId, @Param("status") String status,
+                   @Param("interfaceCode") String interfaceCode, @Param("bizNo") String bizNo,
+                   @Param("keyword") String keyword,
+                   @Param("receivedFrom") java.time.LocalDate receivedFrom,
+                   @Param("receivedTo") java.time.LocalDate receivedTo);
 
     /**
      * 行同步状态迁移 CAS（P3-07 目标同步）：{@code WHERE id = ? AND status = ?} 前置状态条件更新，

@@ -32,6 +32,9 @@ public class IngestRequest {
     private Long kafkaOffset;
     private OffsetDateTime receivedAt;
 
+    /** 批次落库行数（P3-W4-09 批次列表标量子查询的瞬态承载字段，非表列） */
+    private long lineCount;
+
     /** Kafka 通道合成请求级幂等键：一条消息一个定位（同 offset 重复投递即同键，请求级防重兜底） */
     public static String kafkaIdempotencyKey(String topic, int partition, long offset) {
         return "KAFKA|" + topic + "|" + partition + "|" + offset;
@@ -135,6 +138,15 @@ public class IngestRequest {
 
     public OffsetDateTime getReceivedAt() {
         return receivedAt;
+    }
+
+    /** 批次落库行数（列表展示瞬态字段，非表列） */
+    public long getLineCount() {
+        return lineCount;
+    }
+
+    public void setLineCount(long lineCount) {
+        this.lineCount = lineCount;
     }
 
     public void setReceivedAt(OffsetDateTime receivedAt) {

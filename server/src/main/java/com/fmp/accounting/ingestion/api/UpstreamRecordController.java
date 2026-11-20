@@ -1,5 +1,6 @@
 package com.fmp.accounting.ingestion.api;
 
+import com.fmp.accounting.ingestion.service.IngestionQueryService;
 import com.fmp.accounting.ingestion.service.TargetCorrectionService;
 import com.fmp.accounting.ingestion.service.TargetSyncService;
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
@@ -12,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +44,11 @@ import java.util.Map;
  *
  * <p>{@code GET /api/v1/ingestion/batches/{batchId}}：批次查询，返回请求状态
  * （VALIDATED/SYNCED/SYNC_FAILED/REJECTED）、traceId、头验证明细与行级状态（含结构化 errorDetails）；
- * {@code GET /api/v1/ingestion/interface-lines}：接口记录行分页查询（batchId/status 过滤）。
- * 两查询端点走内部会话认证。
+ * {@code GET /api/v1/ingestion/batches}：批次概要分页列表（P3-W4-09，接口/状态/接收日期过滤）；
+ * {@code GET /api/v1/ingestion/interface-lines}：接口记录行分页查询（批次/状态/接口/业务键/
+ * 关键字/日期过滤）；{@code GET /api/v1/ingestion/target-records}：目标记录分页列表（P3-W4-09）；
+ * {@code GET /api/v1/ingestion/target-records/{id}}：目标穿透详情（来源行/哈希链路/规则版本/
+ * 处理历史，纯只读）。查询端点均走内部会话认证。
  *
  * <p>{@code POST /api/v1/ingestion/interface-lines/{lineId}/correction}：显式更正
  * （P3-W4-08 / issue #12，内部会话认证链 2，非 HMAC——管理操作）。不同报文仅在目标 NEW 时
@@ -58,13 +64,16 @@ public class UpstreamRecordController {
     private final UpstreamRecordService upstreamRecordService;
     private final TargetSyncService targetSyncService;
     private final TargetCorrectionService targetCorrectionService;
+    private final IngestionQueryService ingestionQueryService;
 
     public UpstreamRecordController(UpstreamRecordService upstreamRecordService,
                                     TargetSyncService targetSyncService,
-                                    TargetCorrectionService targetCorrectionService) {
+                                    TargetCorrectionService targetCorrectionService,
+                                    IngestionQueryService ingestionQueryService) {
         this.upstreamRecordService = upstreamRecordService;
         this.targetSyncService = targetSyncService;
         this.targetCorrectionService = targetCorrectionService;
+        this.ingestionQueryService = ingestionQueryService;
     }
 
     @Operation(summary = "上游推送记录",
@@ -117,6 +126,33 @@ public class UpstreamRecordController {
     }
 
     /**
+     * 批次分页列表（P3-W4-09 / issue #13）：interfaceCode/status 精确过滤、
+     * receivedFrom/receivedTo 接收日期范围（含两端），received_at 倒序 + id 倒序。
+     * 行级明细经既有 {@code GET /batches/{batchId}} 查询，列表项仅概要 + 落库行数。
+     */
+    @Operation(summary = "分页查询接收批次",
+            description = "批次概要列表（ingest_request）：interfaceCode/status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED）"
+                    + "可选过滤、receivedFrom/receivedTo 为接收日期范围（yyyy-MM-dd，含两端）；"
+                    + "按接收时间倒序分页。行级状态、结构化 errorDetails 与 traceId 经单批次详情查询。")
+    @GetMapping("/batches")
+    public PageResponse<IngestBatchSummaryResponse> listBatches(
+            @Parameter(description = "接口编码过滤", example = "PAY_ORDER")
+            @RequestParam(required = false) String interfaceCode,
+            @Parameter(description = "请求状态过滤", example = "SYNCED")
+            @Pattern(regexp = "VALIDATED|REJECTED|SYNCED|SYNC_FAILED",
+                    message = "status 仅支持 VALIDATED/REJECTED/SYNCED/SYNC_FAILED")
+            @RequestParam(required = false) String status,
+            @Parameter(description = "接收日期起（含）", example = "2026-11-01")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @RequestParam(required = false) LocalDate receivedFrom,
+            @Parameter(description = "接收日期止（含）", example = "2026-11-30")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @RequestParam(required = false) LocalDate receivedTo,
+            @ParameterObject @Valid PageRequest pageRequest) {
+        return ingestionQueryService.listBatches(interfaceCode, status, receivedFrom, receivedTo, pageRequest);
+    }
+
+    /**
      * 显式更正（P3-W4-08 / issue #12）：不同报文仅在目标 NEW 时按显式更正递增 source_version
      * 并更新目标。内部会话认证（安全链 2，非 HMAC——管理操作）；body 为新的行字段值
      * （record 结构与接收一致：发布版本 fields[] 的 fieldCode → 值）。
@@ -142,9 +178,11 @@ public class UpstreamRecordController {
     }
 
     @Operation(summary = "分页查询接口记录行",
-            description = "概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status"
-                    + "（VALIDATED/REJECTED/SYNCED/SYNC_FAILED，P3-07 起含同步终态）"
-                    + "可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list。")
+            description = "概要设计 §10.3 预留端点（P3-W4-09 扩展筛选，原参数不变）：batchId（ingest_request.id）、"
+                    + "status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED）、interfaceCode/bizNo 精确、"
+                    + "keyword（业务单号或业务唯一键模糊）、receivedFrom/receivedTo 接收日期范围"
+                    + "（yyyy-MM-dd，含两端）可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list，"
+                    + "结构化 errorDetails 随行返回。")
     @GetMapping("/interface-lines")
     public PageResponse<InterfaceLineResponse> listLines(
             @Parameter(description = "批次 ID（ingest_request.id）", example = "1")
@@ -153,8 +191,70 @@ public class UpstreamRecordController {
             @Pattern(regexp = "VALIDATED|REJECTED|SYNCED|SYNC_FAILED",
                     message = "status 仅支持 VALIDATED/REJECTED/SYNCED/SYNC_FAILED")
             @RequestParam(required = false) String status,
+            @Parameter(description = "接口编码过滤", example = "PAY_ORDER")
+            @RequestParam(required = false) String interfaceCode,
+            @Parameter(description = "业务单号过滤（精确）", example = "PAY20261101001")
+            @RequestParam(required = false) String bizNo,
+            @Parameter(description = "关键字（业务单号或业务唯一键模糊）", example = "PAY202611")
+            @RequestParam(required = false) String keyword,
+            @Parameter(description = "接收日期起（含）", example = "2026-11-01")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @RequestParam(required = false) LocalDate receivedFrom,
+            @Parameter(description = "接收日期止（含）", example = "2026-11-30")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @RequestParam(required = false) LocalDate receivedTo,
             @ParameterObject @Valid PageRequest pageRequest) {
-        return upstreamRecordService.listLines(batchId, status, pageRequest);
+        return ingestionQueryService.listLines(batchId, status, interfaceCode, bizNo, keyword,
+                receivedFrom, receivedTo, pageRequest);
+    }
+
+    /**
+     * 目标记录分页列表（P3-W4-09 / issue #13）：targetType/accountingStatus/bizNo/sourceRecordKey
+     * 精确过滤、accountingDateFrom/To 会计日期范围（含两端），accounting_date 倒序 + id 倒序。
+     * 目标 → 来源的穿透展示经详情端点（{@code GET /target-records/{id}}）。
+     */
+    @Operation(summary = "分页查询目标记录",
+            description = "目标记录（target_record 统一控制字段）列表：targetType/accountingStatus"
+                    + "（NEW/NO_POSTING/GENERATED/GENERATED_ERROR/REV_GENERATED）/bizNo/sourceRecordKey 精确、"
+                    + "accountingDateFrom/To 会计日期范围（yyyy-MM-dd，含两端）可选过滤；"
+                    + "按会计日期倒序分页。金额等业务字段与来源穿透经详情端点查询。")
+    @GetMapping("/target-records")
+    public PageResponse<TargetRecordResponse> listTargetRecords(
+            @Parameter(description = "目标业务类型过滤", example = "PAY_ORDER")
+            @RequestParam(required = false) String targetType,
+            @Parameter(description = "入账状态过滤", example = "NEW")
+            @Pattern(regexp = "NEW|NO_POSTING|GENERATED|GENERATED_ERROR|REV_GENERATED",
+                    message = "accountingStatus 仅支持 NEW/NO_POSTING/GENERATED/GENERATED_ERROR/REV_GENERATED")
+            @RequestParam(required = false) String accountingStatus,
+            @Parameter(description = "会计日期起（含）", example = "2026-01-01")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @RequestParam(required = false) LocalDate accountingDateFrom,
+            @Parameter(description = "会计日期止（含）", example = "2026-01-31")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @RequestParam(required = false) LocalDate accountingDateTo,
+            @Parameter(description = "业务单号过滤（精确）", example = "PAY20260115001")
+            @RequestParam(required = false) String bizNo,
+            @Parameter(description = "业务唯一键过滤（精确）", example = "PAY20260115001|2026-01-15")
+            @RequestParam(required = false) String sourceRecordKey,
+            @ParameterObject @Valid PageRequest pageRequest) {
+        return ingestionQueryService.listTargetRecords(targetType, accountingStatus,
+                accountingDateFrom, accountingDateTo, bizNo, sourceRecordKey, pageRequest);
+    }
+
+    /**
+     * 目标穿透详情（P3-W4-09 / issue #13）：目标记录全字段 + 来源接口行（原始报文/规范化值/
+     * 业务唯一键/行级报文哈希）+ 请求级 payload_hash + 业务扩展字段 + 处理历史
+     * （数据规则编码/名称 + 发布版本号）。纯只读。
+     */
+    @Operation(summary = "查询目标穿透详情",
+            description = "目标 → 来源完整链路：target_record 全字段、来源接口行（line_payload 原始报文、"
+                    + "line_values 规范化值、source_record_key、行级 payload_hash）、请求级 payload_hash"
+                    + "（ingest_request）、业务扩展字段（金额十进制字符串）与 target_record_history 处理历史"
+                    + "（operation/source_version/input_line_hash/数据规则编码与发布版本号，id 升序时间线）。")
+    @GetMapping("/target-records/{id}")
+    public TargetRecordDetailResponse targetRecordDetail(
+            @Parameter(description = "目标记录 ID（target_record.id）", example = "1") @PathVariable Long id) {
+        return ingestionQueryService.targetRecordDetail(id);
     }
 
     /** service 行级结果 → API 响应行级摘要（REJECTED/DUPLICATE 行含结构化 errorDetails） */

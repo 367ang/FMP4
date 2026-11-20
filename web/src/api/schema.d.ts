@@ -1203,6 +1203,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ingestion/target-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询目标记录
+         * @description 目标记录（target_record 统一控制字段）列表：targetType/accountingStatus（NEW/NO_POSTING/GENERATED/GENERATED_ERROR/REV_GENERATED）/bizNo/sourceRecordKey 精确、accountingDateFrom/To 会计日期范围（yyyy-MM-dd，含两端）可选过滤；按会计日期倒序分页。金额等业务字段与来源穿透经详情端点查询。
+         */
+        get: operations["listTargetRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ingestion/target-records/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询目标穿透详情
+         * @description 目标 → 来源完整链路：target_record 全字段、来源接口行（line_payload 原始报文、line_values 规范化值、source_record_key、行级 payload_hash）、请求级 payload_hash（ingest_request）、业务扩展字段（金额十进制字符串）与 target_record_history 处理历史（operation/source_version/input_line_hash/数据规则编码与发布版本号，id 升序时间线）。
+         */
+        get: operations["targetRecordDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ingestion/interface-lines": {
         parameters: {
             query?: never;
@@ -1212,9 +1252,29 @@ export interface paths {
         };
         /**
          * 分页查询接口记录行
-         * @description 概要设计 §10.3 预留端点：batchId（ingest_request.id）与 status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED，P3-07 起含同步终态）可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list。
+         * @description 概要设计 §10.3 预留端点（P3-W4-09 扩展筛选，原参数不变）：batchId（ingest_request.id）、status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED）、interfaceCode/bizNo 精确、keyword（业务单号或业务唯一键模糊）、receivedFrom/receivedTo 接收日期范围（yyyy-MM-dd，含两端）可选过滤；分页参数 page/pageSize，响应包裹 total/page/pageSize/list，结构化 errorDetails 随行返回。
          */
         get: operations["listLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ingestion/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询接收批次
+         * @description 批次概要列表（ingest_request）：interfaceCode/status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED）可选过滤、receivedFrom/receivedTo 为接收日期范围（yyyy-MM-dd，含两端）；按接收时间倒序分页。行级状态、结构化 errorDetails 与 traceId 经单批次详情查询。
+         */
+        get: operations["listBatches"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4091,6 +4151,257 @@ export interface components {
              */
             contentHash?: string;
         };
+        /** @description 通用分页响应 */
+        PageResponseTargetRecordResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["TargetRecordResponse"][];
+        };
+        /** @description 目标记录（统一控制字段，target_record） */
+        TargetRecordResponse: {
+            /**
+             * Format: int64
+             * @description 目标记录 ID
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 目标业务类型
+             * @example PAY_ORDER
+             */
+            targetType?: string;
+            /**
+             * @description 业务单号
+             * @example PAY20260115001
+             */
+            bizNo?: string;
+            /**
+             * Format: date
+             * @description 会计日期（yyyy-MM-dd；历史补推按报文映射值归期）
+             * @example 2026-01-15
+             */
+            accountingDate?: string;
+            /**
+             * @description 入账状态：NEW/NO_POSTING/GENERATED/GENERATED_ERROR/REV_GENERATED
+             * @example NEW
+             */
+            accountingStatus?: string;
+            /** @description 冲销状态（P4 启用） */
+            reversalStatus?: string;
+            /**
+             * Format: date
+             * @description 冲销日期（P4 启用）
+             */
+            reversalDate?: string;
+            /** @description 当前错误摘要（完整处理历史经穿透详情的 target_record_history） */
+            remark?: string;
+            /**
+             * Format: int64
+             * @description 最近处理批次 ID（P4 启用，一期为空）
+             */
+            batchId?: number;
+            /**
+             * Format: int64
+             * @description 来源接口行 ID（interface_line.id，来源完整）
+             * @example 101
+             */
+            sourceLineId?: number;
+            /**
+             * @description 业务唯一键
+             * @example PAY20260115001|2026-01-15
+             */
+            sourceRecordKey?: string;
+            /**
+             * Format: int32
+             * @description 来源版本（1 为初版，显式更正递增）
+             * @example 1
+             */
+            sourceVersion?: number;
+            /** @description 来源请求报文哈希（与 ingest_request.payload_hash 同源） */
+            sourcePayloadHash?: string;
+            /**
+             * Format: int32
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 最后更新时间
+             */
+            updatedAt?: string;
+        };
+        /** @description 支付订单业务字段（tgt_pay_order） */
+        PayOrder: {
+            /**
+             * Format: date
+             * @description 业务日期
+             * @example 2026-01-15
+             */
+            transDate?: string;
+            /**
+             * @description 金额（十进制字符串，NUMERIC(28,2)）
+             * @example 1000
+             */
+            amount?: string;
+            /**
+             * @description 方向（DEBIT/CREDIT 等）
+             * @example CREDIT
+             */
+            direction?: string;
+            /**
+             * @description 币种
+             * @example CNY
+             */
+            currency?: string;
+        };
+        /** @description 目标穿透详情（目标 + 来源行 + 哈希链路 + 规则版本 + 处理历史） */
+        TargetRecordDetailResponse: {
+            /** @description 目标记录全字段 */
+            target?: components["schemas"]["TargetRecordResponse"];
+            /** @description 来源接口行（原始报文/规范化值/唯一键/行级哈希） */
+            sourceLine?: components["schemas"]["TargetSourceLineResponse"];
+            /** @description 请求级报文哈希（ingest_request.payload_hash，接收请求留痕） */
+            requestPayloadHash?: string;
+            /** @description 业务扩展字段：支付订单（tgt_pay_order，一期唯一目标类型；非该类型为空） */
+            payOrder?: components["schemas"]["PayOrder"];
+            /** @description 处理历史（id 升序时间线；每行含数据规则编码与发布版本号） */
+            history?: components["schemas"]["TargetRecordHistoryItem"][];
+        };
+        /** @description 目标处理历史项（实际输入版本/哈希 + 数据规则版本） */
+        TargetRecordHistoryItem: {
+            /**
+             * Format: int64
+             * @description 历史行 ID（append-only 追加顺序）
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 操作类型：INSERT 同步链首次写入 / CORRECTION 显式更正
+             * @example INSERT
+             */
+            operation?: string;
+            /**
+             * Format: int32
+             * @description 本次操作后的来源版本
+             * @example 1
+             */
+            sourceVersion?: number;
+            /** @description 本次输入行哈希（与 interface_line.payload_hash 同源同表达式） */
+            inputLineHash?: string;
+            /**
+             * Format: int64
+             * @description 本次执行使用的数据规则发布快照 ID（rule_release，不可变）
+             * @example 1
+             */
+            ruleReleaseId?: number;
+            /**
+             * Format: int64
+             * @description 本次执行使用的数据规则 ID
+             * @example 1
+             */
+            dataRuleId?: number;
+            /**
+             * @description 操作人（同步链缺省 system；更正链为会话用户）
+             * @example system
+             */
+            operator?: string;
+            /**
+             * Format: date-time
+             * @description 发生时间
+             */
+            createdAt?: string;
+            /**
+             * @description 数据规则编码（data_rule.code 关联展示）
+             * @example DR_PAY_ORDER
+             */
+            dataRuleCode?: string;
+            /**
+             * @description 数据规则名称
+             * @example 付款单数据规则
+             */
+            dataRuleName?: string;
+            /**
+             * Format: int32
+             * @description 规则发布版本号（rule_release.version_no 快照回查）
+             * @example 1
+             */
+            ruleReleaseVersionNo?: number;
+        };
+        /** @description 来源接口行（原始报文、规范化值、唯一键与行级哈希） */
+        TargetSourceLineResponse: {
+            /**
+             * Format: int64
+             * @description 行 ID（interface_line.id = target_record.source_line_id）
+             * @example 101
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 所属批次 ID（ingest_request.id）
+             * @example 1
+             */
+            batchId?: number;
+            /**
+             * @description 接口编码
+             * @example PAY_ORDER
+             */
+            interfaceCode?: string;
+            /**
+             * Format: int32
+             * @description 行序号（1 起）
+             * @example 1
+             */
+            lineNo?: number;
+            /**
+             * @description 业务单号
+             * @example PAY20260115001
+             */
+            bizNo?: string;
+            /**
+             * @description 业务唯一键（与目标 source_record_key 同源）
+             * @example PAY20260115001|2026-01-15
+             */
+            sourceRecordKey?: string;
+            /** @description 行原始报文（JSON 文本，接收时原样留痕） */
+            linePayload?: string;
+            /** @description 行规范化值（键为接口发布版本行字段编码） */
+            lineValues?: string;
+            /** @description 行级报文哈希（sha256(jsonb 规范文本)，与 V19 处理历史 input_line_hash 同源） */
+            payloadHash?: string;
+            /**
+             * @description 行状态：VALIDATED/SYNCED/SYNC_FAILED/REJECTED
+             * @example SYNCED
+             */
+            status?: string;
+            /**
+             * Format: date-time
+             * @description 接收时间
+             */
+            receivedAt?: string;
+        };
         /** @description 接口记录行（接收事实，验证状态与结构化错误明细） */
         InterfaceLineResponse: {
             /**
@@ -4168,6 +4479,74 @@ export interface components {
             pageSize?: number;
             /** @description 当前页数据列表 */
             list?: components["schemas"]["InterfaceLineResponse"][];
+        };
+        /** @description 接收批次概要（列表项；行级明细经单批次详情查询） */
+        IngestBatchSummaryResponse: {
+            /**
+             * Format: int64
+             * @description 批次 ID（ingest_request.id）
+             * @example 1
+             */
+            batchId?: number;
+            /**
+             * @description 接口编码
+             * @example PAY_ORDER
+             */
+            interfaceCode?: string;
+            /**
+             * @description 来源系统标识
+             * @example PAYMENT
+             */
+            sourceSystem?: string;
+            /**
+             * @description 请求状态：VALIDATED/REJECTED/SYNCED/SYNC_FAILED
+             * @example SYNCED
+             */
+            status?: string;
+            /**
+             * @description 错误摘要（拒绝/重复行数统计；无则为空）
+             * @example 验证拒绝 1 行：……
+             */
+            errorMessage?: string;
+            /**
+             * @description 接收请求链路标识（空为空串）
+             * @example 5f3a…c21
+             */
+            traceId?: string;
+            /**
+             * Format: date-time
+             * @description 接收时间
+             */
+            receivedAt?: string;
+            /**
+             * Format: int64
+             * @description 批次落库行数（interface_line 计数）
+             * @example 3
+             */
+            lineCount?: number;
+        };
+        /** @description 通用分页响应 */
+        PageResponseIngestBatchSummaryResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["IngestBatchSummaryResponse"][];
         };
         IngestBatchResponse: {
             /** Format: int64 */
@@ -9850,6 +10229,165 @@ export interface operations {
             };
         };
     };
+    listTargetRecords: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 目标业务类型过滤
+                 * @example PAY_ORDER
+                 */
+                targetType?: string;
+                /**
+                 * @description 入账状态过滤
+                 * @example NEW
+                 */
+                accountingStatus?: string;
+                /**
+                 * @description 会计日期起（含）
+                 * @example 2026-01-01
+                 */
+                accountingDateFrom?: string;
+                /**
+                 * @description 会计日期止（含）
+                 * @example 2026-01-31
+                 */
+                accountingDateTo?: string;
+                /**
+                 * @description 业务单号过滤（精确）
+                 * @example PAY20260115001
+                 */
+                bizNo?: string;
+                /**
+                 * @description 业务唯一键过滤（精确）
+                 * @example PAY20260115001|2026-01-15
+                 */
+                sourceRecordKey?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseTargetRecordResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    targetRecordDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 目标记录 ID（target_record.id）
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetRecordDetailResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listLines: {
         parameters: {
             query?: {
@@ -9863,6 +10401,31 @@ export interface operations {
                  * @example REJECTED
                  */
                 status?: string;
+                /**
+                 * @description 接口编码过滤
+                 * @example PAY_ORDER
+                 */
+                interfaceCode?: string;
+                /**
+                 * @description 业务单号过滤（精确）
+                 * @example PAY20261101001
+                 */
+                bizNo?: string;
+                /**
+                 * @description 关键字（业务单号或业务唯一键模糊）
+                 * @example PAY202611
+                 */
+                keyword?: string;
+                /**
+                 * @description 接收日期起（含）
+                 * @example 2026-11-01
+                 */
+                receivedFrom?: string;
+                /**
+                 * @description 接收日期止（含）
+                 * @example 2026-11-30
+                 */
+                receivedTo?: string;
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -9887,6 +10450,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseInterfaceLineResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listBatches: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 接口编码过滤
+                 * @example PAY_ORDER
+                 */
+                interfaceCode?: string;
+                /**
+                 * @description 请求状态过滤
+                 * @example SYNCED
+                 */
+                status?: string;
+                /**
+                 * @description 接收日期起（含）
+                 * @example 2026-11-01
+                 */
+                receivedFrom?: string;
+                /**
+                 * @description 接收日期止（含）
+                 * @example 2026-11-30
+                 */
+                receivedTo?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseIngestBatchSummaryResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */

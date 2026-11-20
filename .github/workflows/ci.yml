@@ -76,6 +76,8 @@ jobs:
       # Kafka 统一管线 IT（K1 接入统一管线真 broker 链路，P3-W4-10；
       # 注意：本 job 当前只有 postgres/redis 服务，需补 Kafka broker 服务后方可真实执行）
       KAFKA_PIPELINE_IT_LOCAL: "true"
+      # 导入查看与目标穿透 IT（批次/行/目标记录查询 + 穿透详情 + 历史补推归期，P3-W4-09）
+      IMPORT_VIEW_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"

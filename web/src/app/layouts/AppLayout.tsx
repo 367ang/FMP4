@@ -52,6 +52,7 @@ const MENU_ITEMS: MenuProps['items'] = [
       { key: '/ingestion', label: '概览' },
       { key: '/ingestion/interfaces', label: '接口定义' },
       { key: '/ingestion/data-rules', label: '数据规则' },
+      { key: '/ingestion/import-view', label: '导入数据' },
     ],
   },
   { key: '/accounting', icon: <AccountBookOutlined />, label: '账务处理' },

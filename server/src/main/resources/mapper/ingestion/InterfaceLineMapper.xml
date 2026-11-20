@@ -81,12 +81,21 @@
         SELECT count(*) FROM interface_line
     </select>
 
-    <!-- 分页查询（P3-05 错误查询 /interface-lines）：batchId 经头表 request_id 关联、status 可选过滤；
+    <!-- 分页查询（P3-05 错误查询 /interface-lines；P3-W4-09 扩展筛选，原参数语义不变）：
+         batchId 经头表 request_id 关联、interfaceCode/bizNo 精确、keyword 对 biz_no/source_record_key
+         模糊（POSITION 参数化，无通配符注入）、接收日期范围（received_at::date 含两端）；
          id 升序（插入顺序 = 批次 + 行序，跨批次稳定） -->
     <sql id="pageFilter">
         <where>
             <if test="batchId != null">AND h.request_id = #{batchId}</if>
             <if test="status != null and status != ''">AND l.status = #{status}</if>
+            <if test="interfaceCode != null and interfaceCode != ''">AND l.interface_code = #{interfaceCode}</if>
+            <if test="bizNo != null and bizNo != ''">AND l.biz_no = #{bizNo}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (POSITION(#{keyword} IN l.biz_no) &gt; 0 OR POSITION(#{keyword} IN l.source_record_key) &gt; 0)
+            </if>
+            <if test="receivedFrom != null">AND l.received_at::date &gt;= #{receivedFrom}</if>
+            <if test="receivedTo != null">AND l.received_at::date &lt;= #{receivedTo}</if>
         </where>
     </sql>
 
