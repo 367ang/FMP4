@@ -43,8 +43,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 上游 HTTPS 接入接收用例（P3-08 建链 + P3-05 行级隔离验证，概要设计 §10.2 端点契约 /
- * §11.3 验证口径 / §8.2 请求幂等）。
+ * 上游接入接收用例（P3-08 建链 + P3-05 行级隔离验证 + P3-W4-10 统一管线，概要设计 §10.2 端点契约 /
+ * §11.3 验证口径 / §8.2 请求幂等）。HTTPS Controller 与 Kafka Listener 共用 {@link #receive} 入口：
+ * 验证、幂等、双重防重、错误明细与落库口径单源，Kafka 链不复制第二套语义。
  *
  * <p>接收流程（单个 {@code @Transactional} 事务，§8.3 终态一次落库）：
  * 接口状态检查（未发布/已停用拒收）→ 取当前发布版本（只依据 interface_version.content_json，
@@ -172,14 +173,32 @@ public class UpstreamRecordService {
     }
 
     /**
-     * 接收一次上游投递（POST /api/v1/ingestion/{interfaceCode}/records）。
-     *
-     * @param interfaceCode  路径中的接口编码
-     * @param idempotencyKey 请求头 Idempotency-Key（Controller 已拦缺失）
-     * @param rawBody        请求体原始字节（payload_hash 与 JSONB 报文均以此为准）
+     * Kafka 消费定位（服务层参数，非 API 契约）：Kafka Listener 传入 topic/partition/offset，
+     * 落库写入 ingest_request 的 kafka_* 列（V14 列注释语义：HTTPS 通道为空）。
+     */
+    public record KafkaLocator(String topic, int partition, long offset) {
+    }
+
+    /**
+     * 接收一次上游投递（HTTPS：POST /api/v1/ingestion/{interfaceCode}/records，无 Kafka 定位）。
      */
     @Transactional
     public ReceiveOutcome receive(String interfaceCode, String idempotencyKey, byte[] rawBody) {
+        return receive(interfaceCode, idempotencyKey, rawBody, null);
+    }
+
+    /**
+     * 接收一次上游投递（统一管线入口：HTTPS Controller 与 Kafka Listener 共用，
+     * 验证/幂等/防重/落库口径单源，不复制第二套语义）。
+     *
+     * @param interfaceCode  路径或消息信封中的接口编码
+     * @param idempotencyKey 请求级幂等键（HTTPS 为 Idempotency-Key 头；Kafka 为合成定位键）
+     * @param rawBody        报文原始字节（payload_hash 与 JSONB 报文均以此为准）
+     * @param kafkaLocator   Kafka 消费定位（Kafka 链传入；HTTPS 链传 null，kafka_* 列留空）
+     */
+    @Transactional
+    public ReceiveOutcome receive(String interfaceCode, String idempotencyKey, byte[] rawBody,
+                                  KafkaLocator kafkaLocator) {
         if (idempotencyKey.length() > IDEMPOTENCY_KEY_MAX) {
             throw BizException.badRequest("ING_IDEMPOTENCY_KEY_INVALID",
                     "Idempotency-Key 长度超过 " + IDEMPOTENCY_KEY_MAX + " 字符上限");
@@ -287,7 +306,7 @@ public class UpstreamRecordService {
                 pendingLines.stream().anyMatch(line -> line.sourceRecordKey() != null);
         String requestStatus = anyValidatedCandidate ? STATUS_VALIDATED : STATUS_REJECTED;
         IngestRequest request = newIngestRequest(sourceSystem, interfaceCode, idempotencyKey,
-                rawBody, payloadHash, requestStatus, null);
+                rawBody, payloadHash, requestStatus, null, kafkaLocator);
         if (requestMapper.insertOnConflictDoNothing(request) == 0) {
             // 并发同键兜底（部分唯一索引）：插入 0 行 = 重查后按同哈希重放 / 异哈希 409
             IngestRequest first = requestMapper.findByIdempotencyKey(sourceSystem, interfaceCode, idempotencyKey);
@@ -652,7 +671,8 @@ public class UpstreamRecordService {
     }
 
     private IngestRequest newIngestRequest(String sourceSystem, String interfaceCode, String idempotencyKey,
-                                           byte[] rawBody, String payloadHash, String status, String errorMessage) {
+                                           byte[] rawBody, String payloadHash, String status, String errorMessage,
+                                           KafkaLocator kafkaLocator) {
         IngestRequest request = new IngestRequest();
         request.setSourceSystem(sourceSystem);
         request.setInterfaceCode(interfaceCode);
@@ -663,6 +683,12 @@ public class UpstreamRecordService {
         request.setErrorMessage(errorMessage);
         // traceId 写入（P3-05）：TraceContext 当前链路标识（TraceIdFilter 生成或透传），空则 NULL
         request.setTraceId(TraceContext.currentTraceId());
+        // Kafka 消费定位元数据（票据 10）：at-least-once 定位落接入事实；HTTPS 为 null 不写（V14 列注释语义）
+        if (kafkaLocator != null) {
+            request.setKafkaTopic(kafkaLocator.topic());
+            request.setKafkaPartition(kafkaLocator.partition());
+            request.setKafkaOffset(kafkaLocator.offset());
+        }
         return request;
     }
 

@@ -26,10 +26,11 @@ import java.util.Map;
 /**
  * 目标同步批编排服务（P3-07 / issue #11：数据规则执行 → 目标层同步）。
  *
- * <p><b>触发方式</b>：HTTPS 接收事务提交后，同请求线程对本次批次的 VALIDATED 行执行同步批
- * （「同步批」= 一次接收请求的有效行集合，启动时机 = 接收完成）。Controller 在 receive
- * 成功路径后调用 {@link #syncBatch}，响应摘要携带同步结果；无异步 worker（批次调度归
- * 票据 11 的后续票）、无新端点（同步随接收自动执行，批次查询可查终态）。
+ * <p><b>触发方式</b>：接收事务提交后，同请求线程对本次批次的 VALIDATED 行执行同步批
+ * （「同步批」= 一次接收请求的有效行集合，启动时机 = 接收完成）。HTTPS Controller 与
+ * Kafka Listener（P3-W4-10 统一管线）在 receive 成功路径后调用 {@link #syncBatch}，
+ * 响应摘要携带同步结果；无异步 worker（批次调度归票据 11 的后续票）、无新端点
+ * （同步随接收自动执行，批次查询可查终态）。
  * traceId 沿用 TraceContext（同步与接收同请求线程，天然同 trace）。
  *
  * <p><b>版本固定（账务红线第 4 条）</b>：同步批启动时，按接口查全部 FROZEN 状态的
@@ -56,7 +57,7 @@ import java.util.Map;
  * 验证阶段 DUPLICATE 行不参与同步（保持 DUPLICATE）；幂等重放/已同步/REJECTED 请求直接跳过。
  *
  * <p>红线：金额全程 BigDecimal（NUMERIC(28,2)），禁止浮点与规则内 now()/随机（确定性，红线 8）；
- * Kafka 消费链（{@code IngestionConsumeService}）保持现状，本服务只服务 HTTPS 接收链。
+ * HTTPS 与 Kafka（P3-W4-10 统一管线）两通道共用本服务，同步与防覆盖语义单源。
  */
 @Service
 public class TargetSyncService {
