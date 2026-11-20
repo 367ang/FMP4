@@ -1,25 +1,18 @@
 package com.fmp.accounting.ingestion.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fmp.accounting.ingestion.domain.DataRule;
 import com.fmp.accounting.ingestion.domain.IngestRequest;
 import com.fmp.accounting.ingestion.domain.InterfaceDef;
 import com.fmp.accounting.ingestion.domain.InterfaceHeader;
 import com.fmp.accounting.ingestion.domain.InterfaceLine;
-import com.fmp.accounting.ingestion.domain.InterfaceVersion;
 import com.fmp.accounting.ingestion.infra.DataRuleMapper;
 import com.fmp.accounting.ingestion.infra.IngestRequestMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceDefMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceHeaderMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceLineMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceVersionMapper;
-import com.fmp.accounting.rule.domain.FilterCondition;
 import com.fmp.accounting.rule.domain.FilterFieldMeta;
-import com.fmp.accounting.rule.domain.FilterGroup;
 import com.fmp.accounting.rule.domain.Release;
-import com.fmp.accounting.rule.service.MappingExecutor;
 import com.fmp.accounting.rule.service.ReleaseSnapshotService;
 import com.fmp.accounting.shared.api.BizException;
 import org.slf4j.Logger;
@@ -27,8 +20,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -44,13 +35,15 @@ import java.util.Map;
  * <p><b>版本固定（账务红线第 4 条）</b>：同步批启动时，按接口查全部 FROZEN 状态的
  * data_rule（每条规则独立执行筛选门控，多规则入同一目标为 BR-B2 场景），每条取其
  * {@code rule_release}（config_type='data_rule'，{@link ReleaseSnapshotService} 只读）最新版本的
- * content_json + dependency_json 作为唯一执行材料——运行时不查 data_rule_field /
- * mapping_def / filter_group 草稿表。批内一次读取、全程固定；重试沿用原版本（重跑归后续票）。
+ * content_json + dependency_json 作为唯一执行材料（还原见 {@link DataRuleSnapshotParser}，
+ * P3-W4-08 起与显式更正共用）——运行时不查 data_rule_field / mapping_def / filter_group
+ * 草稿表。批内一次读取、全程固定；重试沿用原版本（重跑归后续票）。
  *
- * <p><b>执行链（每行 × 每规则）</b>：筛选门控（复用 rule 模块 {@link FilterEvaluator}，row 为
+ * <p><b>执行链（每行 × 每规则）</b>：筛选门控（复用 rule 模块 FilterEvaluator，row 为
  * line_values + header_values 合并值，未命中跳过不计失败）→ 字段传递（SOURCE_FIELD /
- * CONSTANT / MAPPING，映射经 rule 模块 {@link MappingExecutor} 纯函数）→ 金额符号（'-1' 取反）
- * → 类型兜底（解析失败行 SYNC_FAILED）→ 写目标（行级事务，见 {@link TargetSyncLineExecutor}）。
+ * CONSTANT / MAPPING，映射经 rule 模块 MappingExecutor 纯函数）→ 金额符号（'-1' 取反）
+ * → 类型兜底（解析失败行 SYNC_FAILED）→ 写目标（行级事务 + 处理历史，见
+ * {@link TargetSyncLineExecutor}；防覆盖收窄见该类说明——同步批内不再自动更新任何已有目标）。
  *
  * <p><b>请求状态机</b>（ingest_request.status）：
  * <table border="1">
@@ -86,7 +79,7 @@ public class TargetSyncService {
     private final DataRuleMapper dataRuleMapper;
     private final TargetSyncLineExecutor lineExecutor;
     private final ReleaseSnapshotService releaseSnapshotService;
-    private final ObjectMapper objectMapper;
+    private final DataRuleSnapshotParser snapshotParser;
 
     public TargetSyncService(IngestRequestMapper requestMapper,
                              InterfaceLineMapper lineMapper,
@@ -96,7 +89,7 @@ public class TargetSyncService {
                              DataRuleMapper dataRuleMapper,
                              TargetSyncLineExecutor lineExecutor,
                              ReleaseSnapshotService releaseSnapshotService,
-                             ObjectMapper objectMapper) {
+                             DataRuleSnapshotParser snapshotParser) {
         this.requestMapper = requestMapper;
         this.lineMapper = lineMapper;
         this.headerMapper = headerMapper;
@@ -105,7 +98,7 @@ public class TargetSyncService {
         this.dataRuleMapper = dataRuleMapper;
         this.lineExecutor = lineExecutor;
         this.releaseSnapshotService = releaseSnapshotService;
-        this.objectMapper = objectMapper;
+        this.snapshotParser = snapshotParser;
     }
 
     /**
@@ -146,8 +139,9 @@ public class TargetSyncService {
 
         // 执行材料：头值（筛选可引用头字段）+ 行值合并；筛选求值字段白名单（接口发布版本字段）
         InterfaceHeader header = headerMapper.findByRequestId(batchId);
-        Map<String, Object> headerValues = header == null ? Map.of() : parseValues(header.getHeaderValues());
-        List<FilterFieldMeta> filterFieldMetas = filterFieldMetasOf(def.id());
+        Map<String, Object> headerValues = header == null ? Map.of() : snapshotParser.parseValues(header.getHeaderValues());
+        List<FilterFieldMeta> filterFieldMetas = snapshotParser.filterFieldMetasOf(
+                interfaceVersionMapper.selectByInterfaceId(def.id()));
 
         // 逐行执行（行级事务：写目标 + 行状态同事务；单行失败隔离，不回滚其他行）
         int synced = 0;
@@ -156,7 +150,7 @@ public class TargetSyncService {
         int duplicateRules = 0;
         String firstError = null;
         for (InterfaceLine line : lines) {
-            Map<String, Object> row = mergeRow(headerValues, line.getLineValues());
+            Map<String, Object> row = snapshotParser.mergeRow(headerValues, line.getLineValues());
             TargetSyncLineExecutor.LineSyncResult result = lineExecutor.processLine(
                     line, row, rules, filterFieldMetas, request.getPayloadHash());
             switch (result.status()) {
@@ -214,187 +208,9 @@ public class TargetSyncService {
             if (releases.isEmpty()) {
                 throw new IllegalStateException("数据规则已发布但无快照（发布事务保证快照同写）：" + rule.code());
             }
-            snapshots.add(toSnapshot(releases.get(0)));
+            snapshots.add(snapshotParser.toSnapshot(releases.get(0)));
         }
         return snapshots;
-    }
-
-    /**
-     * 发布快照还原为执行材料：content_json（规则头 + 字段传递行）+
-     * dependency_json（筛选组树 + 映射定义 + 值集快照）。FilterGroup/FilterCondition 为
-     * rule 模块领域 record，执行仅依赖 id/logic/parentGroupId（跨模块类型引用合规）。
-     */
-    private DataRuleSnapshot toSnapshot(Release release) {
-        try {
-            JsonNode content = objectMapper.readTree(release.contentJson());
-            JsonNode dependency = release.dependencyJson() == null || release.dependencyJson().isBlank()
-                    ? null : objectMapper.readTree(release.dependencyJson());
-
-            Map<Long, List<MappingExecutor.MappingItemSnapshot>> mappingItemsById = new HashMap<>();
-            Map<Long, String> mappingCodeById = new HashMap<>();
-            Map<Long, Map<String, String>> valueSetLabels = new HashMap<>();
-            if (dependency != null) {
-                parseMappingDefs(dependency.get("mappingDefs"), mappingItemsById, mappingCodeById);
-                parseValueSets(dependency.get("valueSets"), valueSetLabels);
-            }
-
-            List<DataRuleSnapshot.FieldRule> fields = new ArrayList<>();
-            for (JsonNode fieldNode : content.get("fields")) {
-                Long mappingDefId = fieldNode.hasNonNull("mappingDefId")
-                        ? fieldNode.get("mappingDefId").asLong() : null;
-                fields.add(new DataRuleSnapshot.FieldRule(
-                        text(fieldNode, "targetField"),
-                        text(fieldNode, "sourceType"),
-                        text(fieldNode, "sourceFieldCode"),
-                        text(fieldNode, "constantValue"),
-                        text(fieldNode, "symbol"),
-                        fieldNode.path("updateFlag").asBoolean(false),
-                        mappingDefId == null ? List.of()
-                                : mappingItemsById.getOrDefault(mappingDefId, List.of()),
-                        mappingDefId == null ? null : mappingCodeById.get(mappingDefId)));
-            }
-
-            JsonNode filterGroupNode = dependency == null ? null : dependency.get("filterGroup");
-            FilterTree filterTree = filterGroupNode == null || filterGroupNode.isNull()
-                    ? null : restoreFilterTree(filterGroupNode);
-            return new DataRuleSnapshot(
-                    release.configId(),
-                    text(content, "code"),
-                    text(content, "targetType"),
-                    content.path("updateExisting").asBoolean(false),
-                    filterTree == null ? null : filterTree.root(),
-                    filterTree == null ? List.of() : filterTree.groups(),
-                    filterTree == null ? List.of() : filterTree.conditions(),
-                    fields,
-                    valueSetLabels);
-        } catch (Exception e) {
-            throw new IllegalStateException("数据规则快照解析失败：releaseId=" + release.releaseId(), e);
-        }
-    }
-
-    /** dependency_json.mappingDefs[] → 映射行快照表（mappingDefId → items）与编码表（错误定位用） */
-    private void parseMappingDefs(JsonNode mappingDefs,
-                                  Map<Long, List<MappingExecutor.MappingItemSnapshot>> itemsById,
-                                  Map<Long, String> codeById) {
-        if (mappingDefs == null || !mappingDefs.isArray()) {
-            return;
-        }
-        for (JsonNode defNode : mappingDefs) {
-            long defId = defNode.get("id").asLong();
-            codeById.put(defId, text(defNode, "code"));
-            List<MappingExecutor.MappingItemSnapshot> items = new ArrayList<>();
-            for (JsonNode itemNode : defNode.get("items")) {
-                items.add(new MappingExecutor.MappingItemSnapshot(
-                        text(itemNode, "targetField"),
-                        text(itemNode, "valueMethod"),
-                        text(itemNode, "sourceField"),
-                        text(itemNode, "constantValue"),
-                        itemNode.hasNonNull("valueSetId") ? itemNode.get("valueSetId").asLong() : null,
-                        itemNode.hasNonNull("concatOrder") ? itemNode.get("concatOrder").asInt() : null));
-            }
-            itemsById.put(defId, items);
-        }
-    }
-
-    /** dependency_json.valueSets[] → 值集标签解析表（valueSetId → itemCode → itemLabel） */
-    private void parseValueSets(JsonNode valueSets, Map<Long, Map<String, String>> labels) {
-        if (valueSets == null || !valueSets.isArray()) {
-            return;
-        }
-        for (JsonNode valueSetNode : valueSets) {
-            long valueSetId = valueSetNode.get("id").asLong();
-            Map<String, String> itemLabels = new HashMap<>();
-            for (JsonNode itemNode : valueSetNode.get("items")) {
-                itemLabels.put(text(itemNode, "itemCode"), text(itemNode, "itemLabel"));
-            }
-            labels.put(valueSetId, itemLabels);
-        }
-    }
-
-    /** 条件组树还原载体：根组 + 全部节点（含根）+ 全部叶子条件 */
-    private record FilterTree(FilterGroup root, List<FilterGroup> groups, List<FilterCondition> conditions) {
-    }
-
-    /**
-     * dependency_json.filterGroup 嵌套树 → FilterGroup/FilterCondition record 列表：
-     * 子组 parentGroupId 按树关系回填（FilterEvaluator 按 parentGroupId 挂接），
-     * 其余组件（status/effective 等）执行不依赖，留空。
-     */
-    private FilterTree restoreFilterTree(JsonNode rootNode) {
-        List<FilterGroup> groups = new ArrayList<>();
-        List<FilterCondition> conditions = new ArrayList<>();
-        FilterGroup root = restoreGroup(rootNode, null, groups, conditions);
-        return new FilterTree(root, groups, conditions);
-    }
-
-    private FilterGroup restoreGroup(JsonNode node, Long parentGroupId,
-                                     List<FilterGroup> groups, List<FilterCondition> conditions) {
-        long id = node.get("id").asLong();
-        FilterGroup group = new FilterGroup(id, text(node, "code"), text(node, "name"), text(node, "logic"),
-                parentGroupId, null, null, null, null, null, null, null);
-        groups.add(group);
-        for (JsonNode conditionNode : node.get("conditions")) {
-            conditions.add(new FilterCondition(null, id, text(conditionNode, "fieldName"),
-                    text(conditionNode, "operator"), text(conditionNode, "value"),
-                    conditionNode.path("displayOrder").asInt(0), null, null, null));
-        }
-        for (JsonNode subGroupNode : node.get("subGroups")) {
-            restoreGroup(subGroupNode, id, groups, conditions);
-        }
-        return group;
-    }
-
-    // ===== 筛选求值材料 =====
-
-    /**
-     * 接口发布版本 content_json 字段 → 筛选求值白名单（FilterFieldMeta：fieldCode→fieldType）。
-     * 执行材料的类型元数据以发布版本为准（不回查 interface_field_def 草稿表，账务红线第 4 条）。
-     */
-    private List<FilterFieldMeta> filterFieldMetasOf(Long interfaceId) {
-        List<InterfaceVersion> versions = interfaceVersionMapper.selectByInterfaceId(interfaceId);
-        if (versions.isEmpty()) {
-            throw new IllegalStateException("接口无发布版本（接收链保证已发布）：" + interfaceId);
-        }
-        try {
-            JsonNode content = objectMapper.readTree(versions.get(0).contentJson());
-            List<FilterFieldMeta> metas = new ArrayList<>();
-            for (JsonNode fieldNode : content.get("fields")) {
-                metas.add(new FilterFieldMeta(null, text(fieldNode, "fieldCode"),
-                        text(fieldNode, "fieldType"), text(fieldNode, "fieldName"),
-                        fieldNode.hasNonNull("length") ? fieldNode.get("length").asInt() : null,
-                        fieldNode.hasNonNull("precision") ? fieldNode.get("precision").asInt() : null));
-            }
-            return metas;
-        } catch (Exception e) {
-            throw new IllegalStateException("接口发布版本 content_json 解析失败：interfaceId=" + interfaceId, e);
-        }
-    }
-
-    // ===== 私有辅助 =====
-
-    /** 头规范化值 JSON → Map（空/NULL 返回空表） */
-    private Map<String, Object> parseValues(String valuesJson) {
-        if (valuesJson == null || valuesJson.isBlank()) {
-            return Map.of();
-        }
-        try {
-            return objectMapper.readValue(valuesJson, new TypeReference<>() {
-            });
-        } catch (Exception e) {
-            throw new IllegalStateException("规范化值 JSON 解析失败：" + e.getMessage(), e);
-        }
-    }
-
-    /** 行/头字段合并（fieldCode 同接口内唯一，无同名覆盖；行值优先级由合并序保证） */
-    private Map<String, Object> mergeRow(Map<String, Object> headerValues, String lineValuesJson) {
-        Map<String, Object> row = new HashMap<>(headerValues);
-        row.putAll(parseValues(lineValuesJson));
-        return row;
-    }
-
-    private static String text(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        return value == null || value.isNull() ? null : value.asText();
     }
 
     /** error_message 列宽截断（VARCHAR(1024)） */

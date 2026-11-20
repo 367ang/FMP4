@@ -1,5 +1,6 @@
 package com.fmp.accounting.ingestion.api;
 
+import com.fmp.accounting.ingestion.service.TargetCorrectionService;
 import com.fmp.accounting.ingestion.service.TargetSyncService;
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
 import com.fmp.accounting.shared.api.BizException;
@@ -40,6 +41,9 @@ class UpstreamRecordControllerTest {
 
     @MockitoBean
     private TargetSyncService targetSyncService;
+
+    @MockitoBean
+    private TargetCorrectionService targetCorrectionService;
 
     @Test
     void 缺少幂等键返回400统一错误体() throws Exception {
@@ -136,5 +140,51 @@ class UpstreamRecordControllerTest {
         mockMvc.perform(get("/api/v1/ingestion/batches/999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ING_BATCH_NOT_FOUND"));
+    }
+
+    // ===== 显式更正端点契约（P3-W4-08 / issue #12） =====
+
+    @Test
+    void 显式更正成功返回目标摘要() throws Exception {
+        when(targetCorrectionService.correct(eq(5L), any(), any()))
+                .thenReturn(new TargetCorrectionResponse(9L, "PAY001|2026-11-01", 2,
+                        List.of("amount"), "trace-9", null));
+
+        mockMvc.perform(post("/api/v1/ingestion/interface-lines/5/correction")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"55.55\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetId").value(9))
+                .andExpect(jsonPath("$.sourceRecordKey").value("PAY001|2026-11-01"))
+                .andExpect(jsonPath("$.sourceVersion").value(2))
+                .andExpect(jsonPath("$.updatedFields[0]").value("amount"))
+                .andExpect(jsonPath("$.traceId").value("trace-9"));
+    }
+
+    @Test
+    void 显式更正同哈希幂等响应message透出() throws Exception {
+        when(targetCorrectionService.correct(eq(5L), any(), any()))
+                .thenReturn(new TargetCorrectionResponse(9L, "PAY001|2026-11-01", 2,
+                        List.of("amount"), "trace-9", "同哈希更正，返回原处理结果"));
+
+        mockMvc.perform(post("/api/v1/ingestion/interface-lines/5/correction")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"55.55\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceVersion").value(2))
+                .andExpect(jsonPath("$.message").value("同哈希更正，返回原处理结果"));
+    }
+
+    @Test
+    void 显式更正禁止状态返回422统一错误体() throws Exception {
+        when(targetCorrectionService.correct(eq(5L), any(), any()))
+                .thenThrow(BizException.unprocessable("ING_TARGET_GENERATED_IMMUTABLE",
+                        "已入账记录禁止覆盖（accounting_status=GENERATED），不可更正：targetId=9", Map.of()));
+
+        mockMvc.perform(post("/api/v1/ingestion/interface-lines/5/correction")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"55.55\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("ING_TARGET_GENERATED_IMMUTABLE"));
     }
 }

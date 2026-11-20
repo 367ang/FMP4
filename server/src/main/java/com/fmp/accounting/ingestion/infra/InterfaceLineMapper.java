@@ -17,8 +17,21 @@ public interface InterfaceLineMapper {
 
     int insertOnConflictDoNothing(InterfaceLine line);
 
+    /**
+     * 按主键查询记录行（P3-W4-08 显式更正定位行）。
+     */
+    InterfaceLine findById(@Param("id") Long id);
+
     InterfaceLine findByInterfaceAndKey(@Param("interfaceCode") String interfaceCode,
                                         @Param("sourceRecordKey") String sourceRecordKey);
+
+    /**
+     * 行级报文哈希计算（V19，库端表达式单源）：与 interface_line.insertOnConflictDoNothing /
+     * V19 回填 / V14 ingest_request.payload_hash 同源同表达式
+     * {@code encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex')}——
+     * 先入 jsonb 规范化再哈希，重推报文键序差异不影响判定。仅哈希计算，不落库。
+     */
+    String computePayloadHash(@Param("payload") String payload);
 
     /**
      * 按请求查询全部记录行（P3-08 批次查询：join interface_header.request_id，line_no 升序）。

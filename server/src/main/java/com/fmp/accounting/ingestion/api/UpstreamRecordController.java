@@ -1,5 +1,6 @@
 package com.fmp.accounting.ingestion.api;
 
+import com.fmp.accounting.ingestion.service.TargetCorrectionService;
 import com.fmp.accounting.ingestion.service.TargetSyncService;
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
 import com.fmp.accounting.shared.api.BizException;
@@ -42,6 +43,11 @@ import java.util.Map;
  * （VALIDATED/SYNCED/SYNC_FAILED/REJECTED）、traceId、头验证明细与行级状态（含结构化 errorDetails）；
  * {@code GET /api/v1/ingestion/interface-lines}：接口记录行分页查询（batchId/status 过滤）。
  * 两查询端点走内部会话认证。
+ *
+ * <p>{@code POST /api/v1/ingestion/interface-lines/{lineId}/correction}：显式更正
+ * （P3-W4-08 / issue #12，内部会话认证链 2，非 HMAC——管理操作）。不同报文仅在目标 NEW 时
+ * 经本端点递增 source_version 并更新目标；同哈希重推在接收层幂等返回原处理结果，
+ * 普通重推一律不覆盖（防覆盖语义见 UpstreamRecordService/TargetSyncLineExecutor）。
  */
 @Tag(name = "ingestion", description = "数据接入 · 上游通用接口")
 @RestController
@@ -51,11 +57,14 @@ public class UpstreamRecordController {
 
     private final UpstreamRecordService upstreamRecordService;
     private final TargetSyncService targetSyncService;
+    private final TargetCorrectionService targetCorrectionService;
 
     public UpstreamRecordController(UpstreamRecordService upstreamRecordService,
-                                    TargetSyncService targetSyncService) {
+                                    TargetSyncService targetSyncService,
+                                    TargetCorrectionService targetCorrectionService) {
         this.upstreamRecordService = upstreamRecordService;
         this.targetSyncService = targetSyncService;
+        this.targetCorrectionService = targetCorrectionService;
     }
 
     @Operation(summary = "上游推送记录",
@@ -105,6 +114,31 @@ public class UpstreamRecordController {
     public IngestBatchResponse batch(
             @Parameter(description = "批次 ID（ingest_request.id）", example = "1") @PathVariable Long batchId) {
         return upstreamRecordService.batch(batchId);
+    }
+
+    /**
+     * 显式更正（P3-W4-08 / issue #12）：不同报文仅在目标 NEW 时按显式更正递增 source_version
+     * 并更新目标。内部会话认证（安全链 2，非 HMAC——管理操作）；body 为新的行字段值
+     * （record 结构与接收一致：发布版本 fields[] 的 fieldCode → 值）。
+     * 更正与目标写入同一事务：验证 422（一次性完整明细）/ 禁止状态 422（GENERATED/
+     * REV_GENERATED/GENERATED_ERROR 各给明确 message）/ 规则仅插入 409 / 并发 CAS 冲突 409。
+     */
+    @Operation(summary = "接口记录行显式更正",
+            description = "内部会话认证（管理操作）。body 为新的行字段值（fieldCode → 值，结构与接收 records[] "
+                    + "元素一致）。仅目标 accounting_status=NEW 允许更正：重执行首次写入规则的最新发布快照"
+                    + "（筛选门控/字段传递/符号/金额解析），source_version 递增、tgt_pay_order 按 update_flag "
+                    + "字段更新、target_record_history 追加 CORRECTION 记录，全流程同一事务。"
+                    + "GENERATED/REV_GENERATED 禁止覆盖 422；GENERATED_ERROR 提示先错误回滚 422；"
+                    + "规则声明为仅插入 409；并发版本冲突 409。")
+    @PostMapping("/interface-lines/{lineId}/correction")
+    public TargetCorrectionResponse correct(
+            @Parameter(description = "接口记录行 ID（interface_line.id）", example = "1")
+            @PathVariable Long lineId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "新的行字段值（fieldCode → 值）")
+            @RequestBody com.fasterxml.jackson.databind.JsonNode body,
+            java.security.Principal principal) {
+        return targetCorrectionService.correct(lineId, body,
+                principal == null ? null : principal.getName());
     }
 
     @Operation(summary = "分页查询接口记录行",

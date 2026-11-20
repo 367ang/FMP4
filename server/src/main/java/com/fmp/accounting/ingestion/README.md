@@ -2,10 +2,10 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 职责 | 接口定义（头行、唯一键、发布）、上游接入（HTTPS 通用接口 + Kafka 消费通道 K1）、原始报文存储、请求与业务双重防重、接口验证（完整错误明细）、数据规则维护与发布、目标层同步与来源版本控制 |
+| 职责 | 接口定义（头行、唯一键、发布）、上游接入（HTTPS 通用接口 + Kafka 消费通道 K1）、原始报文存储、请求与业务双重防重、接口验证（完整错误明细）、数据规则维护与发布、目标层同步与来源版本控制（行级报文哈希幂等 + 显式更正 + 目标处理历史） |
 | 不承担 | 凭证生成 |
-| 表所有权 | `interface_def` · `interface_version` · `interface_field_def` · `data_rule` · `data_rule_field` · `ingest_request` · `interface_header` · `interface_line` · `target_record` · `tgt_*` · `v_tgt_*`（逻辑视图） |
-| 建设阶段 | P3 进行中：P3-03（V14 接入事实与目标层重塑）、P3-05（V15 接口定义 + 页面）、P3-07（V16 interface_version：发布/解冻/停用 CAS + 配置模板导入/导出）、P3-08（上游 HTTPS 接收 + 请求级防重）、P3-05-W3（V17 行级隔离验证）与 P3-06-W3（V18 data_rule/data_rule_field：维护/发布/页面）已交付；P3-07-W3 目标同步批已交付（接收事务提交后同请求线程按已发布数据规则快照执行同步：筛选门控/字段传递/映射/符号/插入更新，行级事务 + 单行失败隔离） |
+| 表所有权 | `interface_def` · `interface_version` · `interface_field_def` · `data_rule` · `data_rule_field` · `ingest_request` · `interface_header` · `interface_line` · `target_record` · `target_record_history` · `tgt_*` · `v_tgt_*`（逻辑视图） |
+| 建设阶段 | P3 进行中：P3-03（V14 接入事实与目标层重塑）、P3-05（V15 接口定义 + 页面）、P3-07（V16 interface_version：发布/解冻/停用 CAS + 配置模板导入/导出）、P3-08（上游 HTTPS 接收 + 请求级防重）、P3-05-W3（V17 行级隔离验证）与 P3-06-W3（V18 data_rule/data_rule_field：维护/发布/页面）已交付；P3-07-W3 目标同步批已交付（接收事务提交后同请求线程按已发布数据规则快照执行同步：筛选门控/字段传递/映射/符号/插入，行级事务 + 单行失败隔离）；P3-W4-08（V19）来源版本与防覆盖已交付（行级 payload_hash + 同哈希幂等判定、同步批防覆盖收窄、`POST /interface-lines/{lineId}/correction` 显式更正、`target_record_history` 目标处理历史） |
 
 ## 分层
 
@@ -43,11 +43,17 @@
 | `NO_POSTING` | P4 账务处理域 |
 | `GENERATED` / `GENERATED_ERROR` / `REV_GENERATED` | P4 凭证生成 |
 
-同步批更新语义：目标同键已存在且规则 `update_existing=true` 时，仅 `NEW` 可按 `update_flag=true` 的字段条件更新（CAS 前置 `accounting_status='NEW'`，不递增 `source_version`——版本递增/显式更正归票据 08）；非 `NEW` 一律拒绝并记行失败。规则 `update_existing=false` 时目标已存在记 DUPLICATE 不覆盖。
+同步批更新语义（P3-W4-08 收窄）：同步批内不再自动更新任何已有目标（默认普通重推不得隐式覆盖）——目标同键已存在一律记规则级 DUPLICATE（不新增、不重复更新，无论规则 `update_existing` 与目标状态）。`update_existing` 的语义变为「该规则的记录允许显式更正」（更正端点前置校验），`update_flag` 继续作为更正时的字段范围。
+
+来源版本与防覆盖（P3-W4-08 / V19）：
+
+- `interface_line.payload_hash`：行级报文哈希，库端表达式 `encode(sha256(convert_to(line_payload::jsonb::text,'UTF8')),'hex')` 与 V14 请求级哈希同源（先入 jsonb 规范化再哈希，重推报文键序差异不影响判定）。跨请求同业务键重推按行哈希区分两类语义：同哈希 → 「同哈希重推，返回原处理结果」（不新增或重复更新目标事实，即使规则声明允许更正）；不同哈希 → 「报文不同，普通重推不覆盖，请走显式更正」。`target_record.source_payload_hash` 保持 V14 请求级语义不变（行级哈希经 `source_line_id → interface_line.payload_hash` 关联读取）。
+- 显式更正端点 `POST /api/v1/ingestion/interface-lines/{lineId}/correction`（内部会话认证链 2，非 HMAC；body 为新的行字段值，结构与接收 records[] 元素一致）：整个更正用例单事务——按当前最新发布版本验证新值（复用接收 validateAndNormalize 口径，422 一次性完整明细）→ 状态门控（仅 `NEW` 可更正；`GENERATED`/`REV_GENERATED` 禁止覆盖 422、`GENERATED_ERROR` 提示先错误回滚到 NEW——回滚功能归 P4 本票不实现；未来状态默认禁止）→ 按 `target_record_history` 的 INSERT 记录反查首次写入规则、取其最新发布快照重执行规则链（筛选门控未命中 422 拒绝目标不动；快照 `update_existing=false` 409「规则声明为仅插入」；无首写历史 422）→ `target_record` 前置 `accounting_status='NEW'` AND `row_version` CAS 条件更新 `source_version+1`（0 行 409 并发冲突）→ `tgt_pay_order` 按 `update_flag=true` 字段更新 → 追加 `target_record_history`（operation=CORRECTION、input_line_hash=新值哈希、rule_release_id=本次执行快照）。
+- `target_record_history`（append-only）：每次实际写入目标一行，保存操作后的 `source_version`、本次输入行哈希与执行使用的 `rule_release_id`/`data_rule_id`/操作人——历史职责由本表承接；`target_record.remark` 维持「当前错误摘要」语义不变。
 
 ## 关键约束
 
-- 未发布接口拒绝接收；同一业务键同报文哈希重推返回原结果，不同报文仅 `NEW` 时显式更正递增 `source_version`；`GENERATED`/`REV_GENERATED` 不可覆盖。
+- 未发布接口拒绝接收；同一业务键同报文哈希重推返回原结果（P3-W4-08 行级哈希判定），不同报文仅 `NEW` 时显式更正递增 `source_version`；`GENERATED`/`REV_GENERATED` 不可覆盖，`GENERATED_ERROR` 提示先错误回滚。
 - 验证一次性返回并保存全部不符合项（类型、必输、长度、精度、枚举、唯一键），错误定位到记录和字段（recordIndex/fieldPath/rule/message）；行级隔离：无效行落库 REJECTED 留痕、有效行 VALIDATED 待同步不回滚整批，请求内重复（DUPLICATE_IN_REQUEST）与跨请求已存在（DUPLICATE_KEY_EXISTS）不入库、摘要入请求 error_message。
-- 目标同步批（P3-07）：接收事务提交后同请求线程执行（无异步 worker，批次调度归后续票）；同步批启动时固定版本——按接口查全部 FROZEN 数据规则、每条取 `rule_release`（config_type='data_rule'）最新发布快照为唯一执行材料，运行时不回查字段行/映射/筛选组草稿表（账务红线第 4 条）；筛选复用 rule 模块 `FilterEvaluator`、映射复用 `MappingExecutor`（不在 ingestion 另写解释器）；金额全程 BigDecimal（NUMERIC(28,2)）、禁浮点与规则内 now()/随机；`target_record` 与 `tgt_pay_order` 同一本地事务写入，`source_line_id`/`source_record_key`/`source_payload_hash` 可追溯，`batch_id` 保持 NULL（P4 执行批概念）；数据库唯一索引兜底重复推送不产生重复目标事实。
+- 目标同步批（P3-07）：接收事务提交后同请求线程执行（无异步 worker，批次调度归后续票）；同步批启动时固定版本——按接口查全部 FROZEN 数据规则、每条取 `rule_release`（config_type='data_rule'）最新发布快照为唯一执行材料，运行时不回查字段行/映射/筛选组草稿表（账务红线第 4 条）；筛选复用 rule 模块 `FilterEvaluator`、映射复用 `MappingExecutor`（不在 ingestion 另写解释器）；金额全程 BigDecimal（NUMERIC(28,2)）、禁浮点与规则内 now()/随机；`target_record` 与 `tgt_pay_order` 同一本地事务写入，`source_line_id`/`source_record_key`/`source_payload_hash` 可追溯，`batch_id` 保持 NULL（P4 执行批概念）；数据库唯一索引兜底重复推送不产生重复目标事实；同步批内不自动更新已有目标（P3-W4-08 防覆盖收窄，显式更正与同步共用 `TargetFieldEvaluator` 字段计算）。
 - 历史补推按 `accounting_date` 归期；原始报文保留 12 个月（清理动作归 audit 模块留痕）。

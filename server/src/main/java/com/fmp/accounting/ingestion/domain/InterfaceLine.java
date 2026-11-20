@@ -23,6 +23,8 @@ public class InterfaceLine {
     private String linePayload;
     /** 行规范化值 JSON 文本（键为接口定义行字段编码） */
     private String lineValues;
+    /** 行级报文哈希（V19：库端 sha256(jsonb 规范文本)，同业务键重推幂等/显式更正判定依据） */
+    private String payloadHash;
     private String status;
     private String errorMessage;
     /** 行验证结构化错误明细 JSON 文本（V17：fieldCode/rule/message/recordIndex/fieldPath 数组；仅 REJECTED 非空） */
@@ -107,6 +109,14 @@ public class InterfaceLine {
 
     public void setLineValues(String lineValues) {
         this.lineValues = lineValues;
+    }
+
+    public String getPayloadHash() {
+        return payloadHash;
+    }
+
+    public void setPayloadHash(String payloadHash) {
+        this.payloadHash = payloadHash;
     }
 
     public String getStatus() {

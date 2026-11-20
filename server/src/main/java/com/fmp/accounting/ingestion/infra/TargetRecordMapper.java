@@ -20,13 +20,15 @@ public interface TargetRecordMapper {
     TargetRecord findBySourceRecordKey(@Param("sourceRecordKey") String sourceRecordKey);
 
     /**
-     * 状态 CAS 触碰（P3-07 目标同步 update_existing=true 路径）：仅目标
-     * {@code accounting_status='NEW'} 时更新 {@code updated_at}（状态判定与审计一并完成），
-     * 不递增 source_version——版本递增/显式更正归票据 08（账务红线第 5 条 CAS 风格）。
+     * 显式更正 CAS（P3-W4-08）：前置 {@code accounting_status='NEW'} AND {@code row_version}
+     * 条件更新（账务红线第 5 条），成功则 {@code source_version + 1}、{@code row_version + 1}、
+     * 刷新 {@code updated_at}。影响行数为 0 = 目标非 NEW / 并发版本冲突，调用方按 409 处理；
+     * 新 {@code source_version} 由调用方在同一事务内重查获得（本事务行锁保护，无并发窗口）。
      *
-     * @return 影响行数（0 = 目标非 NEW 或不存在，调用方按状态冲突处理）
+     * @return 影响行数（0 或 1）
      */
-    int touchIfNewBySourceRecordKey(@Param("sourceRecordKey") String sourceRecordKey);
+    int correctIfNewBySourceRecordKey(@Param("sourceRecordKey") String sourceRecordKey,
+                                      @Param("rowVersion") Integer rowVersion);
 
     long count();
 }
