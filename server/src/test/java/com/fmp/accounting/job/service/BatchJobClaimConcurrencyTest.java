@@ -33,8 +33,11 @@ class BatchJobClaimConcurrencyTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         TestDb.apply(r);
-        // 其它并行任务的迁移版本（V4）存在冲突，本测试自建 V3 表，关闭 Flyway 自动迁移/校验
-        r.add("spring.flyway.enabled", () -> "false");
+        // Flyway enabled：表结构由迁移链保证（P1 时代 Testcontainers 并行迁移冲突的规避，
+        // 在 TestDb 直连真实库 + 迁移链完整的现状下不再需要）；后台 worker/scheduler 关闭，
+        // 避免认领/调度与测试的固定批次竞争
+        r.add("fmp.job.worker.enabled", () -> "false");
+        r.add("fmp.job.scheduler.enabled", () -> "false");
     }
 
     @Autowired

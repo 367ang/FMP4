@@ -31,7 +31,10 @@ class BatchJobMutexAndPermitTest {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         TestDb.apply(r);
-        r.add("spring.flyway.enabled", () -> "false");
+        // Flyway enabled：表结构由迁移链保证（P1 的 disabled+自建表依赖执行顺序，CI 全新库上不可靠）；
+        // 后台 worker/scheduler 关闭，避免认领/调度与测试的固定批次竞争
+        r.add("fmp.job.worker.enabled", () -> "false");
+        r.add("fmp.job.scheduler.enabled", () -> "false");
     }
 
     @Autowired

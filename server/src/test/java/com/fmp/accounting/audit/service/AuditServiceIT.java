@@ -35,8 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>数据隔离：每个用例使用 UUID 生成唯一 objectId/requestId，多次执行互不影响。
  *
- * <p>Flyway 说明：测试禁用 {@code spring.flyway.enabled}，迁移正确性由
- * psql 直跑 V2__audit_log.sql 验证（幂等性），CI 由完整 {@code mvn verify} 走 Flyway 兜底。
+ * <p>Flyway 说明：迁移由测试上下文自动执行（迁移文件全部 IF NOT EXISTS 幂等），
+ * 迁移正确性同时由 CI 完整 {@code mvn verify} 兜底。
  */
 @SpringBootTest
 @EnabledIf(value = "com.fmp.accounting.audit.service.AuditServiceIT#isAvailable",
@@ -78,7 +78,8 @@ class AuditServiceIT {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("spring.flyway.enabled", () -> "false");
+        // Flyway enabled：表结构由迁移链保证（原 disabled+psql 直跑 V2 的方式依赖其他测试
+        // 先建表，CI 全新库/独立库上是顺序耦合隐患）；迁移幂等性由迁移文件 IF NOT EXISTS 兜底
         if (useLocalPg()) {
             TestDb.apply(r);
         } else {
