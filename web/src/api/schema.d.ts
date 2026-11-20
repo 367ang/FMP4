@@ -807,6 +807,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ingestion/interface-lines/{lineId}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 接口记录行显式更正
+         * @description 内部会话认证（管理操作）。body 为新的行字段值（fieldCode → 值，结构与接收 records[] 元素一致）。仅目标 accounting_status=NEW 允许更正：重执行首次写入规则的最新发布快照（筛选门控/字段传递/符号/金额解析），source_version 递增、tgt_pay_order 按 update_flag 字段更新、target_record_history 追加 CORRECTION 记录，全流程同一事务。GENERATED/REV_GENERATED 禁止覆盖 422；GENERATED_ERROR 提示先错误回滚 422；规则声明为仅插入 409；并发版本冲突 409。
+         */
+        post: operations["correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/filter-groups": {
         parameters: {
             query?: never;
@@ -3578,6 +3598,16 @@ export interface components {
             errorMessage?: string;
             syncStatus?: string;
             syncMessage?: string;
+        };
+        JsonNode: unknown;
+        TargetCorrectionResponse: {
+            /** Format: int64 */
+            targetId?: number;
+            sourceRecordKey?: string;
+            /** Format: int32 */
+            sourceVersion?: number;
+            updatedFields?: string[];
+            traceId?: string;
         };
         /** @description 条件组创建命令 */
         FilterGroupCreateRequest: {
@@ -8270,6 +8300,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpstreamReceiveResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 接口记录行 ID（interface_line.id）
+                 * @example 1
+                 */
+                lineId: number;
+            };
+            cookie?: never;
+        };
+        /** @description 新的行字段值（fieldCode → 值） */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonNode"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetCorrectionResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
