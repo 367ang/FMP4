@@ -14,21 +14,18 @@ import org.apache.ibatis.annotations.Param;
 public interface IngestRequestMapper {
 
     /**
-     * 插入请求（冲突不覆盖）。payload_hash 来源双轨：
-     * HTTPS 通道由服务端以请求体原始字节 SHA-256 传入（HmacSignatureService.sha256Hex）；
-     * Kafka 通道 payloadHash 为空，沿用库端 jsonb 规范文本哈希（与 V14 迁移同源同表达式）。
+     * 插入请求（冲突不覆盖）。payload_hash 由服务层显式传入：统一管线（P3-W4-10）下
+     * HTTPS 请求体与 Kafka 消息均按原始字节 SHA-256 计算（同源同口径）。
      */
     int insertOnConflictDoNothing(IngestRequest record);
 
     /**
-     * 按请求级幂等键查询（P3-08 HTTPS 幂等四态判定：同键同哈希返回首次结果、异哈希 409）。
+     * 按请求级幂等键查询（P3-08 HTTPS 幂等四态判定：同键同哈希返回首次结果、异哈希 409；
+     * Kafka 合成键 KAFKA|topic|p|o 与 HTTPS 键空间隔离）。
      */
     IngestRequest findByIdempotencyKey(@Param("sourceSystem") String sourceSystem,
                                        @Param("interfaceCode") String interfaceCode,
                                        @Param("idempotencyKey") String idempotencyKey);
-
-    /** 请求报文哈希（sha256(jsonb 规范文本)，与迁移同源同表达式；供目标层 source_payload_hash 复用） */
-    String findPayloadHash(@Param("id") Long id);
 
     IngestRequest findById(@Param("id") Long id);
 

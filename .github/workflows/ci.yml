@@ -61,7 +61,7 @@ jobs:
       # 本地直连 PG/Redis 的 *IT 集成测试开关：让 failsafe 在 CI 真实执行（S1 测试盲区修复）。
       # 不开启 ATTACHMENT_IT_LOCAL（CI 无 MinIO）与 FMP_IT_LOCAL_PG/AUDIT_IT_LOCAL_PG
       # （这两类集成测试在 CI 走 Docker Testcontainers 路径）。
-      INGESTION_IT_LOCAL_PG: "true"
+      # INGESTION_IT_LOCAL_PG 已随旧 Kafka 消费链 IT（IngestionConsumeServiceIT）退役（P3-W4-10）
       INTERFACE_DEF_IT_LOCAL: "true"
       INTERFACE_RELEASE_IT_LOCAL: "true"
       # 上游接收 + 行级隔离验证 IT（UpstreamRecordReceiveIT，P3-05 起由本开关承载，
@@ -73,6 +73,9 @@ jobs:
       TARGET_SYNC_IT_LOCAL: "true"
       # 来源版本与防覆盖 IT（行级哈希幂等 + 显式更正 + 处理历史，P3-W4-08）
       SOURCE_VERSION_IT_LOCAL: "true"
+      # Kafka 统一管线 IT（K1 接入统一管线真 broker 链路，P3-W4-10；
+      # 注意：本 job 当前只有 postgres/redis 服务，需补 Kafka broker 服务后方可真实执行）
+      KAFKA_PIPELINE_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"

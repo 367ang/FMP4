@@ -19,8 +19,8 @@
         <result property="receivedAt" column="received_at"/>
     </resultMap>
 
-    <!-- 报文哈希双轨（V14 迁移同源）：payloadHash 显式传入（HTTPS 原始字节 SHA-256）时直用；
-         为空（Kafka 通道）时按 jsonb 规范文本库端计算，Kafka 链行为不变 -->
+    <!-- 报文哈希由服务层统一显式传入：HTTPS 请求体与 Kafka 消息均按原始字节 SHA-256 计算
+         （P3-W4-10 统一管线后两通道同一口径；V14 时期的 Kafka 库端 jsonb 哈希双轨随旧链退役） -->
     <insert id="insertOnConflictDoNothing"
             parameterType="com.fmp.accounting.ingestion.domain.IngestRequest"
             useGeneratedKeys="true" keyProperty="id">
@@ -28,11 +28,7 @@
             source_system, interface_code, idempotency_key, payload_hash, payload,
             status, error_message, trace_id, kafka_topic, kafka_partition, kafka_offset
         ) VALUES (
-            #{sourceSystem}, #{interfaceCode}, #{idempotencyKey},
-            <choose>
-                <when test="payloadHash != null">#{payloadHash}</when>
-                <otherwise>encode(sha256(convert_to(#{payload}::jsonb::text, 'UTF8')), 'hex')</otherwise>
-            </choose>,
+            #{sourceSystem}, #{interfaceCode}, #{idempotencyKey}, #{payloadHash},
             #{payload}::jsonb,
             #{status}, #{errorMessage}, #{traceId}, #{kafkaTopic}, #{kafkaPartition}, #{kafkaOffset}
         )
@@ -46,10 +42,6 @@
         WHERE source_system = #{sourceSystem}
           AND interface_code = #{interfaceCode}
           AND idempotency_key = #{idempotencyKey}
-    </select>
-
-    <select id="findPayloadHash" resultType="string">
-        SELECT payload_hash FROM ingest_request WHERE id = #{id}
     </select>
 
     <select id="findById" resultMap="recordMap">
