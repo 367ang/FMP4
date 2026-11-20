@@ -60,7 +60,10 @@ import java.util.Set;
  *   <li>请求内重复：同请求两条 record 组合出相同 source_record_key，先到行 VALIDATED，
  *       后到行记 DUPLICATE（rule=DUPLICATE_IN_REQUEST）；</li>
  *   <li>跨请求已存在：行落库 {@code insertOnConflictDoNothing} 冲突
- *       （uk_interface_line_source 兜底），该行记 DUPLICATE（rule=DUPLICATE_KEY_EXISTS）。</li>
+ *       （uk_interface_line_source 兜底），该行记 DUPLICATE（rule=DUPLICATE_KEY_EXISTS）。
+ *       P3-08 行级哈希（interface_line.payload_hash，库端表达式同源）比对：
+ *       同哈希 → 「同哈希重推，返回原处理结果」（不新增或重复更新目标事实，即使规则
+ *       声明允许更正）；不同哈希 → 「报文不同，普通重推不覆盖，请走显式更正」。</li>
  * </ul>
  * 重复行由响应行级摘要与请求 error_message 摘要承载，批次内落库行仅 VALIDATED/REJECTED 两态。
  *
@@ -228,7 +231,7 @@ public class UpstreamRecordService {
             throw BizException.unprocessable("ING_INTERFACE_NOT_PUBLISHED",
                     "接口无已发布版本，拒绝接收：" + interfaceCode, Map.of());
         }
-        List<InterfaceFieldDef> fields = parsePublishedFields(versions.get(0).contentJson());
+        List<InterfaceFieldDef> fields = parsePublishedFields(objectMapper, versions.get(0).contentJson());
 
         // 5) 请求级幂等四态判定（payload_hash = 原始字节 SHA-256）
         String payloadHash = CanonicalJson.sha256Hex(rawBody);
@@ -240,7 +243,7 @@ public class UpstreamRecordService {
         // 6) 头/行逐行隔离验证（§11.3 一次性保存全部不符合项；纯内存阶段，落库顺序见下）
         JsonNode headerNode = root.get("header");
         JsonNode recordsNode = root.get("records");
-        Map<String, Set<String>> valueSetItems = loadValueSetItems(fields);
+        Map<String, Set<String>> valueSetItems = loadValueSetItems(valueSetReadService, fields);
         var headerValidation = validateAndNormalize("HEADER",
                 headerNode == null || headerNode.isNull() ? objectMapper.createObjectNode() : headerNode,
                 fields, valueSetItems);
@@ -363,13 +366,22 @@ public class UpstreamRecordService {
             if (lineMapper.insertOnConflictDoNothing(line) == 1) {
                 lineResults.add(new LineResult(lineNo, bizNo, sourceRecordKey, STATUS_VALIDATED, null, null));
             } else {
-                // 跨请求已存在：业务防重唯一索引兜底，不覆盖已有数据（概要 §10.2）
+                // 跨请求已存在：业务防重唯一索引兜底，不覆盖已有数据（概要 §10.2）。
+                // P3-08 行级哈希比对（库端表达式同源）：同哈希 → 幂等重放语义（返回原处理结果，
+                // 不新增或重复更新目标事实，即使规则声明允许更正）；不同哈希 → 普通重推不覆盖，
+                // 提示走显式更正端点（票据 08）
                 duplicatesExisting++;
-                List<Map<String, Object>> duplicateErrors = List.of(errorDetail(lineNo,
-                        "records[" + (lineNo - 1) + "]", "", RULE_DUPLICATE_KEY_EXISTS,
-                        "业务唯一键已存在（此前接收的同键记录不覆盖），本行未入库"));
+                InterfaceLine existingLine = lineMapper.findByInterfaceAndKey(interfaceCode, sourceRecordKey);
+                boolean sameHash = existingLine != null
+                        && lineMapper.computePayloadHash(pending.record().toString())
+                        .equals(existingLine.getPayloadHash());
                 lineResults.add(new LineResult(lineNo, bizNo, sourceRecordKey, LINE_DUPLICATE,
-                        "业务唯一键已存在，本行未重复入库", duplicateErrors));
+                        sameHash ? "同哈希重推，返回原处理结果" : "报文不同，普通重推不覆盖，请走显式更正",
+                        List.of(errorDetail(lineNo, "records[" + (lineNo - 1) + "]", "",
+                                RULE_DUPLICATE_KEY_EXISTS,
+                                sameHash
+                                        ? "同哈希重推：业务唯一键已存在且报文哈希一致，返回原处理结果，不新增或重复更新目标事实"
+                                        : "报文不同，普通重推不覆盖：业务唯一键已存在且报文哈希不一致，请走显式更正端点（目标为 NEW 时）"))));
             }
         }
 
@@ -451,8 +463,11 @@ public class UpstreamRecordService {
                 existing.getErrorMessage(), null);
     }
 
-    /** 发布版本 content_json 的 fields[] 反序列化为轻量字段定义（结构见 InterfaceDefService.fieldContent） */
-    private List<InterfaceFieldDef> parsePublishedFields(String contentJson) {
+    /**
+     * 发布版本 content_json 的 fields[] 反序列化为轻量字段定义（结构见 InterfaceDefService.fieldContent）。
+     * P3-W4-08 起包级静态：显式更正服务复用同款解析（不复制实现，验证口径单源）。
+     */
+    static List<InterfaceFieldDef> parsePublishedFields(ObjectMapper objectMapper, String contentJson) {
         try {
             JsonNode content = objectMapper.readTree(contentJson);
             List<InterfaceFieldDef> fields = new ArrayList<>();
@@ -465,8 +480,12 @@ public class UpstreamRecordService {
         }
     }
 
-    /** 发布版本引用的全部值集项（valueSetCode → 有效值项编码集），枚举校验一次加载 */
-    private Map<String, Set<String>> loadValueSetItems(List<InterfaceFieldDef> fields) {
+    /**
+     * 发布版本引用的全部值集项（valueSetCode → 有效值项编码集），枚举校验一次加载。
+     * P3-W4-08 起包级静态：显式更正服务复用同款加载。
+     */
+    static Map<String, Set<String>> loadValueSetItems(ValueSetReadService valueSetReadService,
+                                                      List<InterfaceFieldDef> fields) {
         Map<String, Set<String>> items = new HashMap<>();
         for (InterfaceFieldDef field : fields) {
             String valueSetCode = field.valueSetCode();

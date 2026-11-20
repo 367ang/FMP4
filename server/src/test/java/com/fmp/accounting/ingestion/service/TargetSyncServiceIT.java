@@ -370,17 +370,22 @@ class TargetSyncServiceIT {
         assertThat(payOrderByKey(bizNo + "|2026-11-01").get("amount")).isEqualTo(new BigDecimal("10.00"));
     }
 
-    // ===== update_existing=true：NEW 更新（不新增行、不递增 source_version） =====
+    // ===== 防覆盖收窄（P3-W4-08）：update_existing=true 同步批不再自动更新已有目标 =====
 
+    /**
+     * P3-W4-08 改写（原「更新方式NEW按规则更新_不新增行且版本不变」）：同步批内不再自动更新
+     * 任何已有目标——默认普通重推不得隐式覆盖；{@code update_existing} 语义变为
+     * 「该规则的记录允许显式更正」（更正端点前置校验），字段范围仍由 update_flag 承载。
+     */
     @Test
-    void 更新方式NEW按规则更新_不新增行且版本不变() throws Exception {
+    void 同步批不再自动更新已有目标_按旗标更新收窄为显式更正() throws Exception {
         String iface = IFACES.get(6);
         ensureInterface(iface);
         Long ruleA = createRule(iface, false, null);
         addStandardFields(ruleA);
         publish(ruleA);
         Long ruleB = createRule(iface, true, null);
-        // 规则B：必输直传 + amount/direction 以 CONSTANT 参与更新（update_flag=true 覆盖规则A 直传值）
+        // 规则B：必输直传 + amount/direction 以 CONSTANT 参与（update_flag=true——旧语义下会覆盖规则A 直传值）
         addField(ruleB, "biz_no", "SOURCE_FIELD", "bizNo", null, null, "+1", false);
         addField(ruleB, "trans_date", "SOURCE_FIELD", "transDate", null, null, "+1", false);
         addField(ruleB, "accounting_date", "CONSTANT", null, "2026-01-31", null, "+1", false);
@@ -391,23 +396,34 @@ class TargetSyncServiceIT {
         String idemKey = "it-" + UUID.randomUUID();
         mvc.perform(signedPost(iface, body("PAY" + uuid(), "2026-11-01", "10.00", "CNY", "0.00"), idemKey))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.syncStatus").value("SYNCED"));
+                .andExpect(jsonPath("$.syncStatus").value("SYNCED"))
+                .andExpect(jsonPath("$.syncMessage", org.hamcrest.Matchers.containsString("目标已存在 1 规则次")));
 
-        // 规则A 写入 + 规则B 同键 NEW 更新：目标单条、amount/direction 为规则B 值、
-        // trans_date 未参与更新保留规则A 值、source_version 不递增
+        // 规则A 首次写入生效；规则B 同键 DUPLICATE 不覆盖：amount/direction 保持规则A 值、
+        // source_version 不递增、行 SYNCED（首次成功写入，规则级 DUPLICATE 不阻断）
         Map<String, Object> payOrder = payOrderByRequest(idemKey);
-        assertThat(payOrder.get("amount")).isEqualTo(new BigDecimal("999.99"));
-        assertThat(payOrder.get("direction")).isEqualTo("UP");
-        assertThat(payOrder.get("trans_date")).isEqualTo(java.sql.Date.valueOf("2026-11-01"));
+        assertThat(payOrder.get("amount")).isEqualTo(new BigDecimal("10.00"));
+        assertThat(payOrder.get("direction")).isNull();
         Map<String, Object> target = targetByRequest(idemKey);
         assertThat(((Number) target.get("source_version")).intValue()).isEqualTo(1);
         assertThat(target.get("accounting_status")).isEqualTo("NEW");
+        Long batchId = batchId(idemKey);
+        assertThat(lineStatus(batchId, 1)).isEqualTo("SYNCED");
+        Map<String, Object> line = jdbcTemplate.queryForMap(
+                "SELECT error_details::text AS details FROM interface_line WHERE header_id = "
+                        + "(SELECT id FROM interface_header WHERE request_id = ?)", batchId);
+        assertThat((String) line.get("details")).contains("SYNC_TARGET_DUPLICATE").contains("显式更正");
     }
 
-    // ===== update_existing=true：目标非 NEW 拒绝（状态 CAS 冲突） =====
+    // ===== 防覆盖收窄（P3-W4-08）：目标非 NEW 同步一律 DUPLICATE（不再状态冲突失败） =====
 
+    /**
+     * P3-W4-08 改写（原「目标非NEW拒绝更新_行SYNC_FAILED错误说明状态冲突」）：同步批不再
+     * 自动更新已有目标，目标非 NEW（或 NEW）一律 DUPLICATE 不覆盖——不产生目标状态冲突失败，
+     * 普通重推不得隐式覆盖（issue #12）。
+     */
     @Test
-    void 目标非NEW拒绝更新_行SYNC_FAILED错误说明状态冲突() {
+    void 目标非NEW同步不覆盖_普通重推不隐式更新保持VALIDATED() {
         String iface = IFACES.get(7);
         ensureInterface(iface);
         Long ruleId = createRule(iface, false, null);
@@ -415,7 +431,7 @@ class TargetSyncServiceIT {
         publish(ruleId);
 
         // 准备：接收写入目标（NEW）→ 目标进入 GENERATED（会计引擎语义，测试内造数）→
-        // 行/请求重置 VALIDATED 模拟待重同步 → 规则解冻改 update_existing=true 并发布 v2 快照
+        // 行/请求重置 VALIDATED 模拟待重同步
         String idemKey = "it-" + UUID.randomUUID();
         try {
             receive202(iface, body("PAY" + uuid(), "2026-11-01", "10.00", "CNY", "0.00"), idemKey);
@@ -429,25 +445,20 @@ class TargetSyncServiceIT {
         jdbcTemplate.update("UPDATE interface_line SET status = 'VALIDATED', error_message = NULL, "
                 + "error_details = NULL WHERE header_id = (SELECT id FROM interface_header WHERE request_id = ?)", batchId);
         jdbcTemplate.update("UPDATE ingest_request SET status = 'VALIDATED' WHERE id = ?", batchId);
-        dataRuleReleaseService.unfreeze(ruleId);
-        var rule = dataRuleService.get(ruleId);
-        dataRuleService.update(ruleId, new com.fmp.accounting.ingestion.api.DataRuleUpdateRequest(
-                rule.code(), rule.name(), null, null, true, rule.rowVersion()));
-        publish(ruleId);
 
-        // 直接执行同步批（update_existing=true + 目标 GENERATED）：状态 CAS 未命中 → 行失败
+        // 直接执行同步批：目标已存在（GENERATED）→ DUPLICATE 不覆盖，行无规则写入保持 VALIDATED
         TargetSyncService.SyncOutcome outcome = targetSyncService.syncBatch(batchId);
-        assertThat(outcome.syncStatus()).isEqualTo("SYNC_FAILED");
-        assertThat(outcome.syncMessage()).contains("失败 1 行").contains("目标状态不可覆盖");
-        assertThat(lineStatus(batchId, 1)).isEqualTo("SYNC_FAILED");
-        Map<String, Object> line = jdbcTemplate.queryForMap(
-                "SELECT error_details::text AS details FROM interface_line WHERE header_id = "
-                        + "(SELECT id FROM interface_header WHERE request_id = ?)", batchId);
-        assertThat((String) line.get("details")).contains("SYNC_TARGET_STATE_CONFLICT").contains("GENERATED");
-        // 目标事实不被覆盖
+        assertThat(outcome.syncStatus()).isEqualTo("VALIDATED");
+        assertThat(outcome.syncMessage()).contains("无规则写入");
+        assertThat(lineStatus(batchId, 1)).isEqualTo("VALIDATED");
+        // 目标事实不被覆盖：状态与业务值保持
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT accounting_status FROM target_record WHERE source_record_key = ?",
                 String.class, sourceRecordKey)).isEqualTo("GENERATED");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT amount FROM tgt_pay_order po JOIN target_record tr ON tr.id = po.target_id "
+                        + "WHERE tr.source_record_key = ?", java.math.BigDecimal.class, sourceRecordKey))
+                .isEqualTo(new BigDecimal("10.00"));
     }
 
     // ===== 单行失败隔离 =====

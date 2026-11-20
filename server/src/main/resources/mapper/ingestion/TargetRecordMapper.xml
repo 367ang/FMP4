@@ -41,13 +41,16 @@
         WHERE source_record_key = #{sourceRecordKey}
     </select>
 
-    <!-- 状态 CAS 触碰（P3-07 update_existing=true 路径）：仅 NEW 允许按规则更新（更新 updated_at，
-         不递增 source_version——版本递增/显式更正归票据 08；账务红线第 5 条） -->
-    <update id="touchIfNewBySourceRecordKey">
+    <!-- 显式更正 CAS（P3-W4-08）：前置状态 + row_version 条件更新（账务红线第 5 条），
+         source_version 递增即来源内容版本演进；0 行 = 非 NEW / 并发冲突，调用方 409 -->
+    <update id="correctIfNewBySourceRecordKey">
         UPDATE target_record
-        SET updated_at = now()
+        SET source_version = source_version + 1,
+            row_version    = row_version + 1,
+            updated_at     = now()
         WHERE source_record_key = #{sourceRecordKey}
           AND accounting_status = 'NEW'
+          AND row_version = #{rowVersion}
     </update>
 
     <select id="count" resultType="long">

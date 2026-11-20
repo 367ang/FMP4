@@ -17,6 +17,8 @@ import java.util.Map;
  * （头表草稿可被解冻修改，不影响已发布版本的可执行材料）。
  *
  * @param ruleId            数据规则 ID（rule_release.config_id，追溯用）
+ * @param releaseId         本次执行使用的发布快照 ID（rule_release.release_id，P3-08 起随快照
+ *                          固化：target_record_history.rule_release_id 记录实际执行版本）
  * @param code              数据规则编码（快照 content_json，错误定位用）
  * @param targetType        目标业务类型（快照 content_json，一期仅 PAY_ORDER）
  * @param updateExisting    记录级插入/更新方式（快照 content_json）
@@ -29,6 +31,7 @@ import java.util.Map;
  */
 public record DataRuleSnapshot(
         Long ruleId,
+        Long releaseId,
         String code,
         String targetType,
         boolean updateExisting,

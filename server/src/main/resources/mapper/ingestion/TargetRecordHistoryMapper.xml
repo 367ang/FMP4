@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.TargetRecordHistoryMapper">
+
+    <resultMap id="recordMap" type="com.fmp.accounting.ingestion.domain.TargetRecordHistory">
+        <id property="id" column="id"/>
+        <result property="targetRecordId" column="target_record_id"/>
+        <result property="sourceVersion" column="source_version"/>
+        <result property="operation" column="operation"/>
+        <result property="inputLineHash" column="input_line_hash"/>
+        <result property="ruleReleaseId" column="rule_release_id"/>
+        <result property="dataRuleId" column="data_rule_id"/>
+        <result property="operator" column="operator"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <!-- 追加处理历史（append-only，无更新/删除）：operator 由调用方传（同步链 system /
+         更正链会话用户），与 DDL DEFAULT 'system' 双保险 -->
+    <insert id="insert" parameterType="com.fmp.accounting.ingestion.domain.TargetRecordHistory"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO target_record_history (
+            target_record_id, source_version, operation, input_line_hash,
+            rule_release_id, data_rule_id, operator
+        ) VALUES (
+            #{targetRecordId}, #{sourceVersion}, #{operation}, #{inputLineHash},
+            #{ruleReleaseId}, #{dataRuleId}, #{operator}
+        )
+    </insert>
+
+    <!-- 首次写入记录（operation=INSERT，id 升序首行）：更正链反查首次写入规则 -->
+    <select id="selectInsertByTargetId" resultMap="recordMap">
+        SELECT * FROM target_record_history
+        WHERE target_record_id = #{targetRecordId} AND operation = 'INSERT'
+        ORDER BY id
+        LIMIT 1
+    </select>
+
+</mapper>

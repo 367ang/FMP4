@@ -71,6 +71,8 @@ jobs:
       DATA_RULE_IT_LOCAL: "true"
       # 目标同步批 IT（数据规则执行 → 目标层同步，P3-W3-07）
       TARGET_SYNC_IT_LOCAL: "true"
+      # 来源版本与防覆盖 IT（行级哈希幂等 + 显式更正 + 处理历史，P3-W4-08）
+      SOURCE_VERSION_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"

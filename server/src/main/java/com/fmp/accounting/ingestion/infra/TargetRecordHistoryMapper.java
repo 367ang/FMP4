@@ -1,0 +1,30 @@
+package com.fmp.accounting.ingestion.infra;
+
+import com.fmp.accounting.ingestion.domain.TargetRecordHistory;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+/**
+ * 目标处理历史 Mapper（target_record_history，V19，属主：ingestion）。
+ *
+ * <p>append-only：仅插入与查询，无更新/删除（历史行不可变）。
+ */
+@Mapper
+public interface TargetRecordHistoryMapper {
+
+    /**
+     * 追加一行处理历史（同步链首次写入 / 更正链更正成功）。
+     * input_line_hash 为库端算好的行哈希（计算入口 {@link InterfaceLineMapper#computePayloadHash}，
+     * 与 interface_line.payload_hash 同源同表达式）。
+     *
+     * @param history 历史（id/createdAt 由数据库生成）
+     * @return 影响行数（恒为 1）
+     */
+    int insert(TargetRecordHistory history);
+
+    /**
+     * 按目标查首次写入记录（operation=INSERT，id 升序首行；P3-08 更正链反查首次写入规则）。
+     * 目标无 INSERT 历史（如 07 之前的旧目标记录）返回 {@code null}。
+     */
+    TargetRecordHistory selectInsertByTargetId(@Param("targetRecordId") Long targetRecordId);
+}

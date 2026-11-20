@@ -30,6 +30,10 @@
         SELECT * FROM interface_header WHERE request_id = #{requestId}
     </select>
 
+    <select id="findById" resultMap="recordMap">
+        SELECT * FROM interface_header WHERE id = #{id}
+    </select>
+
     <select id="count" resultType="long">
         SELECT count(*) FROM interface_header
     </select>
