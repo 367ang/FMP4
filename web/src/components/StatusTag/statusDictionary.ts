@@ -34,4 +34,10 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   PARTIAL_FAILED: { label: '部分失败', color: 'error' },
   FAILED: { label: '失败', color: 'error' },
   INTERRUPTED: { label: '已中断', color: 'warning' },
+  // —— 接入批次/接口行状态（ingest_request.status / interface_line.status，P3-W4-09）——
+  RECEIVED: { label: '已接收', color: 'default' },
+  VALIDATED: { label: '已校验', color: 'processing' },
+  REJECTED: { label: '已拒绝', color: 'error' },
+  SYNCED: { label: '已同步', color: 'success' },
+  SYNC_FAILED: { label: '同步失败', color: 'error' },
 };

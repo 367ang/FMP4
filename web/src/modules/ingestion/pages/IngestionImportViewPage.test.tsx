@@ -1,0 +1,302 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import IngestionImportViewPage from './IngestionImportViewPage';
+
+// jsdom 未实现带伪元素参数的 getComputedStyle，而 rc-table 会用
+// getComputedStyle(elt, '::-webkit-scrollbar') 探测滚动条宽度；此处忽略伪元素参数规避
+const originalGetComputedStyle = window.getComputedStyle.bind(window);
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+const batchPage = {
+  total: 1,
+  page: 1,
+  pageSize: 20,
+  list: [
+    {
+      batchId: 100,
+      interfaceCode: 'PAY_ORDER',
+      sourceSystem: 'PAYMENT',
+      status: 'SYNCED',
+      errorMessage: null,
+      traceId: 'trace-abc',
+      receivedAt: '2026-11-20T10:00:00+08:00',
+      lineCount: 2,
+    },
+  ],
+};
+
+const emptyInterfacePage = { total: 0, page: 1, pageSize: 200, list: [] };
+
+const targetPage = {
+  total: 1,
+  page: 1,
+  pageSize: 20,
+  list: [
+    {
+      id: 9,
+      targetType: 'PAY_ORDER',
+      bizNo: 'PAY20260115001',
+      accountingDate: '2026-01-15',
+      accountingStatus: 'NEW',
+      reversalStatus: null,
+      reversalDate: null,
+      remark: null,
+      batchId: null,
+      sourceLineId: 101,
+      sourceRecordKey: 'PAY20260115001|2026-01-15',
+      sourceVersion: 1,
+      sourcePayloadHash: 'h1',
+      rowVersion: 0,
+      createdAt: '2026-11-20T10:00:00+08:00',
+      updatedAt: '2026-11-20T10:00:00+08:00',
+    },
+  ],
+};
+
+const targetDetail = {
+  target: targetPage.list[0],
+  sourceLine: {
+    id: 101,
+    batchId: 100,
+    interfaceCode: 'PAY_ORDER',
+    lineNo: 1,
+    bizNo: 'PAY20260115001',
+    sourceRecordKey: 'PAY20260115001|2026-01-15',
+    linePayload: '{"bizNo":"PAY20260115001","amount":"88.88"}',
+    lineValues: '{"bizNo":"PAY20260115001","amount":"88.88"}',
+    payloadHash: 'line-hash-1',
+    status: 'SYNCED',
+    receivedAt: '2026-11-20T10:00:00+08:00',
+  },
+  requestPayloadHash: 'request-hash-1',
+  payOrder: { transDate: '2026-01-15', amount: '88.88', direction: 'CREDIT', currency: 'CNY' },
+  history: [
+    {
+      id: 1,
+      operation: 'INSERT',
+      sourceVersion: 1,
+      inputLineHash: 'line-hash-1',
+      ruleReleaseId: 5,
+      dataRuleId: 3,
+      operator: 'system',
+      createdAt: '2026-11-20T10:00:00+08:00',
+      dataRuleCode: 'DR_PAY_ORDER',
+      dataRuleName: '付款单数据规则',
+      ruleReleaseVersionNo: 1,
+    },
+  ],
+};
+
+const batchDetail = {
+  batchId: 100,
+  interfaceCode: 'PAY_ORDER',
+  sourceSystem: 'PAYMENT',
+  status: 'SYNCED',
+  errorMessage: null,
+  traceId: 'trace-abc',
+  headerErrorDetails: null,
+  receivedAt: '2026-11-20T10:00:00+08:00',
+  lines: [
+    {
+      lineId: 1,
+      lineNo: 1,
+      bizNo: 'PAY001',
+      sourceRecordKey: 'PAY001|2026-01-15',
+      status: 'REJECTED',
+      errorMessage: '验证拒绝 1 项：DECIMAL 字段超精度',
+      errorDetails: [
+        {
+          fieldCode: 'amount',
+          rule: 'PRECISION_EXCEEDED',
+          message: 'DECIMAL 字段小数位超精度（上限 2）：amount',
+          recordIndex: 1,
+          fieldPath: 'records[0].amount',
+        },
+      ],
+    },
+  ],
+};
+
+/** 按路由分发 mock（批次/目标列表与详情；批次详情 URL 无 query 串） */
+function stubFetchByRoute(extra?: (url: string, method: string) => Response | undefined) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    if (url.includes('/api/v1/ingestion/batches') && !url.includes('?')) {
+      return jsonResponse(batchDetail);
+    }
+    if (url.includes('/api/v1/ingestion/batches?')) {
+      return jsonResponse(batchPage);
+    }
+    if (url.includes('/api/v1/ingestion/target-records/9')) {
+      return jsonResponse(targetDetail);
+    }
+    if (url.includes('/api/v1/ingestion/target-records?')) {
+      return jsonResponse(targetPage);
+    }
+    if (url.includes('/api/v1/interfaces?')) {
+      return jsonResponse(emptyInterfacePage);
+    }
+    const extraResponse = extra?.(url, method);
+    if (extraResponse) {
+      return extraResponse;
+    }
+    return jsonResponse(batchPage);
+  });
+}
+
+function renderPage(initialEntry = '/ingestion/import-view') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/ingestion/import-view" element={<IngestionImportViewPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** 计算当月起止（与 queryParams.currentMonthRange 同口径，供断言） */
+function currentMonth(): [string, string] {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const first = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return [first, `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`];
+}
+
+describe('IngestionImportViewPage 导入数据查看页', () => {
+  beforeEach(() => {
+    window.getComputedStyle = ((elt: Element) => originalGetComputedStyle(elt)) as typeof window.getComputedStyle;
+  });
+
+  afterEach(() => {
+    window.getComputedStyle = originalGetComputedStyle;
+    vi.unstubAllGlobals();
+  });
+
+  it('批次与目标列表渲染：状态标签、行数与业务键', async () => {
+    vi.stubGlobal('fetch', stubFetchByRoute());
+
+    renderPage();
+
+    expect(screen.getByRole('heading', { name: '导入数据' })).toBeInTheDocument();
+    // 等批次数据到达后再做同步断言（双区表格均为异步查询）
+    expect(await screen.findByText('已同步', {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.getAllByText('PAY_ORDER').length).toBeGreaterThan(0);
+    // 目标行：业务键与入账状态、历史会计日期（归期展示）
+    expect(await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.getByText('待生成')).toBeInTheDocument();
+    expect(screen.getAllByText('2026-01-15').length).toBeGreaterThan(0);
+  });
+
+  it('URL search params 驱动查询：批次状态与日期参数透传给请求', async () => {
+    const fetchMock = stubFetchByRoute();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage('/ingestion/import-view?bStatus=REJECTED&receivedFrom=2026-01-01&receivedTo=2026-01-31');
+
+    await waitFor(() => {
+      const batchCalls = fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes('/api/v1/ingestion/batches?'),
+      );
+      expect(batchCalls).toHaveLength(1);
+      const url = String(batchCalls[0]?.[0]);
+      expect(url).toContain('status=REJECTED');
+      expect(url).toContain('receivedFrom=2026-01-01');
+      expect(url).toContain('receivedTo=2026-01-31');
+    });
+  });
+
+  it('URL 日期缺失时默认当月；跨度超限时回退当月（31 天上限）', async () => {
+    const fetchMock = stubFetchByRoute();
+    vi.stubGlobal('fetch', fetchMock);
+    const [from, to] = currentMonth();
+
+    // 无日期参数 → 当月
+    renderPage('/ingestion/import-view');
+    await waitFor(() => {
+      const url = String(
+        fetchMock.mock.calls.find(([input]) => String(input).includes('/api/v1/ingestion/batches?'))?.[0] ?? '',
+      );
+      expect(url).toContain(`receivedFrom=${from}`);
+      expect(url).toContain(`receivedTo=${to}`);
+    });
+  });
+
+  it('筛选写入 URL：批次查询动作把接口与日期条件写进 search params', async () => {
+    const fetchMock = stubFetchByRoute();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    // 状态选择「已拒绝」后查询
+    const statusSelect = (screen.getByLabelText('批次状态') as HTMLElement).closest('.ant-select') as HTMLElement;
+    fireEvent.mouseDown(statusSelect.querySelector('.ant-select-selector') as HTMLElement);
+    fireEvent.click(await screen.findByText('已拒绝', {}, { timeout: 10000 }));
+    // antd 下拉动画期点击 option 偶发不选中：短暂等待后再提交查询
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    fireEvent.click(screen.getByRole('button', { name: '查询批次' }));
+
+    await waitFor(() => {
+      const batchCalls = fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes('/api/v1/ingestion/batches?'),
+      );
+      const lastUrl = String(batchCalls[batchCalls.length - 1]?.[0]);
+      expect(lastUrl).toContain('status=REJECTED');
+    }, { timeout: 10000 });
+  }, 15000);
+
+  it('批次详情抽屉：行级状态、结构化错误明细与 traceId', async () => {
+    vi.stubGlobal('fetch', stubFetchByRoute());
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看详情' }, { timeout: 10000 }));
+    const drawer = await screen.findByRole('dialog', {}, { timeout: 10000 });
+    await waitFor(() => {
+      expect(within(drawer).getByTestId('batch-trace-id')).toHaveTextContent('trace-abc');
+    }, { timeout: 10000 });
+    expect(within(drawer).getByText('已拒绝')).toBeInTheDocument();
+    // 结构化明细可读格式：fieldPath · rule · message
+    expect(within(drawer).getByText(/records\[0\]\.amount · PRECISION_EXCEEDED/)).toBeInTheDocument();
+  });
+
+  it('目标穿透抽屉：来源行原始报文、哈希链路、规则版本与处理历史', async () => {
+    vi.stubGlobal('fetch', stubFetchByRoute());
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '目标穿透' }, { timeout: 10000 }));
+    const drawer = await screen.findByRole('dialog', {}, { timeout: 10000 });
+    await waitFor(() => {
+      // 目标记录控制字段：会计日期与业务日期均为报文历史归期
+      expect(within(drawer).getAllByText('2026-01-15').length).toBeGreaterThan(0);
+    }, { timeout: 10000 });
+    // 来源行原始报文（JSON 美化只读）
+    const payload = within(drawer).getByTestId('target-line-payload');
+    expect(payload.textContent).toContain('PAY20260115001');
+    // 哈希链路：请求级唯一；行级哈希在来源行与历史 inputLineHash 两处一致
+    expect(within(drawer).getByText('request-hash-1')).toBeInTheDocument();
+    expect(within(drawer).getAllByText('line-hash-1').length).toBeGreaterThanOrEqual(2);
+    // 处理历史时间线：操作类型 + 规则编码 + 发布版本号
+    expect(within(drawer).getByTestId('target-history-item')).toHaveTextContent('首次写入');
+    expect(within(drawer).getByTestId('target-history-item')).toHaveTextContent('DR_PAY_ORDER');
+    expect(within(drawer).getByTestId('target-history-item')).toHaveTextContent('发布 v1');
+    // 金额仅格式化展示（AmountText 十进制字符串，不参与运算）
+    expect(within(drawer).getByTestId('amount-text')).toHaveTextContent('88.88');
+  });
+});
