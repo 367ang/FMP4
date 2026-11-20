@@ -49,6 +49,24 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # K1 统一管线真 broker 链路 IT（P3-W4-10 KafkaPipelineIT 直连 localhost:9092；
+      # KRaft 单节点免 ZooKeeper，advertised listeners 固定 localhost 与本地开发一致）
+      kafka:
+        image: bitnami/kafka:3.7
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_CFG_NODE_ID: "0"
+          KAFKA_CFG_PROCESS_ROLES: controller,broker
+          KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+          KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@localhost:9093
+        options: >-
+          --health-cmd "kafka-topics.sh --bootstrap-server localhost:9092 --list"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 12
     env:
       # Spring Boot relaxed binding：自动映射到 spring.datasource.*，优先级高于 application.yml
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fmp_dev
@@ -74,7 +92,7 @@ jobs:
       # 来源版本与防覆盖 IT（行级哈希幂等 + 显式更正 + 处理历史，P3-W4-08）
       SOURCE_VERSION_IT_LOCAL: "true"
       # Kafka 统一管线 IT（K1 接入统一管线真 broker 链路，P3-W4-10；
-      # 注意：本 job 当前只有 postgres/redis 服务，需补 Kafka broker 服务后方可真实执行）
+      # broker 由上方 services.kafka 提供，映射 localhost:9092）
       KAFKA_PIPELINE_IT_LOCAL: "true"
       # 导入查看与目标穿透 IT（批次/行/目标记录查询 + 穿透详情 + 历史补推归期，P3-W4-09）
       IMPORT_VIEW_IT_LOCAL: "true"

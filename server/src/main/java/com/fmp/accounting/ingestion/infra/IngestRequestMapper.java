@@ -32,6 +32,14 @@ public interface IngestRequestMapper {
     IngestRequest findById(@Param("id") Long id);
 
     /**
+     * 请求级 payload_hash 单列查询（P3-W4-09 目标穿透详情经 来源行→头→请求 回查来源哈希）。
+     * 值为接收时服务层按报文原始字节 SHA-256 写入（统一管线后两通道同口径）；
+     * 单列查询避免为取哈希拉取大 JSONB payload 全行。
+     * （P3-W4-10 曾随旧消费链退役，P3-W4-09 出现第二使用方后恢复。）
+     */
+    String findPayloadHash(@Param("id") Long id);
+
+    /**
      * 批次分页查询（P3-W4-09 批次列表 /batches）：interfaceCode/status 精确过滤、
      * receivedFrom/receivedTo 为接收日期范围（received_at::date，含两端），
      * 按 received_at 倒序 + id 倒序（同秒稳定）。附加落库行数 line_count

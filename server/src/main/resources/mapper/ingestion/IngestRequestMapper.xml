@@ -55,6 +55,12 @@
         SELECT * FROM ingest_request WHERE id = #{id}
     </select>
 
+    <!-- 请求级 payload_hash 单列查询（P3-W4-09 穿透详情回查来源哈希；
+         值为接收时服务层按报文原始字节 SHA-256 写入，统一管线后两通道同口径） -->
+    <select id="findPayloadHash" resultType="string">
+        SELECT payload_hash FROM ingest_request WHERE id = #{id}
+    </select>
+
     <!-- 批次分页（P3-W4-09 批次列表）：receivedFrom/To 按接收日期（received_at::date，含两端），
          received_at 倒序 + id 倒序（同秒稳定）；line_count 标量子查询供列表展示 -->
     <sql id="pageFilter">
