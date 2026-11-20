@@ -1,9 +1,13 @@
 package com.fmp.accounting.ingestion.api;
 
+import com.fmp.accounting.ingestion.api.IngestBatchSummaryResponse;
+import com.fmp.accounting.ingestion.service.IngestionQueryService;
 import com.fmp.accounting.ingestion.service.TargetCorrectionService;
 import com.fmp.accounting.ingestion.service.TargetSyncService;
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
 import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.api.PageRequest;
+import com.fmp.accounting.shared.api.PageResponse;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +48,9 @@ class UpstreamRecordControllerTest {
 
     @MockitoBean
     private TargetCorrectionService targetCorrectionService;
+
+    @MockitoBean
+    private IngestionQueryService ingestionQueryService;
 
     @Test
     void 缺少幂等键返回400统一错误体() throws Exception {
@@ -140,6 +147,42 @@ class UpstreamRecordControllerTest {
         mockMvc.perform(get("/api/v1/ingestion/batches/999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ING_BATCH_NOT_FOUND"));
+    }
+
+    // ===== 导入查看查询端点契约（P3-W4-09 / issue #13） =====
+
+    @Test
+    void 批次列表返回分页概要与行数() throws Exception {
+        when(ingestionQueryService.listBatches(eq("PAY_ORDER"), eq("SYNCED"), any(), any(), any()))
+                .thenReturn(PageResponse.of(1, new PageRequest(),
+                        List.of(new IngestBatchSummaryResponse(100L, "PAY_ORDER", "PAYMENT",
+                                "SYNCED", null, "trace-1", null, 2))));
+
+        mockMvc.perform(get("/api/v1/ingestion/batches")
+                        .param("interfaceCode", "PAY_ORDER").param("status", "SYNCED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].batchId").value(100))
+                .andExpect(jsonPath("$.list[0].lineCount").value(2))
+                .andExpect(jsonPath("$.list[0].traceId").value("trace-1"));
+    }
+
+    @Test
+    void 目标穿透详情返回完整链路_目标不存在返回404() throws Exception {
+        when(ingestionQueryService.targetRecordDetail(999L)).thenThrow(
+                BizException.notFound("ING_TARGET_RECORD_NOT_FOUND", "目标记录不存在：id=999"));
+
+        mockMvc.perform(get("/api/v1/ingestion/target-records/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ING_TARGET_RECORD_NOT_FOUND"));
+    }
+
+    @Test
+    void 批次列表与目标状态非法值返回400() throws Exception {
+        mockMvc.perform(get("/api/v1/ingestion/batches").param("status", "BOGUS"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/ingestion/target-records").param("accountingStatus", "BOGUS"))
+                .andExpect(status().isBadRequest());
     }
 
     // ===== 显式更正端点契约（P3-W4-08 / issue #12） =====

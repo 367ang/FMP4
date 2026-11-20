@@ -4,6 +4,8 @@ import com.fmp.accounting.ingestion.domain.IngestRequest;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * 接入事实 · 请求 Mapper（ingest_request）。
  *
@@ -31,6 +33,25 @@ public interface IngestRequestMapper {
     String findPayloadHash(@Param("id") Long id);
 
     IngestRequest findById(@Param("id") Long id);
+
+    /**
+     * 批次分页查询（P3-W4-09 批次列表 /batches）：interfaceCode/status 精确过滤、
+     * receivedFrom/receivedTo 为接收日期范围（received_at::date，含两端），
+     * 按 received_at 倒序 + id 倒序（同秒稳定）。附加落库行数 line_count
+     * （标量子查询，供列表展示），映射进 {@link IngestRequest} 的 {@code lineCount} 瞬态字段。
+     */
+    List<IngestRequest> selectPage(@Param("interfaceCode") String interfaceCode,
+                                   @Param("status") String status,
+                                   @Param("receivedFrom") java.time.LocalDate receivedFrom,
+                                   @Param("receivedTo") java.time.LocalDate receivedTo,
+                                   @Param("limit") int limit,
+                                   @Param("offset") int offset);
+
+    /** 批次分页总数（过滤条件与 {@link #selectPage} 一致） */
+    long countPage(@Param("interfaceCode") String interfaceCode,
+                   @Param("status") String status,
+                   @Param("receivedFrom") java.time.LocalDate receivedFrom,
+                   @Param("receivedTo") java.time.LocalDate receivedTo);
 
     /**
      * 更新请求处理备注（P3-08：业务级重复行摘要留痕；请求行已存在，同事务直接更新）。

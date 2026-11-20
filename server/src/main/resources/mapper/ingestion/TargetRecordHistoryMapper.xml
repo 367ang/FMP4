@@ -45,4 +45,11 @@
         LIMIT 1
     </select>
 
+    <!-- 全部历史（P3-W4-09 目标穿透时间线，id 升序 = 追加顺序） -->
+    <select id="selectByTargetId" resultMap="recordMap">
+        SELECT * FROM target_record_history
+        WHERE target_record_id = #{targetRecordId}
+        ORDER BY id
+    </select>
+
 </mapper>

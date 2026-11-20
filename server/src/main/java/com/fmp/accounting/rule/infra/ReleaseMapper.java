@@ -31,6 +31,14 @@ public interface ReleaseMapper {
                                  @Param("configId") Long configId);
 
     /**
+     * 按主键查询单条快照（只读；P3-W4-09 目标穿透按 target_record_history.rule_release_id
+     * 回查快照版本号，经 {@code ReleaseSnapshotService.findByReleaseId} 服务访问，不直达本 Mapper）。
+     *
+     * @return 快照；不存在返回 {@code null}
+     */
+    Release selectById(@Param("releaseId") Long releaseId);
+
+    /**
      * 查询某配置线已有最大版本号（冻结时计算下一个 {@code version_no} 用）。
      *
      * @return 最大版本号；该配置线尚无快照时为 {@code null}

@@ -73,6 +73,8 @@ jobs:
       TARGET_SYNC_IT_LOCAL: "true"
       # 来源版本与防覆盖 IT（行级哈希幂等 + 显式更正 + 处理历史，P3-W4-08）
       SOURCE_VERSION_IT_LOCAL: "true"
+      # 导入查看与目标穿透 IT（批次/行/目标记录查询 + 穿透详情 + 历史补推归期，P3-W4-09）
+      IMPORT_VIEW_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"

@@ -48,6 +48,26 @@ public class GlobalExceptionHandler {
                 "COMMON_INVALID_ARGUMENT", "请求参数校验失败", Map.of("fields", fields)));
     }
 
+    /**
+     * 查询参数方法级校验失败（P3-W4-09：Controller 类级 {@code @Validated} 下
+     * {@code @RequestParam} 上的 {@code @Pattern} 约束经 MethodValidationInterceptor 抛出
+     * {@link ConstraintViolationException}，原兜底 500 语义错误），统一 400，
+     * 字段错误写入结构化 {@code details.fields}（与 BindException 同款结构）。
+     */
+    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(
+            jakarta.validation.ConstraintViolationException ex) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (jakarta.validation.ConstraintViolation<?> violation : ex.getConstraintViolations()) {
+            // propertyPath 形如 listBatches.status：取末段参数名，同类多约束消息以分号聚合
+            String path = violation.getPropertyPath().toString();
+            String name = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
+            fields.merge(name, violation.getMessage(), (a, b) -> a + "；" + b);
+        }
+        return ResponseEntity.badRequest().body(ErrorResponse.of(
+                "COMMON_INVALID_ARGUMENT", "请求参数校验失败", Map.of("fields", fields)));
+    }
+
     /** 兜底：未预期异常统一 500，错误细节不外泄（审计红线：敏感信息不出端点） */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {

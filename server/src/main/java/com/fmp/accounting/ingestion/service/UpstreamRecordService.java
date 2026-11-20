@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fmp.accounting.ingestion.api.IngestBatchResponse;
-import com.fmp.accounting.ingestion.api.InterfaceLineResponse;
 import com.fmp.accounting.ingestion.domain.IngestRequest;
 import com.fmp.accounting.ingestion.domain.InterfaceDef;
 import com.fmp.accounting.ingestion.domain.InterfaceFieldDef;
@@ -21,8 +20,6 @@ import com.fmp.accounting.ingestion.infra.InterfaceLineMapper;
 import com.fmp.accounting.ingestion.infra.InterfaceVersionMapper;
 import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.shared.api.BizException;
-import com.fmp.accounting.shared.api.PageRequest;
-import com.fmp.accounting.shared.api.PageResponse;
 import com.fmp.accounting.shared.support.CanonicalJson;
 import com.fmp.accounting.shared.support.TraceContext;
 import org.slf4j.Logger;
@@ -427,25 +424,6 @@ public class UpstreamRecordService {
                 request.getSourceSystem(), request.getStatus(), request.getErrorMessage(),
                 request.getTraceId() == null ? "" : request.getTraceId(), headerErrorDetails,
                 request.getReceivedAt(), lines);
-    }
-
-    /**
-     * interface-lines 分页查询（GET /api/v1/ingestion/interface-lines，P3-05 新增，
-     * 概要设计 §10.3 预留端点）：batchId（ingest_request.id）/status（VALIDATED/REJECTED）
-     * 可选过滤 + 服务端分页（PageRequest/PageResponse 仓库惯例）。
-     */
-    @Transactional(readOnly = true)
-    public PageResponse<InterfaceLineResponse> listLines(Long batchId, String status, PageRequest pageRequest) {
-        long total = lineMapper.countPage(batchId, status);
-        List<InterfaceLineResponse> list = lineMapper
-                .selectPage(batchId, status, pageRequest.getPageSize(), pageRequest.offset())
-                .stream()
-                .map(line -> new InterfaceLineResponse(line.getId(), line.getRequestId(),
-                        line.getInterfaceCode(), line.getLineNo(), line.getBizNo(),
-                        line.getSourceRecordKey(), line.getStatus(), line.getErrorMessage(),
-                        parseErrorDetails(line.getErrorDetails()), line.getReceivedAt()))
-                .toList();
-        return PageResponse.of(total, pageRequest, list);
     }
 
     // ===== 幂等与私有辅助 =====

@@ -41,6 +41,40 @@
         WHERE source_record_key = #{sourceRecordKey}
     </select>
 
+    <select id="findById" resultMap="recordMap">
+        SELECT * FROM target_record
+        WHERE id = #{id}
+    </select>
+
+    <!-- 目标记录分页（P3-W4-09 列表）：控制字段精确过滤 + 会计日期范围（含两端），
+         accounting_date 倒序 + id 倒序（同日稳定） -->
+    <sql id="pageFilter">
+        <where>
+            <if test="targetType != null and targetType != ''">AND target_type = #{targetType}</if>
+            <if test="accountingStatus != null and accountingStatus != ''">
+                AND accounting_status = #{accountingStatus}
+            </if>
+            <if test="accountingDateFrom != null">AND accounting_date &gt;= #{accountingDateFrom}</if>
+            <if test="accountingDateTo != null">AND accounting_date &lt;= #{accountingDateTo}</if>
+            <if test="bizNo != null and bizNo != ''">AND biz_no = #{bizNo}</if>
+            <if test="sourceRecordKey != null and sourceRecordKey != ''">
+                AND source_record_key = #{sourceRecordKey}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultMap="recordMap">
+        SELECT * FROM target_record
+        <include refid="pageFilter"/>
+        ORDER BY accounting_date DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM target_record
+        <include refid="pageFilter"/>
+    </select>
+
     <!-- 显式更正 CAS（P3-W4-08）：前置状态 + row_version 条件更新（账务红线第 5 条），
          source_version 递增即来源内容版本演进；0 行 = 非 NEW / 并发冲突，调用方 409 -->
     <update id="correctIfNewBySourceRecordKey">

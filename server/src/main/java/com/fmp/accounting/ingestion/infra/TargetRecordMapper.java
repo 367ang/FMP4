@@ -4,6 +4,8 @@ import com.fmp.accounting.ingestion.domain.TargetRecord;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * 目标层 Mapper（ingestion 模块表属主）。
  */
@@ -18,6 +20,33 @@ public interface TargetRecordMapper {
     int insertOnConflictDoNothing(TargetRecord record);
 
     TargetRecord findBySourceRecordKey(@Param("sourceRecordKey") String sourceRecordKey);
+
+    /**
+     * 按主键查询目标记录（P3-W4-09 穿透详情定位）。
+     */
+    TargetRecord findById(@Param("id") Long id);
+
+    /**
+     * 目标记录分页查询（P3-W4-09 目标记录列表 /target-records）：targetType/accountingStatus
+     * 精确、bizNo/sourceRecordKey 精确（业务键定位）、accountingDateFrom/To 为会计日期范围
+     * （含两端），按 accounting_date 倒序 + id 倒序（同日稳定）。
+     */
+    List<TargetRecord> selectPage(@Param("targetType") String targetType,
+                                  @Param("accountingStatus") String accountingStatus,
+                                  @Param("accountingDateFrom") java.time.LocalDate accountingDateFrom,
+                                  @Param("accountingDateTo") java.time.LocalDate accountingDateTo,
+                                  @Param("bizNo") String bizNo,
+                                  @Param("sourceRecordKey") String sourceRecordKey,
+                                  @Param("limit") int limit,
+                                  @Param("offset") int offset);
+
+    /** 目标记录分页总数（过滤条件与 {@link #selectPage} 一致） */
+    long countPage(@Param("targetType") String targetType,
+                   @Param("accountingStatus") String accountingStatus,
+                   @Param("accountingDateFrom") java.time.LocalDate accountingDateFrom,
+                   @Param("accountingDateTo") java.time.LocalDate accountingDateTo,
+                   @Param("bizNo") String bizNo,
+                   @Param("sourceRecordKey") String sourceRecordKey);
 
     /**
      * 显式更正 CAS（P3-W4-08）：前置 {@code accounting_status='NEW'} AND {@code row_version}
