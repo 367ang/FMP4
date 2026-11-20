@@ -5,7 +5,7 @@
 | 职责 | Cron 计划、通用批处理执行层（`batch_job`/`batch_item` 的认领、租约、并发、重试、超时中断、统计）、运行日志 |
 | 不承担 | 具体会计算法（只编排应用服务）；不解释业务字段 |
 | 表所有权 | `scheduled_job` · `job_run` · `job_permit` · `batch_job` · `batch_item` |
-| 建设阶段 | P1（W3，框架 P1-07）；P3-W5 接口任务（P3-11，issue #15：worker/scheduler/BatchRuntime/BatchHandler SPI 落地） |
+| 建设阶段 | P1（W3，框架 P1-07）；P3-W5 接口任务（P3-11，issue #15：worker/scheduler/BatchRuntime/BatchHandler SPI 落地）；P3-W5-12 M3 收口（issue #16：超时中断重跑语义纳入接入异常覆盖矩阵，IT 补缺与归档见 `docs/plan/p3-data-engine/M3-验收报告.md`） |
 
 ## 分层
 
