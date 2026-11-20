@@ -1,0 +1,76 @@
+{
+  "templateVersion": 1,
+  "interface": {
+    "code": "PAY_ORDER",
+    "name": "付款单接入接口",
+    "description": "P3 演示配置包：付款单上游接入（头 orgCode + 行业务四字段，唯一键 bizNo/transDate）",
+    "fields": [
+      {
+        "fieldCode": "orgCode",
+        "fieldName": "组织编码",
+        "scope": "HEADER",
+        "fieldType": "CHAR",
+        "required": true,
+        "length": 16,
+        "precision": null,
+        "valueSetCode": null,
+        "uniqueKeyFlag": false,
+        "uniqueKeyOrder": null,
+        "displayOrder": 5
+      },
+      {
+        "fieldCode": "bizNo",
+        "fieldName": "业务单号",
+        "scope": "LINE",
+        "fieldType": "CHAR",
+        "required": true,
+        "length": 64,
+        "precision": null,
+        "valueSetCode": null,
+        "uniqueKeyFlag": true,
+        "uniqueKeyOrder": 1,
+        "displayOrder": 10
+      },
+      {
+        "fieldCode": "transDate",
+        "fieldName": "交易日期",
+        "scope": "LINE",
+        "fieldType": "DATE",
+        "required": true,
+        "length": null,
+        "precision": null,
+        "valueSetCode": null,
+        "uniqueKeyFlag": true,
+        "uniqueKeyOrder": 2,
+        "displayOrder": 20
+      },
+      {
+        "fieldCode": "amount",
+        "fieldName": "金额",
+        "scope": "LINE",
+        "fieldType": "DECIMAL",
+        "required": true,
+        "length": null,
+        "precision": 2,
+        "valueSetCode": null,
+        "uniqueKeyFlag": false,
+        "uniqueKeyOrder": null,
+        "displayOrder": 30
+      },
+      {
+        "fieldCode": "currency",
+        "fieldName": "币种",
+        "scope": "LINE",
+        "fieldType": "CHAR",
+        "required": true,
+        "length": 8,
+        "precision": null,
+        "valueSetCode": null,
+        "uniqueKeyFlag": false,
+        "uniqueKeyOrder": null,
+        "displayOrder": 40
+      }
+    ]
+  },
+  "contentHash": "1fd5fa9ea3d481235e75a7af85e8923ea374518961d8c2481bd7bb1296ed3199"
+}

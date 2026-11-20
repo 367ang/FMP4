@@ -180,6 +180,16 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <!-- IT 基线关闭 P3-11 job 运行循环（避免多测试上下文并存的调度器互相认领批次）；
+                         需要真运行循环的 IT 用 @DynamicPropertySource 显式开启。生产环境读
+                         环境变量默认开启（application.yml fmp.job.*）。占位符解析 systemProperty
+                         优先于 application.yml 字面量，@DynamicPropertySource 又优先于 systemProperty。 -->
+                    <systemPropertyVariables>
+                        <fmp.job.worker.enabled>false</fmp.job.worker.enabled>
+                        <fmp.job.scheduler.enabled>false</fmp.job.scheduler.enabled>
+                    </systemPropertyVariables>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

@@ -1,0 +1,25 @@
+{
+  "sourceSystem": "PAYMENT",
+  "header": {
+    "orgCode": "ORG01"
+  },
+  "records": [
+    {
+      "bizNo": "PAY-DEMO-BAD1",
+      "transDate": "2026-11-01",
+      "amount": "abc",
+      "currency": "CNY"
+    },
+    {
+      "bizNo": "PAY-DEMO-BAD2",
+      "transDate": "2026-11-01",
+      "amount": "88.00"
+    },
+    {
+      "bizNo": "PAY-DEMO-BAD3",
+      "transDate": "not-a-date",
+      "amount": "66.00",
+      "currency": "USD"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "configVersion": 1,
+  "rule": {
+    "code": "PAY_ORDER_DEFAULT",
+    "name": "付款单默认同步规则",
+    "description": "P3 演示配置包：付款单直传同步（全 SOURCE_FIELD/CONSTANT，无筛选/映射）",
+    "interfaceCode": "PAY_ORDER",
+    "targetType": "PAY_ORDER",
+    "filterGroupCode": null,
+    "updateExisting": false,
+    "fields": [
+      {
+        "targetField": "biz_no",
+        "sourceType": "SOURCE_FIELD",
+        "sourceFieldCode": "bizNo",
+        "constantValue": null,
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 10
+      },
+      {
+        "targetField": "trans_date",
+        "sourceType": "SOURCE_FIELD",
+        "sourceFieldCode": "transDate",
+        "constantValue": null,
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 20
+      },
+      {
+        "targetField": "accounting_date",
+        "sourceType": "CONSTANT",
+        "sourceFieldCode": null,
+        "constantValue": "2026-01-31",
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 30
+      },
+      {
+        "targetField": "amount",
+        "sourceType": "SOURCE_FIELD",
+        "sourceFieldCode": "amount",
+        "constantValue": null,
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 40
+      },
+      {
+        "targetField": "direction",
+        "sourceType": "CONSTANT",
+        "sourceFieldCode": null,
+        "constantValue": "PAY",
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 50
+      },
+      {
+        "targetField": "currency",
+        "sourceType": "SOURCE_FIELD",
+        "sourceFieldCode": "currency",
+        "constantValue": null,
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 60
+      }
+    ]
+  },
+  "contentHash": "dcb8c5aae0525496c7ff86631349dc802f9a345437f3355d4e9b47cfb183e312"
+}

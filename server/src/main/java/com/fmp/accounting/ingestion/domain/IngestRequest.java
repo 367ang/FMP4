@@ -32,6 +32,9 @@ public class IngestRequest {
     private Long kafkaOffset;
     private OffsetDateTime receivedAt;
 
+    /** 首次同步固定的规则版本集合 JSON 文本（V21，[{"dataRuleId":..,"releaseId":..},..]；红线 4 重试沿用原版本） */
+    private String syncReleaseIds;
+
     /** 批次落库行数（P3-W4-09 批次列表标量子查询的瞬态承载字段，非表列） */
     private long lineCount;
 
@@ -138,6 +141,14 @@ public class IngestRequest {
 
     public OffsetDateTime getReceivedAt() {
         return receivedAt;
+    }
+
+    public String getSyncReleaseIds() {
+        return syncReleaseIds;
+    }
+
+    public void setSyncReleaseIds(String syncReleaseIds) {
+        this.syncReleaseIds = syncReleaseIds;
     }
 
     /** 批次落库行数（列表展示瞬态字段，非表列） */

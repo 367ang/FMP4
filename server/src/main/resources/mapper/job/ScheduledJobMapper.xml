@@ -10,6 +10,8 @@
         <result property="cron" column="cron"/>
         <result property="params" column="params"/>
         <result property="enabled" column="enabled"/>
+        <result property="nextRunAt" column="next_run_at"/>
+        <result property="lastRunAt" column="last_run_at"/>
         <result property="rowVersion" column="row_version"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
@@ -31,6 +33,25 @@
     <select id="selectEnabled" resultMap="scheduledJobMap">
         SELECT * FROM scheduled_job WHERE enabled = TRUE ORDER BY id
     </select>
+
+    <!-- 到期扫描（V21）：next_run_at 已到或从未排期（NULL，首个调度周期初始化） -->
+    <select id="selectDueForTrigger" resultMap="scheduledJobMap">
+        SELECT * FROM scheduled_job
+        WHERE enabled = TRUE
+          AND (next_run_at IS NULL OR next_run_at &lt;= #{now})
+        ORDER BY id
+    </select>
+
+    <!-- CAS 推进调度指针（V21 重复触发不叠加）：旧值相等（NULL 以 IS NOT DISTINCT FROM 匹配）
+         才写入新 next_run_at 并记 last_run_at；0 行 = 并发周期已触发，调用方放弃本周期 -->
+    <update id="advanceNextRunAtCas">
+        UPDATE scheduled_job
+        SET next_run_at = #{nextRunAt},
+            last_run_at = #{lastRunAt},
+            updated_at  = now()
+        WHERE id = #{id}
+          AND next_run_at IS NOT DISTINCT FROM #{expectedNextRunAt}
+    </update>
 
     <update id="setEnabledWithCas">
         UPDATE scheduled_job

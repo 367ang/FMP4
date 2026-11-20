@@ -96,6 +96,9 @@ jobs:
       KAFKA_PIPELINE_IT_LOCAL: "true"
       # 导入查看与目标穿透 IT（批次/行/目标记录查询 + 穿透详情 + 历史补推归期，P3-W4-09）
       IMPORT_VIEW_IT_LOCAL: "true"
+      # 接口任务/失败重跑 + 配置包 IT（job 框架 worker/scheduler + 重跑版本固定 + PAY_ORDER
+      # 配置包导入与 HTTPS 全链路，P3-W5-11；IT 内用 @DynamicPropertySource 控制运行循环开关）
+      INGESTION_JOB_IT_LOCAL: "true"
       SUBJECT_IT_LOCAL: "true"
       SUBJECT_FREEZE_IT_LOCAL: "true"
       SUBJECT_MAINT_IT_LOCAL: "true"

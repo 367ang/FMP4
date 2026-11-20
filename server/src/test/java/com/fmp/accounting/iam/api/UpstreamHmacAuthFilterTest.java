@@ -32,7 +32,11 @@ class UpstreamHmacAuthFilterTest {
 
     private static final String CLIENT_ID = "demo-client";
     private static final String SECRET = "demo-secret-key-do-not-log";
-    private static final String PATH = "/api/v1/ingestion/PAY_ORDER/records";
+    // 接口码随机（类加载期）：本测试断言「接口不存在 → 404（HMAC 已放行）」，
+    // 固定码会在共享库中与真实配置（如演示配置包 PAY_ORDER）碰撞导致断言翻车（P3-W5-11）
+    private static final String IFACE = "UT" + java.util.UUID.randomUUID()
+            .toString().replace("-", "").substring(0, 12).toUpperCase();
+    private static final String PATH = "/api/v1/ingestion/" + IFACE + "/records";
     private static final String BODY = "{\"sourceSystem\":\"PAYMENT\",\"records\":[]}";
 
     @DynamicPropertySource
@@ -41,8 +45,8 @@ class UpstreamHmacAuthFilterTest {
         r.add("spring.data.redis.host", () -> "127.0.0.1");
         r.add("spring.data.redis.port", () -> "6379");
         r.add("iam.upstream.clients.demo-client", () -> SECRET);
-        // P3-08 最小接口权限：demo-client 仅允许 PAY_ORDER（其余接口 403）
-        r.add("iam.upstream.client-interfaces.demo-client", () -> "PAY_ORDER");
+        // P3-08 最小接口权限：demo-client 仅允许本测试随机接口码（其余接口 403）
+        r.add("iam.upstream.client-interfaces.demo-client", () -> IFACE);
     }
 
     @Autowired
@@ -73,7 +77,7 @@ class UpstreamHmacAuthFilterTest {
 
     @Test
     void 未授权接口应返回403() throws Exception {
-        // demo-client 允许列表仅 PAY_ORDER：其他接口认证通过仍 403（最小接口权限）
+        // demo-client 允许列表仅本测试随机接口码：其他接口认证通过仍 403（最小接口权限）
         String path = "/api/v1/ingestion/OTHER_INTERFACE/records";
         String ts = String.valueOf(Instant.now().getEpochSecond());
         String nonce = UUID.randomUUID().toString();

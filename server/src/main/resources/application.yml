@@ -1,6 +1,11 @@
 spring:
   application:
     name: fmp-accounting-server
+  # P3-11：调度线程池 ≥ 2——worker 运行循环与租约心跳需并行（心跳在批次处理期间续租）
+  task:
+    scheduling:
+      pool:
+        size: 4
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/fmp_dev}
     username: ${DB_USERNAME:a367}
@@ -90,6 +95,16 @@ logging:
 
 # ===== P1-08 自有配置命名空间（与他人字段不冲突） =====
 fmp:
+  # P3-11 job 运行时开关（IT 用 @DynamicPropertySource 控制；生产默认开）
+  job:
+    worker:
+      enabled: ${FMP_JOB_WORKER_ENABLED:true}
+      interval-ms: ${FMP_JOB_WORKER_INTERVAL_MS:5000}
+      heartbeat-interval-ms: ${FMP_JOB_WORKER_HEARTBEAT_INTERVAL_MS:15000}
+      interrupt-interval-ms: ${FMP_JOB_WORKER_INTERRUPT_INTERVAL_MS:30000}
+    scheduler:
+      enabled: ${FMP_JOB_SCHEDULER_ENABLED:true}
+      interval-ms: ${FMP_JOB_SCHEDULER_INTERVAL_MS:60000}
   minio:
     endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
     access-key: ${MINIO_ACCESS_KEY:minioadmin}

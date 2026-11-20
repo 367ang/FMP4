@@ -1,0 +1,14 @@
+{
+  "sourceSystem": "PAYMENT",
+  "header": {
+    "orgCode": "ORG01"
+  },
+  "records": [
+    {
+      "bizNo": "PAY-DEMO-HIST-001",
+      "transDate": "2026-01-15",
+      "amount": "5000.00",
+      "currency": "CNY"
+    }
+  ]
+}

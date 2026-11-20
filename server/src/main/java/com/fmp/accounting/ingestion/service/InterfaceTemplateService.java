@@ -147,8 +147,9 @@ public class InterfaceTemplateService {
                         "接口不存在：id=" + id));
     }
 
-    /** 模板字段行 → 领域快照（原样透传，哈希复算以导入内容为准，不提前归一） */
-    private static InterfaceFieldDef toDomainSnapshot(InterfaceTemplateField field) {
+    /** 模板字段行 → 领域快照（原样透传，哈希复算以导入内容为准，不提前归一）。
+     *  包内开放：配置包导入（P3-11）哈希复算与导入共用同一转换。 */
+    static InterfaceFieldDef toDomainSnapshot(InterfaceTemplateField field) {
         return new InterfaceFieldDef(null, null, field.fieldCode(), field.fieldName(),
                 field.scope(), field.fieldType(), field.required(), field.length(), field.precision(),
                 field.valueSetCode(), field.uniqueKeyFlag(), field.uniqueKeyOrder(), field.displayOrder(),

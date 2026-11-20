@@ -77,6 +77,16 @@
           AND status = #{fromStatus}
     </update>
 
+    <!-- 失败行批量重置（V21 重跑入口）：SYNC_FAILED → VALIDATED，清空错误承载后重新执行同步链 -->
+    <update id="resetSyncFailedByRequest">
+        UPDATE interface_line
+        SET status        = 'VALIDATED',
+            error_message = NULL,
+            error_details = NULL
+        WHERE header_id IN (SELECT id FROM interface_header WHERE request_id = #{requestId})
+          AND status = 'SYNC_FAILED'
+    </update>
+
     <select id="count" resultType="long">
         SELECT count(*) FROM interface_line
     </select>

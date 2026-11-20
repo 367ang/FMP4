@@ -66,17 +66,37 @@ public interface IngestRequestMapper {
     int updateErrorMessage(@Param("id") Long id, @Param("errorMessage") String errorMessage);
 
     /**
-     * 请求同步状态迁移 CAS（P3-07 目标同步批）：
-     * {@code WHERE id = ? AND status = 'VALIDATED'} 前置状态条件更新（账务红线第 5 条），
-     * 成功写 status（SYNCED/SYNC_FAILED）；error_message 为空时保留既有验证摘要
-     * （COALESCE 语义），非空时以同步摘要覆盖（最新状态说明优先）。
-     * 影响行数 0 = 请求状态非 VALIDATED（并发/重放），调用方跳过。
+     * 请求同步状态迁移 CAS（P3-07 目标同步批；V21 重跑入口参数化前置状态）：
+     * {@code WHERE id = ? AND status = #{fromStatus}} 前置状态条件更新（账务红线第 5 条），
+     * 首次同步 fromStatus='VALIDATED'（SYNCED/SYNC_FAILED），失败重跑 fromStatus='SYNC_FAILED'
+     * 或补同步 fromStatus='VALIDATED'；error_message 为空时保留既有验证摘要（COALESCE 语义），
+     * 非空时以同步摘要覆盖（最新状态说明优先）。影响行数 0 = 请求状态非前置状态（并发/重放），
+     * 调用方跳过。
      *
      * @return 影响行数（0 或 1）
      */
     int updateSyncStatus(@Param("id") Long id,
+                         @Param("fromStatus") String fromStatus,
                          @Param("status") String status,
                          @Param("errorMessage") String errorMessage);
+
+    /**
+     * 首写固定版本集合（V21 红线 4）：首次同步启动时把本次还原的规则快照 releaseId 集合
+     * 写入 {@code sync_release_ids}（JSONB 文本）；仅当该列为 NULL 时写入（首写，
+     * 重跑读它还原原快照，不覆盖）。
+     *
+     * @return 影响行数（1=本次首写成功；0=已有集合或并发首写，调用方无需处理）
+     */
+    int setSyncReleaseIdsIfAbsent(@Param("id") Long id,
+                                  @Param("syncReleaseIds") String syncReleaseIds);
+
+    /**
+     * 待同步接入批次选数（V21 IngestionSyncBatchHandler.selectItemKeys）：
+     * 请求状态 VALIDATED（待同步/规则补同步）或 SYNC_FAILED（同步失败待重试），
+     * 且存在未终态行（行状态 VALIDATED=待同步、SYNC_FAILED=同步失败重试）。
+     * 按 id 升序（确定性；worker 逐批处理）。
+     */
+    List<Long> selectSyncPendingIds();
 
     long count();
 }

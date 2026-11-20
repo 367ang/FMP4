@@ -827,6 +827,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ingestion/config-packages/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 导入 PAY_ORDER 演示配置包
+         * @description 单事务导入接口模板与数据规则并自动发布；可重复导入，编码已存在一律 SKIPPED 不覆盖已发布版本；contentHash 复算不一致按篡改拒绝（422）。
+         */
+        post: operations["importPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/filter-groups": {
         parameters: {
             query?: never;
@@ -3668,6 +3688,116 @@ export interface components {
             sourceVersion?: number;
             updatedFields?: string[];
             traceId?: string;
+            message?: string;
+        };
+        /** @description PAY_ORDER 演示配置包导入命令 */
+        ConfigPackageImportRequest: {
+            /** @description 接口配置模板（P3-07 模板导出格式：templateVersion/interface/contentHash） */
+            interfaceTemplate: components["schemas"]["InterfaceTemplateImportRequest"];
+            /** @description 数据规则配置（configVersion/rule/contentHash） */
+            dataRule: components["schemas"]["DataRulePackageImportRequest"];
+        };
+        /** @description 数据规则字段传递行 */
+        DataRulePackageField: {
+            /**
+             * @description 目标字段（v_tgt_pay_order 白名单）
+             * @example biz_no
+             */
+            targetField: string;
+            /**
+             * @description 取值方式：SOURCE_FIELD/CONSTANT/MAPPING
+             * @example SOURCE_FIELD
+             */
+            sourceType: string;
+            /**
+             * @description 来源字段编码（SOURCE_FIELD 使用）
+             * @example bizNo
+             */
+            sourceFieldCode?: string;
+            /** @description 常数值（CONSTANT 使用，金额十进制字符串） */
+            constantValue?: string;
+            /**
+             * Format: int64
+             * @description 映射定义 ID（MAPPING 使用；一期演示配置包固定 null）
+             */
+            mappingDefId?: number;
+            /**
+             * @description 金额符号（DECIMAL 目标可 '-1' 取相反数）
+             * @example +1
+             */
+            symbol?: string;
+            /** @description 字段级更新旗标 */
+            updateFlag?: boolean;
+            /**
+             * Format: int32
+             * @description 显示顺序
+             */
+            displayOrder?: number;
+        };
+        /** @description 数据规则配置包对象 */
+        DataRulePackageImportRequest: {
+            /**
+             * Format: int32
+             * @description 配置格式版本（当前支持 1）
+             * @example 1
+             */
+            configVersion: number;
+            /** @description 数据规则内容（头 + fields[] 字段传递行） */
+            rule: components["schemas"]["DataRulePackageRule"];
+            /** @description 内容哈希：对 rule 节点 CanonicalJson 规范序列化的 SHA-256，篡改拒绝（422） */
+            contentHash: string;
+        };
+        /** @description 数据规则头内容 */
+        DataRulePackageRule: {
+            /**
+             * @description 数据规则编码（全局唯一）
+             * @example PAY_ORDER_DEFAULT
+             */
+            code: string;
+            /** @description 数据规则名称 */
+            name: string;
+            /** @description 描述 */
+            description?: string;
+            /**
+             * @description 绑定接口编码
+             * @example PAY_ORDER
+             */
+            interfaceCode: string;
+            /** @description 目标业务类型（一期仅 PAY_ORDER） */
+            targetType: string;
+            /** @description 记录级筛选门控条件组编码（一期演示配置包固定 null） */
+            filterGroupCode?: string;
+            /** @description 记录级插入/更新方式（true=允许显式更正） */
+            updateExisting?: boolean;
+            /** @description 字段传递行（targetField/sourceType/sourceFieldCode/constantValue/mappingDefId/symbol/updateFlag/displayOrder） */
+            fields: components["schemas"]["DataRulePackageField"][];
+        };
+        /** @description 配置包导入结果 */
+        ConfigPackageImportResult: {
+            /** @description 逐对象导入摘要 */
+            objects?: components["schemas"]["ObjectResult"][];
+        };
+        /** @description 单对象导入摘要 */
+        ObjectResult: {
+            /**
+             * @description 对象类型：interface_def / data_rule
+             * @example interface_def
+             */
+            objectType?: string;
+            /**
+             * @description 对象编码
+             * @example PAY_ORDER
+             */
+            code?: string;
+            /**
+             * @description 导入状态：IMPORTED（导入并自动发布）/ SKIPPED（编码已存在，跳过不覆盖）
+             * @example IMPORTED
+             */
+            status?: string;
+            /**
+             * @description 摘要说明（发布版本、跳过原因等）
+             * @example 已导入并发布 v1（contentHash 校验通过）
+             */
             message?: string;
         };
         /** @description 条件组创建命令 */
@@ -8747,6 +8877,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TargetCorrectionResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigPackageImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigPackageImportResult"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
