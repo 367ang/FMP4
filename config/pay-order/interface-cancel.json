@@ -1,0 +1,50 @@
+{
+  "templateVersion": 1,
+  "interface": {
+    "code": "PAY_ORDER_CANCEL",
+    "name": "付款单取消接入接口",
+    "description": "P4 取消链路配置包：付款取消上游接入（行三字段 cancelBizNo/orderNo/cancelDate，唯一键 cancelBizNo；目标 tgt_pay_order_cancel）",
+    "fields": [
+      {
+        "fieldCode": "cancelBizNo",
+        "fieldName": "取消单号",
+        "scope": "LINE",
+        "fieldType": "CHAR",
+        "required": true,
+        "length": 128,
+        "precision": null,
+        "valueSetCode": null,
+        "uniqueKeyFlag": true,
+        "uniqueKeyOrder": 1,
+        "displayOrder": 10
+      },
+      {
+        "fieldCode": "orderNo",
+        "fieldName": "原支付单号",
+        "scope": "LINE",
+        "fieldType": "CHAR",
+        "required": true,
+        "length": 128,
+        "precision": null,
+        "valueSetCode": null,
+        "uniqueKeyFlag": false,
+        "uniqueKeyOrder": null,
+        "displayOrder": 20
+      },
+      {
+        "fieldCode": "cancelDate",
+        "fieldName": "取消日期",
+        "scope": "LINE",
+        "fieldType": "DATE",
+        "required": true,
+        "length": null,
+        "precision": null,
+        "valueSetCode": null,
+        "uniqueKeyFlag": false,
+        "uniqueKeyOrder": null,
+        "displayOrder": 30
+      }
+    ]
+  },
+  "contentHash": "9492cb9cfd56edad6043de02e81c7bfd70a7ed2f8cff38a17e085dccf45db83e"
+}
