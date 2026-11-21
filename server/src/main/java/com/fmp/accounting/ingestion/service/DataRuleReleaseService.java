@@ -57,12 +57,7 @@ public class DataRuleReleaseService {
     /** 跨模块发布快照的配置类型（rule_release.config_type） */
     public static final String SNAPSHOT_CONFIG_TYPE = "data_rule";
 
-    /** 目标必输字段（发布前完整性校验）：target_record/tgt_pay_order NOT NULL 业务字段
-     * （biz_no/accounting_date/trans_date/amount；accounting_status 等控制字段由执行层写入） */
-    static final Set<String> REQUIRED_TARGET_FIELDS = Set.of("biz_no", "accounting_date", "trans_date", "amount");
-
-    /** 目标结构说明（目标表逻辑视图，一期仅 PAY_ORDER） */
-    private static final String TARGET_VIEW_PAY_ORDER = "v_tgt_pay_order";
+    // 目标必输集/逻辑视图按目标类型取 {@link TargetSpecs}（P4-04 起 A/B 两表共用单源）
 
     /** 无登录上下文时的操作人缺省值（与 rule 发布快照口径一致） */
     private static final String DEFAULT_OPERATOR = "system";
@@ -213,6 +208,13 @@ public class DataRuleReleaseService {
     public void validatePublishable(DataRule rule, List<DataRuleField> fields) {
         List<Map<String, String>> errors = new ArrayList<>();
 
+        // 目标类型已注册（TargetSpecs 单源；草稿创建已校验，发布兜底）
+        TargetSpecs.TargetSpec spec = TargetSpecs.find(rule.targetType());
+        if (spec == null) {
+            errors.add(DataRuleService.fieldError(null, "TARGET_TYPE_INVALID",
+                    "targetType 未注册目标结构（TargetSpecs）：" + rule.targetType()));
+        }
+
         // 头必备（DB NOT NULL 兜底发布路径）
         if (DataRuleService.isBlank(rule.code())) {
             errors.add(DataRuleService.fieldError(null, "CODE_REQUIRED", "数据规则编码 code 不能为空"));
@@ -256,19 +258,21 @@ public class DataRuleReleaseService {
             errors.addAll(publishContextErrors(rule, payload, targetMeta, sourceField, mappingDefs));
         }
 
-        // 目标必输完整性：target_record/tgt_pay_order NOT NULL 业务字段须有取值行
-        Set<String> configuredTargets = new LinkedHashSet<>();
-        for (DataRuleField field : fields) {
-            configuredTargets.add(field.targetField());
-        }
-        List<String> missing = new ArrayList<>(REQUIRED_TARGET_FIELDS.stream()
-                .sorted()
-                .filter(required -> !configuredTargets.contains(required))
-                .toList());
-        if (!missing.isEmpty()) {
-            errors.add(DataRuleService.fieldError(null, "TARGET_FIELD_REQUIRED",
-                    "目标必输字段缺少取值配置：" + String.join("、", missing)
-                            + "（target_record/tgt_pay_order NOT NULL 字段）"));
+        // 目标必输完整性：该目标类型 NOT NULL 且须经规则/执行层取值的字段须有取值行（TargetSpecs）
+        if (spec != null) {
+            Set<String> configuredTargets = new LinkedHashSet<>();
+            for (DataRuleField field : fields) {
+                configuredTargets.add(field.targetField());
+            }
+            List<String> missing = new ArrayList<>(spec.requiredFields().stream()
+                    .sorted()
+                    .filter(required -> !configuredTargets.contains(required))
+                    .toList());
+            if (!missing.isEmpty()) {
+                errors.add(DataRuleService.fieldError(null, "TARGET_FIELD_REQUIRED",
+                        "目标必输字段缺少取值配置：" + String.join("、", missing)
+                                + "（" + rule.targetType() + " 必输字段）"));
+            }
         }
 
         if (!errors.isEmpty()) {
@@ -289,7 +293,13 @@ public class DataRuleReleaseService {
         List<Map<String, String>> errors = new ArrayList<>();
         if (targetMeta == null) {
             errors.add(DataRuleService.fieldError(payload.targetField(), "TARGET_FIELD_NOT_ALLOWED",
-                    "目标字段不在 filter_field_meta 白名单（v_tgt_pay_order 暴露字段）：" + payload.targetField()));
+                    "目标字段不在 filter_field_meta 白名单（目标暴露字段）：" + payload.targetField()));
+        }
+        // 目标字段须在该目标类型业务可写面（与草稿保存校验同口径，TargetSpecs 单源）
+        TargetSpecs.TargetSpec spec = TargetSpecs.find(rule.targetType());
+        if (spec != null && !spec.writableFieldTypes().containsKey(payload.targetField())) {
+            errors.add(DataRuleService.fieldError(payload.targetField(), "TARGET_FIELD_NOT_ALLOWED",
+                    "目标字段不在该目标类型业务可写面（" + rule.targetType() + "）：" + payload.targetField()));
         }
         if ("SOURCE_FIELD".equals(payload.sourceType()) && sourceField == null
                 && !DataRuleService.isBlank(payload.sourceFieldCode())) {
@@ -409,7 +419,8 @@ public class DataRuleReleaseService {
         }
         Map<String, Object> targetStructure = new LinkedHashMap<>();
         targetStructure.put("targetType", rule.targetType());
-        targetStructure.put("view", TARGET_VIEW_PAY_ORDER);
+        targetStructure.put("view", TargetSpecs.find(rule.targetType()) == null
+                ? null : TargetSpecs.find(rule.targetType()).view());
         targetStructure.put("fields", targetFields);
         dependency.put("targetStructure", targetStructure);
 

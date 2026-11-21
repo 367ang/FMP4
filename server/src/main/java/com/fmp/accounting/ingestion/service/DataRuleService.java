@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
 /**
  * 数据规则用例（P3-06 头 CRUD + 字段传递行 CRUD，issue #10 验收项 1/2/3）。
  *
- * <p>管理员把接口绑定到目标表（一期仅 PAY_ORDER），配置字段传递行：取值方式三值
+ * <p>管理员把接口绑定到目标表（目标类型以 {@code TargetSpecs} 注册为准），配置字段传递行：取值方式三值
  * SOURCE_FIELD/CONSTANT/MAPPING、金额符号（DECIMAL 目标可 '-1' 红冲取反）、
  * 字段级更新旗标与记录级插入/更新方式；绑定接口的记录级筛选门控
  * {@code filterGroupId} 为可调内容（发布新版本调整，概要设计 §5.2）。
@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
  * 其他内容（名称/描述/筛选门控/更新方式）在 DRAFT 态可编辑，历史由发布快照保留。
  *
  * <p><b>相容性校验</b>（issue #10 验收项 2，422 + {@code details.errors} 完整明细）：
- * 目标字段须在 {@code filter_field_meta} 白名单（v_tgt_pay_order 暴露字段，经 rule 模块
+ * 目标字段须在 {@code filter_field_meta} 白名单（目标暴露字段，经 rule 模块
  * 只读服务 {@link FilterFieldMetaReadService} 读取，不直达 rule.infra）；SOURCE_FIELD
  * 来源字段须存在于绑定接口 {@code interface_field_def} 且类型相容；MAPPING 映射定义须
  * 存在且未停用；CONSTANT 须能按目标类型解析。保存行与发布前校验共用同一规则来源
@@ -60,8 +60,7 @@ public class DataRuleService {
     /** 配置状态缺省值：创建一律 DRAFT，状态由发布/停用专用端点变更（账务红线第 5 条） */
     private static final String DEFAULT_STATUS = "DRAFT";
 
-    /** 目标业务类型一期仅 PAY_ORDER（应用层校验：不加 DB CHECK，后续扩类型免迁移） */
-    public static final String TARGET_TYPE_PAY_ORDER = "PAY_ORDER";
+    // 目标业务类型值域由 {@link TargetSpecs} 注册为准（应用层校验：不加 DB CHECK，后续扩类型免迁移）
 
     /** 取值方式三值（V18 chk_data_rule_field_source_type） */
     private static final String SOURCE_TYPE_SOURCE_FIELD = "SOURCE_FIELD";
@@ -122,7 +121,7 @@ public class DataRuleService {
      * 创建数据规则：一律 DRAFT（状态由发布/停用专用端点变更，账务红线第 5 条）；
      * 同一 {@code requestId} 重放返回首次创建结果（概要设计 §10.1，部分唯一索引兜底并发）；
      * {@code code} 全局唯一（先查后插，唯一索引兜底并发）；
-     * 绑定接口须存在、目标类型一期仅 PAY_ORDER、筛选门控条件组须存在。
+     * 绑定接口须存在、目标类型须已注册目标结构（{@code TargetSpecs}）、筛选门控条件组须存在。
      */
     @Transactional
     public DataRuleResponse create(DataRuleCreateRequest request) {
@@ -131,10 +130,10 @@ public class DataRuleService {
             // 幂等重放：同一 requestId 返回首次创建结果
             return toResponse(existing.get());
         }
-        if (!TARGET_TYPE_PAY_ORDER.equals(request.targetType())) {
+        if (!TargetSpecs.registered(request.targetType())) {
             throw BizException.unprocessable("ING_DATA_RULE_INVALID", "数据规则校验失败",
                     Map.of("errors", List.of(fieldError(null, "TARGET_TYPE_INVALID",
-                            "targetType 一期仅支持 PAY_ORDER：" + request.targetType()))));
+                            "targetType 未注册目标结构（TargetSpecs）：" + request.targetType()))));
         }
         requireInterfaceExists(request.interfaceId());
         List<Map<String, String>> errors = new ArrayList<>();
@@ -357,10 +356,16 @@ public class DataRuleService {
                                                     InterfaceFieldDef sourceField) {
         List<Map<String, String>> errors = new ArrayList<>();
 
-        // 目标字段须在 filter_field_meta 白名单（v_tgt_pay_order 暴露字段，不手输列名）
+        // 目标字段须在 filter_field_meta 白名单（目标暴露字段，不手输列名）
         if (targetMeta == null) {
             errors.add(fieldError(payload.targetField(), "TARGET_FIELD_NOT_ALLOWED",
-                    "目标字段不在 filter_field_meta 白名单（v_tgt_pay_order 暴露字段）：" + payload.targetField()));
+                    "目标字段不在 filter_field_meta 白名单（目标暴露字段）：" + payload.targetField()));
+        }
+        // 目标字段须在该目标类型业务可写面（TargetSpecs 注册；控制字段归执行层/P4 红冲域）
+        TargetSpecs.TargetSpec spec = TargetSpecs.find(dataRule.targetType());
+        if (spec != null && !spec.writableFieldTypes().containsKey(payload.targetField())) {
+            errors.add(fieldError(payload.targetField(), "TARGET_FIELD_NOT_ALLOWED",
+                    "目标字段不在该目标类型业务可写面（" + dataRule.targetType() + "）：" + payload.targetField()));
         }
 
         if (SOURCE_TYPE_SOURCE_FIELD.equals(payload.sourceType())) {

@@ -20,7 +20,7 @@ import java.util.Map;
  * @param releaseId         本次执行使用的发布快照 ID（rule_release.release_id，P3-08 起随快照
  *                          固化：target_record_history.rule_release_id 记录实际执行版本）
  * @param code              数据规则编码（快照 content_json，错误定位用）
- * @param targetType        目标业务类型（快照 content_json，一期仅 PAY_ORDER）
+ * @param targetType        目标业务类型（快照 content_json，值域见 {@code TargetSpecs} 注册）
  * @param updateExisting    记录级插入/更新方式（快照 content_json）
  * @param filterRoot        记录级筛选门控根组（dependency_json.filterGroup 还原；未配置为 null）
  * @param filterGroups      条件组树全部节点（含根；子组 parentGroupId 已按树关系回填）

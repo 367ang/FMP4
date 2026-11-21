@@ -5,7 +5,7 @@ import java.time.OffsetDateTime;
 /**
  * 数据规则头领域模型（对应表 {@code data_rule}，属主：ingestion）。
  *
- * <p>把已发布接口绑定到目标表（一期仅 PAY_ORDER），配置字段传递行
+ * <p>把已发布接口绑定到目标表（目标类型以 {@code TargetSpecs} 注册为准），配置字段传递行
  * （见 {@link DataRuleField}）、记录级筛选门控（{@code filterGroupId} 软引用 rule.filter_group，
  * 执行时条件不满足的记录不写目标）与记录级插入/更新方式（{@code updateExisting}）。
  *

@@ -24,7 +24,7 @@ public record DataRuleResponse(
         @Schema(description = "绑定接口 ID（绑定身份，创建后不可变）", example = "1")
         Long interfaceId,
 
-        @Schema(description = "目标业务类型（一期仅 PAY_ORDER）", example = "PAY_ORDER")
+        @Schema(description = "目标业务类型（以 TargetSpecs 注册为准）", example = "PAY_ORDER")
         String targetType,
 
         @Schema(description = "记录级筛选门控条件组 ID（空=不过滤）", example = "1", nullable = true)
