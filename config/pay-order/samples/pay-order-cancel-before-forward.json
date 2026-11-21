@@ -1,0 +1,12 @@
+{
+  "sourceSystem": "PAYMENT",
+  "interfaceCode": "PAY_ORDER_CANCEL",
+  "header": {},
+  "records": [
+    {
+      "cancelBizNo": "CANCEL-DEMO-0002",
+      "orderNo": "PAY-DEMO-AFTER",
+      "cancelDate": "2026-12-01"
+    }
+  ]
+}

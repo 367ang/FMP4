@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.ingestion.infra.TgtPayOrderCancelMapper">
+
+    <resultMap id="recordMap" type="com.fmp.accounting.ingestion.domain.TgtPayOrderCancel">
+        <id property="targetId" column="target_id"/>
+        <result property="cancelBizNo" column="cancel_biz_no"/>
+        <result property="orderNo" column="order_no"/>
+        <result property="cancelDate" column="cancel_date"/>
+    </resultMap>
+
+    <insert id="insert"
+            parameterType="com.fmp.accounting.ingestion.domain.TgtPayOrderCancel">
+        INSERT INTO tgt_pay_order_cancel (
+            target_id, cancel_biz_no, order_no, cancel_date
+        ) VALUES (
+            #{targetId}, #{cancelBizNo}, #{orderNo}, #{cancelDate}
+        )
+    </insert>
+
+    <select id="findByTargetId" resultMap="recordMap">
+        SELECT * FROM tgt_pay_order_cancel WHERE target_id = #{targetId}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*) FROM tgt_pay_order_cancel
+    </select>
+
+</mapper>
