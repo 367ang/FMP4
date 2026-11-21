@@ -144,6 +144,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fmp_dev}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-fmp}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?}
+      # 事件来源受限 SQL 只读账号（P4-01，V24 创建角色 fmp_event_ro；密码与库内角色一致，本地演示口径）
+      EVENT_SOURCE_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fmp_dev}
+      EVENT_SOURCE_DB_USERNAME: fmp_event_ro
+      EVENT_SOURCE_DB_PASSWORD: ${EVENT_SOURCE_DB_PASSWORD:-fmp_event_ro_local_only_change_me}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: "6379"
       MINIO_ENDPOINT: http://minio:9000

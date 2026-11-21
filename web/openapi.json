@@ -51,6 +51,10 @@
     {
       "name": "data-rules",
       "description": "数据配置 · 数据规则"
+    },
+    {
+      "name": "event-sources",
+      "description": "会计配置 · 事件来源"
     }
   ],
   "paths": {
@@ -8136,6 +8140,831 @@
           }
         }
       }
+    },
+    "/api/v1/event-sources": {
+      "get": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "分页查询事件来源",
+        "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
+        "operationId": "listEventSources_1",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "编码模糊过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ES-PAY"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "名称模糊过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "付款"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "页码，从 1 开始",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "每页条数",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseEventSourceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "创建事件来源",
+        "description": "一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验（单条 SELECT/表白名单/函数白名单/注释与多语句拒绝）与 EXPLAIN（安全框架 8 项，概要设计 §5.4）；code 全局唯一冲突返回 409；requestId 幂等重放返回首次结果。",
+        "operationId": "createEventSource_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventSourceCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSourceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/event-sources/{id}": {
+      "get": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "查询事件来源详情",
+        "operationId": "getEventSource_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSourceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "更新事件来源",
+        "description": "仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；绑定身份不在更新范围；模式二改 SQL 时重新静态校验。",
+        "operationId": "updateEventSource_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventSourceUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSourceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "删除事件来源",
+        "description": "仅 DRAFT 可删；FROZEN 拒绝（409）。",
+        "operationId": "deleteEventSource_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/event-sources/{id}/validate": {
+      "post": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "冻结前校验（无副作用）",
+        "description": "模式一：基准视图白名单 + 筛选组存在；模式二：受限 SQL 全链（静态语法/表白名单/基准视图锚定/EXPLAIN 代价上限/基准表主键列/1:1 不扇出探测）。返回校验明细。",
+        "operationId": "validateEventSource_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSourceValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/event-sources/{id}/preview": {
+      "post": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "样本预览（只读事务，不写正式账）",
+        "description": "模式一：基准视图样本行 + 筛选条件内存求值过滤（复用 FilterEvaluator）；模式二：受限 SQL 经只读账号/只读事务/语句超时/行数上限执行，外部参数仅绑定变量。",
+        "operationId": "previewEventSource_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventSourcePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSourcePreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "受限 SQL 执行失败（超时/行数上限/白名单外引用等，统一错误体）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/event-sources/{id}/freeze": {
+      "post": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "冻结",
+        "description": "冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='event_source'，模式二 SQL 文本与 SHA-256 哈希内联 content_json，模式一筛选组树内联 dependency_json）。",
+        "operationId": "freezeEventSource_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventSourceActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "冻结前完整性校验未通过（details.errors 明细，统一错误体）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/event-sources/{id}/unfreeze": {
+      "post": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "解冻",
+        "description": "状态 CAS（FROZEN→DRAFT，原地解冻）；冻结内容已由快照保留，历史版本可查。",
+        "operationId": "unfreezeEventSource_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventSourceActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/event-sources/{id}/releases": {
+      "get": {
+        "tags": [
+          "event-sources"
+        ],
+        "summary": "查询冻结快照版本历史",
+        "description": "version_no 倒序（最新在前）；快照不可变，历史版本保留可查（账务红线第 4 条）。",
+        "operationId": "listEventSourceReleases_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "事件来源 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9470,7 +10299,7 @@
           "value": {
             "type": "string",
             "description": "条件值：BETWEEN 两值以半角逗号分隔；IN 逗号分隔多值；IS_NULL/NOT_NULL 时忽略",
-            "example": 100.0,
+            "example": 100,
             "maxLength": 512,
             "minLength": 0
           },
@@ -9522,7 +10351,7 @@
           "value": {
             "type": "string",
             "description": "条件值",
-            "example": 100.0
+            "example": 100
           },
           "displayOrder": {
             "type": "integer",
@@ -10321,7 +11150,7 @@
           "value": {
             "type": "string",
             "description": "条件值（IS_NULL/NOT_NULL 时为 null）",
-            "example": 100.0
+            "example": 100
           },
           "hit": {
             "type": "boolean",
@@ -11295,7 +12124,7 @@
           "value": {
             "type": "string",
             "description": "条件值：BETWEEN 两值以半角逗号分隔；IN 逗号分隔多值；IS_NULL/NOT_NULL 时忽略",
-            "example": 100.0,
+            "example": 100,
             "maxLength": 512,
             "minLength": 0
           },
@@ -12016,7 +12845,7 @@
           "amount": {
             "type": "string",
             "description": "金额（十进制字符串，NUMERIC(28,2)）",
-            "example": 1000.0
+            "example": 1000
           },
           "direction": {
             "type": "string",
@@ -12626,6 +13455,280 @@
             "type": "integer",
             "format": "int64",
             "description": "原凭证 ID（原冲互链）"
+          }
+        }
+      },
+      "EventSourceCreateRequest": {
+        "type": "object",
+        "description": "事件来源创建命令",
+        "required": [
+          "code",
+          "name",
+          "sourceMode",
+          "targetType",
+          "baseView",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "事件来源编码，全局唯一",
+            "example": "ES-PAY-ORDER-DEFAULT"
+          },
+          "name": {
+            "type": "string",
+            "description": "事件来源名称",
+            "example": "付款单成交来源"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "sourceMode": {
+            "type": "string",
+            "description": "来源模式：TARGET_TABLE 目标表（模式一）/ SQL_VIEW 受限 SQL 视图（模式二）",
+            "example": "TARGET_TABLE"
+          },
+          "targetType": {
+            "type": "string",
+            "description": "基准目标类型（一期仅 PAY_ORDER）",
+            "example": "PAY_ORDER"
+          },
+          "baseView": {
+            "type": "string",
+            "description": "绑定的逻辑视图（须与 targetType 匹配，如 v_tgt_pay_order）",
+            "example": "v_tgt_pay_order"
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "模式一可选筛选条件组（软引用 rule.filter_group，空 = 全部记录；模式二必须为空）",
+            "example": 1
+          },
+          "customSql": {
+            "type": "string",
+            "description": "模式二受限 SQL（单条 SELECT；模式一必须为空）"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "创建幂等 ID",
+            "example": "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+          }
+        }
+      },
+      "EventSourceUpdateRequest": {
+        "type": "object",
+        "description": "事件来源更新命令",
+        "required": [
+          "name",
+          "rowVersion"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "事件来源名称",
+            "example": "付款单成交来源"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "模式一筛选条件组（空 = 全部记录；模式二必须为空）",
+            "example": 1
+          },
+          "customSql": {
+            "type": "string",
+            "description": "模式二受限 SQL（模式一必须为空）"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号（前置版本不匹配返回 409）",
+            "example": 0
+          }
+        }
+      },
+      "EventSourceResponse": {
+        "type": "object",
+        "description": "事件来源",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "主键（会计事件按 eventSourceId 一对一引用，包 02）",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "description": "编码，全局唯一",
+            "example": "ES-PAY-ORDER-DEFAULT"
+          },
+          "name": {
+            "type": "string",
+            "description": "名称",
+            "example": "付款单成交来源"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "sourceMode": {
+            "type": "string",
+            "description": "来源模式：TARGET_TABLE/SQL_VIEW",
+            "example": "TARGET_TABLE"
+          },
+          "targetType": {
+            "type": "string",
+            "description": "基准目标类型",
+            "example": "PAY_ORDER"
+          },
+          "baseView": {
+            "type": "string",
+            "description": "绑定的逻辑视图",
+            "example": "v_tgt_pay_order"
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "模式一筛选条件组（空 = 全部记录）",
+            "example": 1
+          },
+          "customSql": {
+            "type": "string",
+            "description": "模式二受限 SQL 文本（模式一为空）"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：DRAFT/FROZEN/DISABLED",
+            "example": "DRAFT"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间（ISO 8601）",
+            "example": "2026-11-22T10:00:00+08:00"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间（ISO 8601）",
+            "example": "2026-11-22T10:00:00+08:00"
+          }
+        }
+      },
+      "EventSourcePreviewRequest": {
+        "type": "object",
+        "description": "事件来源样本预览命令",
+        "properties": {
+          "params": {
+            "type": "array",
+            "description": "绑定变量值（按 SQL 占位符顺序；空 = 无参）",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxRows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "返回行数上限（默认 20，最大 200）",
+            "example": 20
+          }
+        }
+      },
+      "EventSourcePreviewResponse": {
+        "type": "object",
+        "description": "事件来源样本预览响应",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "description": "列名（模式二冻结前校验据此判断基准表主键列）",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "description": "样本行（每行为列对应的字符串值，金额十进制文本、日期 yyyy-MM-dd）",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "返回行数达到上限，可能截断",
+            "example": false
+          }
+        }
+      },
+      "EventSourceActionRequest": {
+        "type": "object",
+        "description": "事件来源冻结/解冻命令",
+        "properties": {
+          "operator": {
+            "type": "string",
+            "description": "操作人（当前登录用户，为空时按 system）",
+            "example": "zhangsan"
+          }
+        }
+      },
+      "EventSourceValidationResponse": {
+        "type": "object",
+        "description": "事件来源校验响应",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "是否全部通过",
+            "example": true
+          },
+          "errors": {
+            "type": "array",
+            "description": "校验错误明细（可直接展示给配置管理员）",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PageResponseEventSourceResponse": {
+        "type": "object",
+        "description": "分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 1
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据",
+            "items": {
+              "$ref": "#/components/schemas/EventSourceResponse"
+            }
           }
         }
       }

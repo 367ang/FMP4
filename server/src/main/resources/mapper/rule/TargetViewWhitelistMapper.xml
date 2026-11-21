@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.rule.infra.TargetViewWhitelistMapper">
+
+    <!-- 目标层逻辑视图清单（概要设计 §5.4-2 表白名单元数据来源）：
+         pg_views 动态读取 public schema 下 v_tgt_ 前缀视图，与 V24 只读账号授权范围一致。
+         LIKE 中 \' 与 _ 为字面转义（视图前缀精确匹配，避免 _ 通配误命中） -->
+    <select id="selectTargetViews" resultType="java.lang.String">
+        SELECT viewname
+        FROM pg_views
+        WHERE schemaname = 'public'
+          AND viewname LIKE 'v\_tgt\_%'
+        ORDER BY viewname
+    </select>
+
+</mapper>

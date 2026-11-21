@@ -1,0 +1,45 @@
+{
+  "configVersion": 1,
+  "rule": {
+    "code": "PAY_ORDER_CANCEL_DEFAULT",
+    "name": "付款单取消默认同步规则",
+    "description": "P4 取消链路配置包：取消三字段直传 B 表 tgt_pay_order_cancel（归期 accounting_date 由执行层固定取 cancel_date，红线 8 无 now()）",
+    "interfaceCode": "PAY_ORDER_CANCEL",
+    "targetType": "PAY_ORDER_CANCEL",
+    "filterGroupCode": null,
+    "updateExisting": false,
+    "fields": [
+      {
+        "targetField": "cancel_biz_no",
+        "sourceType": "SOURCE_FIELD",
+        "sourceFieldCode": "cancelBizNo",
+        "constantValue": null,
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 10
+      },
+      {
+        "targetField": "order_no",
+        "sourceType": "SOURCE_FIELD",
+        "sourceFieldCode": "orderNo",
+        "constantValue": null,
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 20
+      },
+      {
+        "targetField": "cancel_date",
+        "sourceType": "SOURCE_FIELD",
+        "sourceFieldCode": "cancelDate",
+        "constantValue": null,
+        "mappingDefId": null,
+        "symbol": "+1",
+        "updateFlag": false,
+        "displayOrder": 30
+      }
+    ]
+  },
+  "contentHash": "735f0c41114e98b093da0f5f2991ed04c7395bb0d90736f83e076bd9b527d078"
+}

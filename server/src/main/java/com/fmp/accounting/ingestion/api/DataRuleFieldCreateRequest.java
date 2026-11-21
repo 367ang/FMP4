@@ -14,7 +14,7 @@ import jakarta.validation.constraints.Size;
  */
 @Schema(description = "数据规则字段行创建命令")
 public record DataRuleFieldCreateRequest(
-        @Schema(description = "目标字段编码（候选来自 filter_field_meta 中 v_tgt_pay_order 暴露的字段，同规则内唯一）", example = "amount", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "目标字段编码（候选来自 filter_field_meta 白名单且在绑定目标类型可写面内，同规则内唯一）", example = "amount", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "targetField 不能为空")
         @Size(max = 64, message = "targetField 最长 64")
         String targetField,

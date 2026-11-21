@@ -115,3 +115,11 @@ fmp:
     kafka:
       topic: ${INGESTION_KAFKA_TOPIC:fmp.ingestion.pay-order}
       group: ${INGESTION_KAFKA_GROUP:fmp-ingestion}
+  # P4-01 事件来源受限 SQL 独立只读数据源（安全框架 8 项之「运行时只读账号」，概要设计 §5.4-2）：
+  # 生产/演示经环境变量注入只读账号（V24 迁移创建 fmp_event_ro，仅授予 v_tgt_* 视图 SELECT）；
+  # 未配置 url 时回退主数据源（本地开发/测试口径，仍受只读事务 + SqlGuard 白名单 + 超时约束）
+  event-source:
+    datasource:
+      url: ${EVENT_SOURCE_DB_URL:}
+      username: ${EVENT_SOURCE_DB_USERNAME:}
+      password: ${EVENT_SOURCE_DB_PASSWORD:}

@@ -4,9 +4,11 @@ import com.fmp.accounting.ingestion.domain.InterfaceLine;
 import com.fmp.accounting.ingestion.domain.TargetRecord;
 import com.fmp.accounting.ingestion.domain.TargetRecordHistory;
 import com.fmp.accounting.ingestion.domain.TgtPayOrder;
+import com.fmp.accounting.ingestion.domain.TgtPayOrderCancel;
 import com.fmp.accounting.ingestion.infra.InterfaceLineMapper;
 import com.fmp.accounting.ingestion.infra.TargetRecordHistoryMapper;
 import com.fmp.accounting.ingestion.infra.TargetRecordMapper;
+import com.fmp.accounting.ingestion.infra.TgtPayOrderCancelMapper;
 import com.fmp.accounting.ingestion.infra.TgtPayOrderMapper;
 import com.fmp.accounting.rule.domain.FilterEvaluationException;
 import com.fmp.accounting.rule.domain.FilterEvaluator;
@@ -85,6 +87,7 @@ public class TargetSyncLineExecutor {
 
     private final TargetRecordMapper targetRecordMapper;
     private final TgtPayOrderMapper tgtPayOrderMapper;
+    private final TgtPayOrderCancelMapper tgtPayOrderCancelMapper;
     private final InterfaceLineMapper lineMapper;
     private final TargetRecordHistoryMapper historyMapper;
     private final TargetFieldEvaluator fieldEvaluator;
@@ -92,12 +95,14 @@ public class TargetSyncLineExecutor {
 
     public TargetSyncLineExecutor(TargetRecordMapper targetRecordMapper,
                                   TgtPayOrderMapper tgtPayOrderMapper,
+                                  TgtPayOrderCancelMapper tgtPayOrderCancelMapper,
                                   InterfaceLineMapper lineMapper,
                                   TargetRecordHistoryMapper historyMapper,
                                   TargetFieldEvaluator fieldEvaluator,
                                   ObjectMapper objectMapper) {
         this.targetRecordMapper = targetRecordMapper;
         this.tgtPayOrderMapper = tgtPayOrderMapper;
+        this.tgtPayOrderCancelMapper = tgtPayOrderCancelMapper;
         this.lineMapper = lineMapper;
         this.historyMapper = historyMapper;
         this.fieldEvaluator = fieldEvaluator;
@@ -183,8 +188,9 @@ public class TargetSyncLineExecutor {
 
     /**
      * 写目标（行级事务内）：前置查目标同键记录 → 插入（同事务写处理历史） / 已存在 DUPLICATE
-     * （P3-W4-08 防覆盖收窄：同步批内不再自动更新任何已有目标）。
-     * {@code target_record}、{@code tgt_pay_order}、{@code target_record_history} 同一本地事务；
+     * （P3-W4-08 防覆盖收窄：同步批内不再自动更新任何已有目标）。控制字段与扩展表按目标类型
+     * 分派（{@link TargetSpecs} 注册，P4-04 起 A 表 tgt_pay_order / B 表 tgt_pay_order_cancel）。
+     * {@code target_record}、{@code tgt_<business>}、{@code target_record_history} 同一本地事务；
      * {@code batch_id} 保持 NULL（P4 执行批概念，一期追溯走 source_line_id → interface_line）。
      */
     private WriteOutcome writeTarget(DataRuleSnapshot rule, InterfaceLine line, String payloadHash,
@@ -193,13 +199,26 @@ public class TargetSyncLineExecutor {
         if (existing == null) {
             TargetRecord record = new TargetRecord();
             record.setTargetType(rule.targetType());
-            record.setBizNo(values.bizNo());
-            record.setAccountingDate(values.accountingDate());
             record.setAccountingStatus(ACCOUNTING_STATUS_NEW);
             record.setSourceLineId(line.getId());
             record.setSourceRecordKey(line.getSourceRecordKey());
             record.setSourceVersion(1);
             record.setSourcePayloadHash(payloadHash);
+            // 控制字段 biz_no/accounting_date 按目标类型映射（B 表不经规则配置，执行层固定取值）
+            switch (rule.targetType()) {
+                case TargetSpecs.TARGET_TYPE_PAY_ORDER -> {
+                    record.setBizNo(values.bizNo());
+                    record.setAccountingDate(values.accountingDate());
+                }
+                case TargetSpecs.TARGET_TYPE_PAY_ORDER_CANCEL -> {
+                    // B 表固定映射（任务包 04）：业务号=取消单号、归期=取消日期
+                    // （取消账务落取消发生期间，红线 8：无 now()、不读推送当日）
+                    record.setBizNo(values.cancelBizNo());
+                    record.setAccountingDate(values.cancelDate());
+                }
+                default -> throw new TargetFieldEvaluator.SyncFieldException(null, "SYNC_TARGET_TYPE_UNKNOWN",
+                        "目标类型未注册目标结构（TargetSpecs）：" + rule.targetType());
+            }
             if (targetRecordMapper.insertOnConflictDoNothing(record) == 0) {
                 // 数据库唯一索引兜底（uk_target_record_source）：前置查与插入间的并发窗口，按已存在处理
                 TargetRecord concurrent = targetRecordMapper.findBySourceRecordKey(line.getSourceRecordKey());
@@ -209,13 +228,28 @@ public class TargetSyncLineExecutor {
                 }
                 return duplicateExisting(rule, line, details);
             }
-            TgtPayOrder payOrder = new TgtPayOrder();
-            payOrder.setTargetId(record.getId());
-            payOrder.setTransDate(values.transDate());
-            payOrder.setAmount(values.amount());
-            payOrder.setDirection(values.direction());
-            payOrder.setCurrency(values.currency());
-            tgtPayOrderMapper.insert(payOrder);
+            // 扩展表随目标类型分派写入（同步机制复用 P3 标准件，零新增同步能力；A/B 互不更新）
+            switch (rule.targetType()) {
+                case TargetSpecs.TARGET_TYPE_PAY_ORDER -> {
+                    TgtPayOrder payOrder = new TgtPayOrder();
+                    payOrder.setTargetId(record.getId());
+                    payOrder.setTransDate(values.transDate());
+                    payOrder.setAmount(values.amount());
+                    payOrder.setDirection(values.direction());
+                    payOrder.setCurrency(values.currency());
+                    tgtPayOrderMapper.insert(payOrder);
+                }
+                case TargetSpecs.TARGET_TYPE_PAY_ORDER_CANCEL -> {
+                    TgtPayOrderCancel payOrderCancel = new TgtPayOrderCancel();
+                    payOrderCancel.setTargetId(record.getId());
+                    payOrderCancel.setCancelBizNo(values.cancelBizNo());
+                    payOrderCancel.setOrderNo(values.orderNo());
+                    payOrderCancel.setCancelDate(values.cancelDate());
+                    tgtPayOrderCancelMapper.insert(payOrderCancel);
+                }
+                default -> throw new TargetFieldEvaluator.SyncFieldException(null, "SYNC_TARGET_TYPE_UNKNOWN",
+                        "目标类型未注册目标结构（TargetSpecs）：" + rule.targetType());
+            }
             // 处理历史（P3-W4-08，验收 5）：首版目标同事务追加 INSERT 历史（实际输入版本=1、
             // 行级报文哈希、本次执行快照版本）；DUPLICATE/筛选跳过/失败不写历史
             insertHistory(rule, record.getId(), record.getSourceVersion(), line, OPERATOR_SYSTEM);

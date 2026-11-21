@@ -28,6 +28,8 @@
         <testcontainers.version>1.21.3</testcontainers.version>
         <archunit.version>1.4.1</archunit.version>
         <minio.version>8.5.17</minio.version>
+        <!-- P4-01：事件来源模式二受限 SQL 静态校验解析器（单条 SELECT/表白名单/函数白名单，概要设计 §5.4） -->
+        <jsqlparser.version>4.9</jsqlparser.version>
         <logstash-logback.version>8.1</logstash-logback.version>
         <!-- P3 遗留项依赖审计处置：Boot BOM 滞后于 2026 年 CVE 修复线，按 Spring Boot 官方
              BOM 属性覆盖机制收敛 OWASP/OSS Index CVSS≥9 真命中（tomcat 安全约束绕过 ×6、
@@ -100,6 +102,12 @@
         <dependency>
             <groupId>org.springframework.session</groupId>
             <artifactId>spring-session-data-redis</artifactId>
+        </dependency>
+        <!-- P4-01 事件来源：受限 SQL 静态校验（仅解析，不做 SQL 执行） -->
+        <dependency>
+            <groupId>com.github.jsqlparser</groupId>
+            <artifactId>jsqlparser</artifactId>
+            <version>${jsqlparser.version}</version>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
