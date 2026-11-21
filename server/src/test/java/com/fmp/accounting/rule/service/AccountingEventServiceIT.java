@@ -101,6 +101,12 @@ class AccountingEventServiceIT {
     private EventSourceService eventSourceService;
 
     @Autowired
+    private com.fmp.accounting.masterdata.service.VoucherTemplateService voucherTemplateService;
+
+    @Autowired
+    private com.fmp.accounting.rule.service.AccountingClassService accountingClassService;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     // ===== 事件创建：一对一/幂等/字段映射校验 =====
@@ -285,11 +291,25 @@ class AccountingEventServiceIT {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("RULE_SUB_EVENT_NAME_DUPLICATED");
+        // 03BE 起正向冻结需分类+必输覆盖：补分类/规则/取值行
+        Long templateId = voucherTemplateService.create(new com.fmp.accounting.masterdata.api.VoucherTemplateCreateRequest(
+                "VT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(),
+                "正向冻结凭证表", null, LocalDate.of(2026, 1, 1), null, requestId())).id();
+        voucherTemplateService.addField(templateId, new com.fmp.accounting.masterdata.api.VoucherTemplateFieldCreateRequest(
+                "VALUE1", "金额", "DECIMAL", true, null, 2, "SUM", false, 10));
+        Long classId = accountingClassService.create(new com.fmp.accounting.rule.api.AccountingClassCreateRequest(
+                clsCode(), "正向分类", null, created.id(), good.id(), templateId, null,
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
+        Long ruleId = accountingClassService.addRule(classId, new com.fmp.accounting.rule.api.AccountingRuleRequest(
+                ruleCode(), "正向分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId())).id();
+        accountingClassService.addFieldLine(classId, ruleId, new com.fmp.accounting.rule.api.AccountingRuleFieldRequest(
+                "VALUE1", "SOURCE_FIELD", "amount", null, null, "+1", 0));
         ReleaseResponse v1 = accountingEventService.freeze(created.id(), "tester");
         JsonNode content = JSON.readTree(v1.contentJson());
         assertThat(content.get("baseView").asText()).isEqualTo("v_tgt_pay_order");
         assertThat(content.get("subEvents")).hasSize(1);
         assertThat(content.get("subEvents").get(0).get("primaryKeyField").asText()).isEqualTo("target_id");
+        assertThat(content.get("classes")).hasSize(1);
 
         // 解冻 → 改字段 → 再冻结 v2：v1 快照不变（历史快照按原版本可解释，红线第 4 条）
         accountingEventService.unfreeze(created.id(), null);
@@ -347,7 +367,7 @@ class AccountingEventServiceIT {
 
     // ===== 私有辅助 =====
 
-    /** 造一个已冻结的正向事件（绑定 v_tgt_pay_order 来源） */
+    /** 造一个已冻结的正向事件（绑定 v_tgt_pay_order 来源；03BE 起正向冻结需分类+必输覆盖） */
     private Long createFrozenForwardEvent() {
         Long sourceId = createSource(esCode(), "v_tgt_pay_order");
         AccountingEventResponse forward = accountingEventService.create(new AccountingEventCreateRequest(
@@ -355,8 +375,20 @@ class AccountingEventServiceIT {
                 "trans_date", "accounting_status", "remark", "biz_no",
                 false, null, null, null,
                 LocalDate.of(2026, 1, 1), null, requestId()));
-        accountingEventService.addSubEvent(forward.id(), new SubEventCreateRequest(
-                "正向子事件", null, "target_id", null, "biz_no", "trans_date", 10));
+        Long subEventId = accountingEventService.addSubEvent(forward.id(), new SubEventCreateRequest(
+                "正向子事件", null, "target_id", null, "biz_no", "trans_date", 10)).id();
+        Long templateId = voucherTemplateService.create(new com.fmp.accounting.masterdata.api.VoucherTemplateCreateRequest(
+                "VT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(),
+                "正向冻结凭证表", null, LocalDate.of(2026, 1, 1), null, requestId())).id();
+        voucherTemplateService.addField(templateId, new com.fmp.accounting.masterdata.api.VoucherTemplateFieldCreateRequest(
+                "VALUE1", "金额", "DECIMAL", true, null, 2, "SUM", false, 10));
+        Long classId = accountingClassService.create(new com.fmp.accounting.rule.api.AccountingClassCreateRequest(
+                clsCode(), "正向分类", null, forward.id(), subEventId, templateId, null,
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
+        Long ruleId = accountingClassService.addRule(classId, new com.fmp.accounting.rule.api.AccountingRuleRequest(
+                ruleCode(), "正向分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId())).id();
+        accountingClassService.addFieldLine(classId, ruleId, new com.fmp.accounting.rule.api.AccountingRuleFieldRequest(
+                "VALUE1", "SOURCE_FIELD", "amount", null, null, "+1", 0));
         accountingEventService.freeze(forward.id(), "tester");
         return forward.id();
     }
@@ -372,6 +404,14 @@ class AccountingEventServiceIT {
 
     private static String esCode() {
         return "ES-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+    }
+
+    private static String clsCode() {
+        return "CLS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase();
+    }
+
+    private static String ruleCode() {
+        return "R-" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase();
     }
 
     private static String evCode() {
