@@ -217,9 +217,9 @@ jobs:
   # registry=npmjs（本地 npmmirror 不支持 audit 端点，CI 无 .npmrc 默认即
   # npmjs，脚本两处通用）。如未来出现必须豁免的漏洞，过滤清单以
   # README「依赖安全审计」小节为准（同一处来源）。
-  # 后端 OWASP 暂不入 CI：dependency-check 冷启动需构建数百 MB 本地漏洞库，
-  # 每次 CI run 无缓存必然冷启动，超出快速扫描定位（实测见 README）；能力
-  # 以 server/pom.xml 的 owasp profile 保留，本地显式执行。
+  # 后端 OWASP 暂不入 CI：dependency-check 冷启动需构建数百 MB 本地漏洞库
+  # （实测首次运行 42 分钟），每次 CI run 无缓存必然冷启动，超出快速扫描
+  # 定位；能力以 server/pom.xml 的 owasp profile 保留，本地显式执行。
   dependency-scan:
     name: 依赖漏洞扫描（前端 pnpm audit）
     runs-on: ubuntu-latest
