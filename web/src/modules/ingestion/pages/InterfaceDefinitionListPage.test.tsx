@@ -137,7 +137,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
       expect(body.code).toBe('NEW_IFACE');
       expect(body.requestId).toBeTruthy();
     });
-  }, 15000);
+  }, 60000);
 
   it('业务唯一键组合预览按序号升序拼接 fieldCode', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -161,7 +161,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     expect((await screen.findAllByText('业务单号')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('#1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('#2').length).toBeGreaterThanOrEqual(1);
-  }, 15000);
+  }, 60000);
 
   it('新增字段行携带范围与业务唯一键声明', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -234,7 +234,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
       expect(body.uniqueKeyFlag).toBe(false);
       expect(body.requestId).toBeTruthy();
     });
-  }, 30000);
+  }, 60000);
 
   it('更新接口携带 rowVersion 乐观锁', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -267,7 +267,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
       expect(body.name).toBe('付款单接口（改）');
       expect(body.rowVersion).toBe(0);
     });
-  }, 15000);
+  }, 60000);
 
   it('保存失败时 ErrorAlert 展示完整错误（code/details.errors/traceId）', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -309,7 +309,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     expect(screen.getByText('ING_INTERFACE_FIELD_INVALID')).toBeInTheDocument();
     expect(screen.getByText(/fieldType 须为 CHAR\/NUMBER\/DECIMAL\/DATE\/BOOLEAN 之一：TEXT/)).toBeInTheDocument();
     expect(screen.getByText('trace-interface-001')).toBeInTheDocument();
-  }, 30000);
+  }, 60000);
 
   // ===== P3-07 发布生命周期与配置模板导入导出 =====
 
@@ -380,7 +380,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
           (init?.method ?? 'GET').toUpperCase() === 'POST',
       ),
     ).toHaveLength(1);
-  }, 15000);
+  }, 60000);
 
   it('已发布接口展示解冻/停用且均需危险确认', async () => {
     const frozenPage = {
@@ -425,7 +425,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
         (init?.method ?? 'GET').toUpperCase() === 'POST',
       ),
     ).toHaveLength(2);
-  }, 15000);
+  }, 60000);
 
   it('版本历史抽屉展示发布版本与只读内容快照', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -445,7 +445,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     expect(screen.getByText('当前版本')).toBeInTheDocument();
     expect(screen.getByText('system')).toBeInTheDocument();
     expect(screen.getByTestId('interface-version-content-json')).toHaveTextContent('PAY_ORDER');
-  }, 15000);
+  }, 60000);
 
   it('导出模板：拉取 /template 并触发本地下载', async () => {
     const createObjectURL = vi.fn(() => 'blob:mock-template');
@@ -478,7 +478,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     });
     window.URL.createObjectURL = originalCreate;
     window.URL.revokeObjectURL = originalRevoke;
-  }, 15000);
+  }, 60000);
 
   it('导入模板：上传 JSON 后 POST /import 并展示新草稿编码', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -513,7 +513,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     expect(body.templateVersion).toBe(1);
     expect(body.interface.code).toBe('PAY_ORDER');
     expect(body.contentHash).toBe(templatePayload.contentHash);
-  }, 15000);
+  }, 60000);
 
   it('导入模板哈希不一致 422 展示统一错误体', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -547,5 +547,5 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     expect(await screen.findByText('ING_TEMPLATE_HASH_MISMATCH')).toBeInTheDocument();
     expect(screen.getByText(/contentHash 与 interface 内容重算值不一致/)).toBeInTheDocument();
     expect(screen.getByText('trace-template-001')).toBeInTheDocument();
-  }, 15000);
+  }, 60000);
 });

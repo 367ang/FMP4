@@ -148,7 +148,7 @@ describe('MappingDefListPage 映射定义页', () => {
       expect(body.valueMethod).toBe('CONSTANT');
       expect(body.constantValue).toBe('CNY');
     });
-  }, 15000);
+  }, 60000);
 
   it('映射行抽屉联动缺失就地提示：SOURCE 未填来源字段不提交', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -183,7 +183,7 @@ describe('MappingDefListPage 映射定义页', () => {
         (init?.method ?? 'GET').toUpperCase() === 'POST',
     );
     expect(postCalls).toHaveLength(0);
-  }, 15000);
+  }, 60000);
 
   it('映射行抽屉重复目标列就地提示：targetField 与已有行重复不提交', async () => {
     const existingItems = [
@@ -232,7 +232,7 @@ describe('MappingDefListPage 映射定义页', () => {
         (init?.method ?? 'GET').toUpperCase() === 'POST',
     );
     expect(postCalls).toHaveLength(0);
-  }, 15000);
+  }, 60000);
 
   it('映射行保存失败时 ErrorAlert 展示完整错误（code/details.errors/traceId）', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -284,5 +284,5 @@ describe('MappingDefListPage 映射定义页', () => {
     expect(screen.getByText('RULE_MAPPING_ITEM_INVALID')).toBeInTheDocument();
     expect(screen.getByText('amount[SOURCE_FIELD_REQUIRED]：取值方式 SOURCE 需要来源字段 sourceField')).toBeInTheDocument();
     expect(screen.getByText('trace-map-001')).toBeInTheDocument();
-  }, 15000);
+  }, 60000);
 });

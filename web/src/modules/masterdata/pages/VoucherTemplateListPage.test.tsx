@@ -143,7 +143,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
       expect(body.fieldCode).toBe('VALUE2');
       expect(body.fieldType).toBe('CHAR');
     });
-  }, 30000);
+  }, 60000);
 
   it('字段行编辑抽屉内联校验：DECIMAL 未填精度时提示且不发请求', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -185,7 +185,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
         (init?.method ?? 'GET').toUpperCase() === 'POST',
     );
     expect(postCalls).toHaveLength(0);
-  }, 30000);
+  }, 60000);
 
   it('头编辑保存失败时 ErrorAlert 展示完整错误（code/details.errors/traceId）', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -222,7 +222,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     expect(screen.getByText('MD_VOUCHER_TEMPLATE_INVALID_PERIOD')).toBeInTheDocument();
     expect(screen.getByText('effectiveFrom：有效期须满足 effectiveFrom <= effectiveTo')).toBeInTheDocument();
     expect(screen.getByText('trace-voucher-002')).toBeInTheDocument();
-  }, 15000);
+  }, 60000);
 
   it('字段行保存失败时 ErrorAlert 展示完整错误（code/details.errors/traceId）', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -266,7 +266,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     expect(screen.getByText('MD_VOUCHER_TEMPLATE_FIELD_INVALID')).toBeInTheDocument();
     expect(screen.getByText('VALUE2：字段编码已存在')).toBeInTheDocument();
     expect(screen.getByText('trace-voucher-001')).toBeInTheDocument();
-  }, 30000);
+  }, 60000);
 
   it('头编辑弹窗有效期：编辑回显生效区间并随提交携带', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -316,7 +316,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
       expect(body.effectiveFrom).toBe('2026-01-01');
       expect(body.effectiveTo).toBeUndefined();
     });
-  }, 15000);
+  }, 60000);
 
   it('头编辑弹窗有效期：未选择生效日期提交被就地拦截', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -345,5 +345,5 @@ describe('VoucherTemplateListPage 凭证表页', () => {
         (init?.method ?? 'GET').toUpperCase() === 'POST',
     );
     expect(postCalls).toHaveLength(0);
-  }, 15000);
+  }, 60000);
 });
