@@ -29,6 +29,14 @@
         <archunit.version>1.4.1</archunit.version>
         <minio.version>8.5.17</minio.version>
         <logstash-logback.version>8.1</logstash-logback.version>
+        <!-- P3 遗留项依赖审计处置：Boot BOM 滞后于 2026 年 CVE 修复线，按 Spring Boot 官方
+             BOM 属性覆盖机制收敛 OWASP/OSS Index CVSS≥9 真命中（tomcat 安全约束绕过 ×6、
+             netty SNI clientAuth/OCSP 绕过 ×2；均取分支最新 patch）。framework 6.2.20 与
+             security 6.5.12 修复版尚未发布到 Maven Central（Central 最新即 Boot BOM 当前值），
+             对应 CVE 走 owasp-suppressions.xml 留痕豁免；kotlin-stdlib 的 CVE-2026-53914 属
+             构建工具链组件误报（项目无 Kotlin 代码），同样走 suppression。 -->
+        <tomcat.version>10.1.62</tomcat.version>
+        <netty.version>4.1.141.Final</netty.version>
         <!-- OWASP 依赖检查阻断阈值：默认 9（与 S1 阻断级对齐：错账/越权级漏洞才失败）；
              需纯报告（发现不失败）时传 -DfailBuildOnCVSS=11 覆盖 -->
         <failBuildOnCVSS>9</failBuildOnCVSS>
@@ -225,6 +233,9 @@
                         <version>12.2.2</version>
                         <configuration>
                             <failBuildOnCVSS>${failBuildOnCVSS}</failBuildOnCVSS>
+                            <suppressionFiles>
+                                <suppressionFile>${project.basedir}/owasp-suppressions.xml</suppressionFile>
+                            </suppressionFiles>
                         </configuration>
                     </plugin>
                 </plugins>
