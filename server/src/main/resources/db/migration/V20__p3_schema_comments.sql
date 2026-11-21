@@ -2,9 +2,11 @@
 -- 背景：P3 五波次（W1-W5）迁移序号为 V14-V19、V21——W4 三票（08 防覆盖/09 导入查看/10 Kafka
 --      管线）均零迁移（V19 一体承载），V21 由 P3-11 指定，V20 序号在交付历史中空缺
 --      （M3 报告 §6.2 留痕）。本迁移填平序号空缺，使迁移链 V14-V21 连续。
--- 内容：P3 数据引擎核心表与关键列的 COMMENT 元数据，注释内容为 V14-V21 各迁移文件头与
+-- 内容：P3 数据引擎核心表与关键列的 COMMENT 元数据，注释内容为 V3、V14-V19 各迁移文件头与
 --      列内注释的提炼，与实现语义一致，不引入任何新行为（update_existing 采用 P3-W4-08
 --      收窄后的现行语义：「该规则的记录允许显式更正」）。
+--      V21 引入对象（ingest_request.sync_release_ids、scheduled_job 调度元数据两列）的 COMMENT
+--      在 V22——全新库按版本号顺序执行时本迁移不得引用 V21 才创建的列。
 -- 约束：expand-only（仅 COMMENT ON，无任何表结构/数据变更，向后兼容）；
 --      COMMENT ON 天然幂等可重复执行，重复应用以最后一次为准。
 -- 幂等：COMMENT ON 可重复执行。
@@ -65,9 +67,6 @@ COMMENT ON COLUMN ingest_request.idempotency_key IS
     '请求级幂等键：HTTPS 通道为 Idempotency-Key 头；Kafka 通道为合成定位键
      KAFKA|topic|partition|offset（重复投递同 offset 即同键）；V6 搬迁行为
      V6|MIGRATE|<source_record_key>';
-COMMENT ON COLUMN ingest_request.sync_release_ids IS
-    '首次同步固定的数据规则发布版本集合 [{"dataRuleId":...,"releaseId":...}]（账务红线 4：
-     重跑沿用原版本快照还原执行材料，不回查当前最新发布版本；失败行重试按本集合）';
 COMMENT ON COLUMN ingest_request.kafka_topic IS
     'Kafka 消费定位元数据 topic（at-least-once 定位；HTTPS 通道为空；
      kafka_partition/kafka_offset 与本列同语义）';
