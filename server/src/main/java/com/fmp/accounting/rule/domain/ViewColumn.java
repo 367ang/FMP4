@@ -1,4 +1,4 @@
-package com.fmp.accounting.rule.infra;
+package com.fmp.accounting.rule.domain;
 
 /**
  * 逻辑视图列元数据（information_schema.columns 行；P4-02BE）。

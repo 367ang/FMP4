@@ -139,12 +139,13 @@ class EventSourceServiceIT {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("RULE_EVENT_SOURCE_INVALID_MODE");
+        // target_type 值域按注册视图放宽（包 04 起）：非法类型表现为 baseView 与 targetType 不匹配
         assertThatThrownBy(() -> eventSourceService.create(new EventSourceCreateRequest(
                 esCode(), "x", null, EventSource.MODE_TARGET_TABLE, "NOT_EXIST_TYPE",
                 "v_tgt_pay_order", null, null, requestId())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo("RULE_EVENT_SOURCE_INVALID_TARGET_TYPE");
+                .isEqualTo("RULE_EVENT_SOURCE_INVALID_BASE_VIEW");
         assertThatThrownBy(() -> eventSourceService.create(new EventSourceCreateRequest(
                 esCode(), "x", null, EventSource.MODE_TARGET_TABLE, "PAY_ORDER",
                 "v_tgt_other", null, null, requestId())))

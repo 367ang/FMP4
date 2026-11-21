@@ -15,7 +15,7 @@
     </select>
 
     <!-- 逻辑视图列清单（P4-02BE：会计事件账务字段映射与冲销关联键的存在性/类型相容校验依据） -->
-    <resultMap id="viewColumnMap" type="com.fmp.accounting.rule.infra.ViewColumn">
+    <resultMap id="viewColumnMap" type="com.fmp.accounting.rule.domain.ViewColumn">
         <constructor>
             <arg column="column_name" javaType="java.lang.String"/>
             <arg column="data_type" javaType="java.lang.String"/>

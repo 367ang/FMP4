@@ -55,6 +55,10 @@
     {
       "name": "event-sources",
       "description": "会计配置 · 事件来源"
+    },
+    {
+      "name": "accounting-events",
+      "description": "会计配置 · 会计事件"
     }
   ],
   "paths": {
@@ -8965,6 +8969,1071 @@
           }
         }
       }
+    },
+    "/api/v1/accounting-events": {
+      "get": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "分页查询会计事件",
+        "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
+        "operationId": "listAccountingEvents_1",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "编码模糊过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "EV-PAY"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "名称模糊过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "付款"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "页码，从 1 开始",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "每页条数",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseAccountingEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "创建会计事件",
+        "description": "一律 DRAFT；事件与来源一对一（同一来源仅一个事件）；eventSourceId 为绑定身份一经创建不可变；账务字段映射须存在于来源视图列（不手输列名）；冲销事件须提供正向事件引用与关联键映射；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。",
+        "operationId": "createAccountingEvent_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingEventCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/view-columns": {
+      "get": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "查询会计事件来源逻辑视图的列元数据",
+        "description": "字段选择走元数据（不手输列名）：返回视图列名与数据类型；视图须在 v_tgt_* 白名单内。",
+        "operationId": "listAccountingEventViewColumns_1",
+        "parameters": [
+          {
+            "name": "baseView",
+            "in": "query",
+            "description": "逻辑视图名（v_tgt_*）",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "v_tgt_pay_order"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ViewColumn"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{id}": {
+      "get": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "查询会计事件详情（含子事件）",
+        "operationId": "getAccountingEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "更新会计事件",
+        "description": "仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；eventSourceId 为绑定身份不在更新范围。",
+        "operationId": "updateAccountingEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingEventUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "删除会计事件",
+        "description": "仅 DRAFT 可删；FROZEN 拒绝（409）；被冲销事件引用（正向事件）拒绝（409）；先删子事件。",
+        "operationId": "deleteAccountingEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{id}/sub-events": {
+      "post": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "新增子事件",
+        "description": "所属事件仅 DRAFT 可编辑；名称事件内唯一（冲突 409）；字段映射须存在于来源视图列；公司段字段一期单组织可空。",
+        "operationId": "addSubEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubEventCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{id}/sub-events/{subEventId}": {
+      "put": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "更新子事件",
+        "description": "所属事件仅 DRAFT 可编辑；命令携带 rowVersion 乐观锁，冲突 409。",
+        "operationId": "updateSubEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "subEventId",
+            "in": "path",
+            "description": "子事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubEventUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "删除子事件",
+        "description": "所属事件仅 DRAFT 可删除。",
+        "operationId": "deleteSubEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "subEventId",
+            "in": "path",
+            "description": "子事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{id}/validate": {
+      "post": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "冻结前校验（无副作用）",
+        "description": "概要设计 §5.3 完整性：来源一对一、账务字段存在于来源视图、子事件非空且字段完整、有效期合法；冲销事件：正向事件引用存在且已冻结且非冲销事件、关联键两侧字段存在于各自逻辑视图且类型相容、无借贷结构校验（复制语义保证结构恒成立）。",
+        "operationId": "validateAccountingEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingEventValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{id}/freeze": {
+      "post": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "冻结",
+        "description": "冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='accounting_event'，三属性连同子事件内联，来源视图列元数据与正向事件关键属性内联 dependency_json）。",
+        "operationId": "freezeAccountingEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingEventActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "冻结前完整性校验未通过（details.errors 明细，统一错误体）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{id}/unfreeze": {
+      "post": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "解冻",
+        "description": "状态 CAS（FROZEN→DRAFT，原地解冻）；冻结内容已由快照保留，历史版本可查。",
+        "operationId": "unfreezeAccountingEvent_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingEventActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{id}/releases": {
+      "get": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "查询冻结快照版本历史",
+        "description": "version_no 倒序（最新在前）；快照不可变，历史版本保留可查（账务红线第 4 条）。",
+        "operationId": "listAccountingEventReleases_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13728,6 +14797,535 @@
             "description": "当前页数据",
             "items": {
               "$ref": "#/components/schemas/EventSourceResponse"
+            }
+          }
+        }
+      },
+      "ViewColumn": {
+        "type": "object",
+        "description": "逻辑视图列元数据",
+        "properties": {
+          "columnName": {
+            "type": "string",
+            "description": "列名（小写）",
+            "example": "trans_date"
+          },
+          "dataType": {
+            "type": "string",
+            "description": "数据类型（information_schema.columns.data_type）",
+            "example": "date"
+          }
+        }
+      },
+      "AccountingEventCreateRequest": {
+        "type": "object",
+        "description": "会计事件创建命令",
+        "required": [
+          "code",
+          "name",
+          "eventSourceId",
+          "accountingDateField",
+          "accountingStatusField",
+          "remarkField",
+          "bizNoField",
+          "effectiveFrom",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "会计事件编码，全局唯一",
+            "example": "EV-PAY-ORDER"
+          },
+          "name": {
+            "type": "string",
+            "description": "会计事件名称",
+            "example": "付款单成交入账"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "eventSourceId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件来源 ID（一对一绑定，一经创建不可变）",
+            "example": 1
+          },
+          "accountingDateField": {
+            "type": "string",
+            "description": "入账日期字段（来源视图列名）",
+            "example": "trans_date"
+          },
+          "accountingStatusField": {
+            "type": "string",
+            "description": "入账状态字段（来源视图列名）",
+            "example": "accounting_status"
+          },
+          "remarkField": {
+            "type": "string",
+            "description": "账务信息字段（来源视图列名）",
+            "example": "remark"
+          },
+          "bizNoField": {
+            "type": "string",
+            "description": "单据编码字段（来源视图列名）",
+            "example": "biz_no"
+          },
+          "reverseBaseOriginal": {
+            "type": "boolean",
+            "description": "基于原单冲销（true=冲销事件，不配置分类/分录规则）",
+            "example": false
+          },
+          "forwardEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "正向事件引用（冲销事件必填）",
+            "example": 1
+          },
+          "reverseKeyBField": {
+            "type": "string",
+            "description": "关联键 B 侧字段（冲销事件来源视图列）",
+            "example": "order_no"
+          },
+          "reverseKeyAField": {
+            "type": "string",
+            "description": "关联键 A 侧字段（正向事件来源视图列）",
+            "example": "biz_no"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）",
+            "example": "2026-01-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "创建幂等 ID",
+            "example": "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+          }
+        }
+      },
+      "AccountingEventUpdateRequest": {
+        "type": "object",
+        "description": "会计事件更新命令",
+        "required": [
+          "name",
+          "accountingDateField",
+          "accountingStatusField",
+          "remarkField",
+          "bizNoField",
+          "reverseBaseOriginal",
+          "effectiveFrom",
+          "rowVersion"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "会计事件名称",
+            "example": "付款单成交入账"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "accountingDateField": {
+            "type": "string",
+            "description": "入账日期字段",
+            "example": "trans_date"
+          },
+          "accountingStatusField": {
+            "type": "string",
+            "description": "入账状态字段",
+            "example": "accounting_status"
+          },
+          "remarkField": {
+            "type": "string",
+            "description": "账务信息字段",
+            "example": "remark"
+          },
+          "bizNoField": {
+            "type": "string",
+            "description": "单据编码字段",
+            "example": "biz_no"
+          },
+          "reverseBaseOriginal": {
+            "type": "boolean",
+            "description": "基于原单冲销",
+            "example": false
+          },
+          "forwardEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "正向事件引用（冲销事件必填）"
+          },
+          "reverseKeyBField": {
+            "type": "string",
+            "description": "关联键 B 侧字段"
+          },
+          "reverseKeyAField": {
+            "type": "string",
+            "description": "关联键 A 侧字段"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）",
+            "example": "2026-01-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          }
+        }
+      },
+      "SubEventCreateRequest": {
+        "type": "object",
+        "description": "子事件创建命令",
+        "required": [
+          "name",
+          "primaryKeyField",
+          "bizNoField",
+          "dateField"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "子事件名称（事件内唯一）",
+            "example": "付款单成交-标准"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "primaryKeyField": {
+            "type": "string",
+            "description": "入账基准表主键字段（来源视图列名）",
+            "example": "target_id"
+          },
+          "companyField": {
+            "type": "string",
+            "description": "公司段字段（一期单组织可空）"
+          },
+          "bizNoField": {
+            "type": "string",
+            "description": "单据号字段（来源视图列名）",
+            "example": "biz_no"
+          },
+          "dateField": {
+            "type": "string",
+            "description": "日期字段（来源视图列名）",
+            "example": "trans_date"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32",
+            "description": "显示顺序，缺省 0",
+            "example": 10
+          }
+        }
+      },
+      "SubEventUpdateRequest": {
+        "type": "object",
+        "description": "子事件更新命令",
+        "required": [
+          "name",
+          "primaryKeyField",
+          "bizNoField",
+          "dateField",
+          "displayOrder",
+          "rowVersion"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "子事件名称（事件内唯一）",
+            "example": "付款单成交-标准"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "primaryKeyField": {
+            "type": "string",
+            "description": "入账基准表主键字段",
+            "example": "target_id"
+          },
+          "companyField": {
+            "type": "string",
+            "description": "公司段字段（一期单组织可空）"
+          },
+          "bizNoField": {
+            "type": "string",
+            "description": "单据号字段",
+            "example": "biz_no"
+          },
+          "dateField": {
+            "type": "string",
+            "description": "日期字段",
+            "example": "trans_date"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32",
+            "description": "显示顺序",
+            "example": 10
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          }
+        }
+      },
+      "SubEventResponse": {
+        "type": "object",
+        "description": "会计子事件",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "主键（会计分类按 subEventId 绑定，包 03）",
+            "example": 1
+          },
+          "accountingEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "所属会计事件 ID",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "子事件名称（事件内唯一）",
+            "example": "付款单成交-标准"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "primaryKeyField": {
+            "type": "string",
+            "description": "入账基准表主键字段",
+            "example": "target_id"
+          },
+          "companyField": {
+            "type": "string",
+            "description": "公司段字段（一期单组织可空）"
+          },
+          "bizNoField": {
+            "type": "string",
+            "description": "单据号字段",
+            "example": "biz_no"
+          },
+          "dateField": {
+            "type": "string",
+            "description": "日期字段",
+            "example": "trans_date"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32",
+            "description": "显示顺序",
+            "example": 10
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间（ISO 8601）"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间（ISO 8601）"
+          }
+        }
+      },
+      "AccountingEventResponse": {
+        "type": "object",
+        "description": "会计事件",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "主键",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "description": "编码，全局唯一",
+            "example": "EV-PAY-ORDER"
+          },
+          "name": {
+            "type": "string",
+            "description": "名称",
+            "example": "付款单成交入账"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "eventSourceId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件来源 ID（绑定身份）",
+            "example": 1
+          },
+          "accountingDateField": {
+            "type": "string",
+            "description": "入账日期字段",
+            "example": "trans_date"
+          },
+          "accountingStatusField": {
+            "type": "string",
+            "description": "入账状态字段",
+            "example": "accounting_status"
+          },
+          "remarkField": {
+            "type": "string",
+            "description": "账务信息字段",
+            "example": "remark"
+          },
+          "bizNoField": {
+            "type": "string",
+            "description": "单据编码字段",
+            "example": "biz_no"
+          },
+          "reverseBaseOriginal": {
+            "type": "boolean",
+            "description": "基于原单冲销（true=冲销事件）",
+            "example": false
+          },
+          "forwardEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "正向事件引用",
+            "example": 1
+          },
+          "reverseKeyBField": {
+            "type": "string",
+            "description": "关联键 B 侧字段",
+            "example": "order_no"
+          },
+          "reverseKeyAField": {
+            "type": "string",
+            "description": "关联键 A 侧字段",
+            "example": "biz_no"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：DRAFT/FROZEN/DISABLED",
+            "example": "DRAFT"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间（ISO 8601）"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间（ISO 8601）"
+          },
+          "subEvents": {
+            "type": "array",
+            "description": "子事件列表（随事件整体冻结）",
+            "items": {
+              "$ref": "#/components/schemas/SubEventResponse"
+            }
+          }
+        }
+      },
+      "AccountingEventActionRequest": {
+        "type": "object",
+        "description": "会计事件冻结/解冻命令",
+        "properties": {
+          "operator": {
+            "type": "string",
+            "description": "操作人（当前登录用户，为空时按 system）",
+            "example": "zhangsan"
+          }
+        }
+      },
+      "AccountingEventValidationResponse": {
+        "type": "object",
+        "description": "会计事件校验响应",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "是否全部通过",
+            "example": true
+          },
+          "errors": {
+            "type": "array",
+            "description": "校验错误明细（可直接展示给配置管理员）",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PageResponseAccountingEventResponse": {
+        "type": "object",
+        "description": "分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 1
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据",
+            "items": {
+              "$ref": "#/components/schemas/AccountingEventResponse"
             }
           }
         }
