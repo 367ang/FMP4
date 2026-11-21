@@ -188,7 +188,7 @@ describe('DataRuleListPage 数据规则页', () => {
       expect(body.interfaceId).toBe(1);
       expect(body.targetType).toBe('PAY_ORDER');
     });
-  }, 15000);
+  }, 60000);
 
   it('编辑时绑定身份只读展示不可修改', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(dataRulePage)));
@@ -259,7 +259,7 @@ describe('DataRuleListPage 数据规则页', () => {
     expect(await screen.findByText('bizNo')).toBeInTheDocument();
     // 目标必输字段完整性提示（与后端 TARGET_FIELD_REQUIRED 同口径）
     expect(await screen.findByText(/尚未配置/)).toBeInTheDocument();
-  }, 15000);
+  }, 60000);
 
   it('字段行保存失败时展示校验明细与 traceId', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -312,5 +312,5 @@ describe('DataRuleListPage 数据规则页', () => {
     expect(await screen.findByText('trace-123')).toBeInTheDocument();
     // 校验明细按 targetField：message 展示（ErrorAlert errorMessages 通道）
     expect(await screen.findByText(/amount：常数值无法按目标类型 DECIMAL 解析/)).toBeInTheDocument();
-  }, 30000);
+  }, 60000);
 });

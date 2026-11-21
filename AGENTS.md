@@ -137,6 +137,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 ```bash
 cd server && mvn verify                                  # 单元 + 集成 + ArchUnit 边界测试
 cd web && pnpm lint && pnpm typecheck && pnpm test        # ESLint / 类型检查 / Vitest
+cd web && pnpm audit                                      # 前端依赖漏洞扫描；后端 OWASP 与 CI job 见 README「依赖安全审计」
 ```
 
 `pnpm e2e` 目前是 Playwright 骨架，ATS-1～ATS-5 随 P4/P5 补齐；CI 另跑 `pnpm build`。其余脚本见 `web/package.json`。

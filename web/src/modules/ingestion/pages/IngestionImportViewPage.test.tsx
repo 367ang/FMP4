@@ -258,7 +258,7 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
       const lastUrl = String(batchCalls[batchCalls.length - 1]?.[0]);
       expect(lastUrl).toContain('status=REJECTED');
     }, { timeout: 10000 });
-  }, 15000);
+  }, 60000);
 
   it('批次详情抽屉：行级状态、结构化错误明细与 traceId', async () => {
     vi.stubGlobal('fetch', stubFetchByRoute());

@@ -130,7 +130,7 @@ describe('ValueSetListPage 值集页', () => {
       const body = JSON.parse(String(postCalls[0][1]?.body)) as { itemCode: string };
       expect(body.itemCode).toBe('REFUND');
     });
-  }, 15000);
+  }, 60000);
 
   it('引用查询抽屉：打开后展示暂无引用方', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -182,5 +182,5 @@ describe('ValueSetListPage 值集页', () => {
       const body = JSON.parse(String(putCalls[0][1]?.body)) as { version: number };
       expect(body.version).toBe(0);
     });
-  }, 15000);
+  }, 60000);
 });

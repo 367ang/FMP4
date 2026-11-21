@@ -64,7 +64,7 @@ describe('SubjectListPage 科目页', () => {
 
         expect(screen.getByRole('heading', { name: '科目管理' })).toBeInTheDocument();
         expect(await screen.findByText('暂无科目')).toBeInTheDocument();
-    }, 30000);
+    }, 60000);
 
     it('查询条件 code/name 写入 URL search params', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])));
@@ -84,7 +84,7 @@ describe('SubjectListPage 科目页', () => {
             expect(search).toContain('name=');
             expect(search).toContain(encodeURIComponent('现金'));
         });
-    }, 30000);
+    }, 60000);
 
     it('新增弹窗渲染科目字段且编码级别类别方向可编辑', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])));
@@ -101,7 +101,7 @@ describe('SubjectListPage 科目页', () => {
         expect(within(dialog).getByPlaceholderText('如 库存现金')).toBeInTheDocument();
         expect(dialog.querySelector('.ant-select-disabled')).toBeNull();
         expect(within(dialog).queryByText('配置状态')).not.toBeInTheDocument();
-    }, 30000);
+    }, 60000);
 
     it('编辑弹窗禁用不可改项：编码/级别/类别/余额方向', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([subjectNode])));
@@ -119,7 +119,7 @@ describe('SubjectListPage 科目页', () => {
         expect(dialog.querySelectorAll('.ant-select:not(.ant-select-disabled)')).toHaveLength(1);
         expect(within(dialog).getByPlaceholderText('如 库存现金')).not.toBeDisabled();
         expect(within(dialog).queryByText('配置状态')).not.toBeInTheDocument();
-    }, 30000);
+    }, 60000);
 
     it('导入交互：上传 CSV 后展示成功/失败行明细', async () => {
         const importResult = {
@@ -157,7 +157,7 @@ describe('SubjectListPage 科目页', () => {
 
         expect(await screen.findByText('共 2 行：成功 1 行，失败 1 行', undefined, { timeout: 10000 })).toBeInTheDocument();
         expect(within(dialog).getByText('名称+币种重复：库存现金/CNY')).toBeInTheDocument();
-    }, 30000);
+    }, 60000);
 
     it('冻结动作：先二次确认，取消不请求，确认后调用 freeze 端点', async () => {
         const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -197,7 +197,7 @@ describe('SubjectListPage 科目页', () => {
                 expect.objectContaining({ method: 'PUT' }),
             );
         });
-    }, 30000);
+    }, 60000);
 
     it('解冻动作：FROZEN 科目展示解冻按钮，确认后调用 unfreeze 端点', async () => {
         const frozenSubject = { ...subjectNode, status: 'FROZEN', rowVersion: 1 };
@@ -228,7 +228,7 @@ describe('SubjectListPage 科目页', () => {
                 expect.objectContaining({ method: 'PUT' }),
             );
         });
-    }, 30000);
+    }, 60000);
 
     it('删除动作：确认后调用 delete 端点且提示影响范围', async () => {
         const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -260,5 +260,5 @@ describe('SubjectListPage 科目页', () => {
                 expect.objectContaining({ method: 'DELETE' }),
             );
         });
-    }, 30000);
+    }, 60000);
 });

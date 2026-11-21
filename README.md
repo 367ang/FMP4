@@ -31,11 +31,18 @@ docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env
 
 验证命令：`cd server && mvn verify`；`cd web && pnpm lint && pnpm typecheck && pnpm test`（其余脚本见 `web/package.json`）。
 
+## 依赖安全审计
+
+- 前端：`cd web && pnpm audit`（脚本内显式 `--registry=https://registry.npmjs.org`，npmmirror 不支持 audit 端点，本地与 CI 通用）；发现未修复漏洞即非零退出。
+- 后端：`cd server && mvn -P owasp dependency-check:check -Danalyzer.nvd.enabled=false -Danalyzer.ossindex.enabled=true`（OSS Index 快速模式，阻断阈值 CVSS 9；需纯报告加 `-DfailBuildOnCVSS=11`）；NVD 全量模式去掉两个 `-Danalyzer.*` 参数（无 API key 时下载可能失败/超时）。冷启动一次性成本高：本机实测首次运行 42 分钟（含引擎下载与 ~700MB 本地漏洞库构建），漏洞库就绪后热运行实测 ~13 秒。
+- CI：`dependency-scan` job 与主链并行不阻塞，仅含前端 audit（阻断门禁）。后端 OWASP 暂不入 CI：CI 每次 run 无缓存必然冷启动（实测 42 分钟），远超快速扫描定位，能力以 `server/pom.xml` 的 `owasp` profile 保留、本地显式执行。实测发现：扫描 151 依赖（102 unique）、识别 214 条漏洞记录，CVSS≥9 命中 7 个依赖（kotlin-stdlib / netty-transport / spring-boot / spring-core / spring-security-core / swagger-ui 内嵌 DOMPurify / tomcat-embed-core），默认阈值 9 阻断生效；逐项处置（升级/suppression）待后续安全确认。
+- 当前豁免清单：无（vitest 4.1.12 升级顺带移除 tinypool 依赖链，minimatch 经 `web/pnpm-workspace.yaml` overrides 钉到 `>=11.0.1`）。
+
 ## 目录结构
 
 ```text
 FMP4/
-├── .github/workflows/     # CI 正式流水线（纯 run 实现：backend mvn verify / frontend lint+typecheck+test+build / docker 镜像验证）
+├── .github/workflows/     # CI 正式流水线（纯 run 实现：backend mvn verify / frontend lint+typecheck+test+build / e2e Playwright / docker 镜像验证 / dependency-scan 依赖漏洞扫描）
 ├── .agents/skills/        # 项目技能（npx skills 管理；锁文件 skills-lock.json）
 ├── docs/                  # 文档分类：requirements / design / plan / adr；索引见 docs/README.md
 ├── GLOSSARY.md            # 领域术语表（数据引擎、会计引擎、目标表等精确定义）
