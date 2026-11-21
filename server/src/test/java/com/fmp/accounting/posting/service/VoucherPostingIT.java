@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fmp.accounting.posting.domain.Direction;
 import com.fmp.accounting.posting.domain.EffectiveStatus;
 import com.fmp.accounting.posting.domain.EntryKind;
-import com.fmp.accounting.posting.domain.EntryLineDraft;
 import com.fmp.accounting.posting.domain.ReversalStatus;
 import com.fmp.accounting.posting.domain.ReviewStatus;
 import com.fmp.accounting.posting.domain.SourceType;
@@ -14,17 +13,11 @@ import com.fmp.accounting.posting.domain.VoucherFamily;
 import com.fmp.accounting.posting.domain.VoucherTemplateSnapshot;
 import com.fmp.accounting.posting.infra.VoucherSequenceMapper;
 import com.fmp.accounting.shared.api.BizException;
-import com.fmp.accounting.shared.support.TestDb;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.postgresql.util.PSQLException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,7 +27,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -46,52 +38,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
- * 凭证落库集成测试（P4-07；真实 PostgreSQL，TestDb 直连本地 fmp_dev）。
+ * 凭证落库集成测试（P4-07；真实 PostgreSQL）。
  *
  * <p>S1 级账务验收用例（任务包 07 DoD）：并发编号不重号、借贷平衡数据库约束触发、
  * 红冲行负数放行与普通行正数约束（应用 + 数据库双层）、号码不复用；
  * 另覆盖单记录防重、红冲防重、三态派生与 attrs 快照一致性校验。
- *
- * <p>数据隔离：posting 三表（entry_line / voucher / voucher_sequence）为本任务属主、测试库中可整体清理；
- * subject / target_record / rule_release 沿用 P2 约定以随机前缀隔离、残留无害。
  */
-@SpringBootTest
-class VoucherPostingIT {
-
-    /** 编号族与月份组合专用测试月（远离业务期间，与真实凭证互不干扰） */
-    private static final String TEST_MONTH = "209901";
-    private static final LocalDate TEST_DATE = LocalDate.of(2099, 1, 15);
-    private static final String OPERATOR = "it-core";
+class VoucherPostingIT extends AbstractPostingIT {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-
-    @DynamicPropertySource
-    static void props(DynamicPropertyRegistry r) {
-        // 并发编号用例需 >2 连接，不用 TestDb.apply（其连接池压至 2），数据源指向不变
-        r.add("spring.datasource.url", TestDb::url);
-        r.add("spring.datasource.username", TestDb::username);
-        r.add("spring.datasource.password", TestDb::password);
-        r.add("spring.datasource.hikari.maximum-pool-size", () -> "16");
-        r.add("spring.datasource.hikari.minimum-idle", () -> "2");
-        r.add("fmp.job.worker.enabled", () -> "false");
-        r.add("fmp.job.scheduler.enabled", () -> "false");
-    }
 
     @Autowired
     private VoucherPostingService postingService;
     @Autowired
     private VoucherSequenceMapper sequenceMapper;
     @Autowired
-    private JdbcTemplate jdbc;
-    @Autowired
     private TransactionTemplate transactionTemplate;
-
-    @BeforeEach
-    void clean() {
-        jdbc.update("DELETE FROM entry_line");
-        jdbc.update("DELETE FROM voucher");
-        jdbc.update("DELETE FROM voucher_sequence");
-    }
 
     // ------------------------------------------------------------- 编号（§6.7）
 
@@ -224,7 +186,7 @@ class VoucherPostingIT {
     }
 
     @Test
-    void 红冲行负数放行_借贷负向平衡成立() {
+    void 红冲行负数放行_借贷负向成立() {
         long original = postingService.post(systemDraft(TEST_DATE)).voucherId();
         var draft = new VoucherDraft(SourceType.SYSTEM, VoucherFamily.SYS, EntryKind.REVERSAL,
                 TEST_DATE, "红冲负数凭证", original, null, null, null, null, null, OPERATOR,
@@ -298,6 +260,19 @@ class VoucherPostingIT {
                 .hasMessageContaining("系统分录必须关联目标记录与规则快照");
     }
 
+    // ------------------------------------------------------------- 科目末级（§7.7）
+
+    @Test
+    void 分录科目非末级_数据库触发器拒绝() {
+        insertVoucherHead("SYS-" + TEST_MONTH + "-900004", EntryKind.NORMAL, SourceType.SYSTEM);
+        long voucherId = jdbc.queryForObject(
+                "SELECT id FROM voucher WHERE voucher_no = 'SYS-" + TEST_MONTH + "-900004'", Long.class);
+        long level2Subject = subjectIdWithLevel(2);
+        assertThatThrownBy(() -> insertEntryLine(voucherId, 1, level2Subject, Direction.DEBIT, new BigDecimal("100.00")))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("分录科目必须为末级三级科目");
+    }
+
     // ------------------------------------------------------------- attrs 快照一致性
 
     @Test
@@ -364,138 +339,5 @@ class VoucherPostingIT {
 
         assertThat(seqs).doesNotHaveDuplicates().hasSize(threads);
         assertThat(new TreeSet<>(seqs).last()).isEqualTo(threads);
-    }
-
-    // ------------------------------------------------------------- 夹具
-
-    private VoucherDraft systemDraft(LocalDate date) {
-        return systemDraft(date, VoucherFamily.SYS);
-    }
-
-    private VoucherDraft systemDraft(LocalDate date, VoucherFamily family) {
-        long subjectId = subjectId();
-        long ruleReleaseId = ruleReleaseId();
-        long targetRecordId = targetRecordId();
-        return new VoucherDraft(SourceType.SYSTEM, family, EntryKind.NORMAL, date,
-                "成交凭证 " + uuid(), null, null, null, ruleReleaseId, null, null, OPERATOR,
-                List.of(line(subjectId, Direction.DEBIT, "100.00", targetRecordId, ruleReleaseId),
-                        line(subjectId, Direction.CREDIT, "100.00", targetRecordId, ruleReleaseId)));
-    }
-
-    private VoucherDraft systemDraft(LocalDate date, VoucherFamily family, long targetRecordId, long eventId) {
-        long subjectId = subjectId();
-        long ruleReleaseId = ruleReleaseId();
-        return new VoucherDraft(SourceType.SYSTEM, family, EntryKind.NORMAL, date,
-                "成交凭证 " + uuid(), null, targetRecordId, eventId, ruleReleaseId, null, null, OPERATOR,
-                List.of(line(subjectId, Direction.DEBIT, "100.00", targetRecordId, ruleReleaseId),
-                        line(subjectId, Direction.CREDIT, "100.00", targetRecordId, ruleReleaseId)));
-    }
-
-    /** 手工凭证：MAN 族、行不关联目标记录与规则快照，保存后 PENDING + INACTIVE */
-    private VoucherDraft manualDraft(LocalDate date) {
-        long subjectId = subjectId();
-        return new VoucherDraft(SourceType.MANUAL, VoucherFamily.MAN, EntryKind.NORMAL, date,
-                "手工凭证 " + uuid(), null, null, null, null, null, null, OPERATOR,
-                List.of(line(subjectId, Direction.DEBIT, "100.00"),
-                        line(subjectId, Direction.CREDIT, "100.00")));
-    }
-
-    private VoucherDraft reversalDraft(long original) {
-        long subjectId = subjectId();
-        long ruleReleaseId = ruleReleaseId();
-        return new VoucherDraft(SourceType.SYSTEM, VoucherFamily.SYS, EntryKind.REVERSAL,
-                TEST_DATE, "红冲 " + uuid(), original, null, null, ruleReleaseId, null, null, OPERATOR,
-                List.of(line(subjectId, Direction.DEBIT, "-100.00", targetRecordId(), ruleReleaseId),
-                        line(subjectId, Direction.CREDIT, "-100.00", targetRecordId(), ruleReleaseId)));
-    }
-
-    private EntryLineDraft line(long subjectId, Direction direction, String amount) {
-        return new EntryLineDraft(subjectId, "PT-" + uuid(), "测试科目", direction,
-                new BigDecimal(amount), "CNY", null, null, null);
-    }
-
-    private EntryLineDraft line(long subjectId, Direction direction, String amount,
-                                Long targetRecordId, Long ruleReleaseId) {
-        return new EntryLineDraft(subjectId, "PT-" + uuid(), "测试科目", direction,
-                new BigDecimal(amount), "CNY", targetRecordId, ruleReleaseId, null);
-    }
-
-    private EntryLineDraft line(long subjectId, Direction direction, String amount, Map<String, String> attrs) {
-        return new EntryLineDraft(subjectId, "PT-" + uuid(), "测试科目", direction,
-                new BigDecimal(amount), "CNY", targetRecordId(), ruleReleaseId(), attrs);
-    }
-
-    private EntryLineDraft line(long subjectId, Direction direction, String amount,
-                                long targetRecordId, long ruleReleaseId, Map<String, String> attrs) {
-        return new EntryLineDraft(subjectId, "PT-" + uuid(), "测试科目", direction,
-                new BigDecimal(amount), "CNY", targetRecordId, ruleReleaseId, attrs);
-    }
-
-    private long subjectId() {
-        String code = "PT" + uuid();
-        jdbc.update("""
-                INSERT INTO subject (code, name, level, attribute, balance_direction, currency,
-                                     effective_from, status)
-                VALUES (?, '测试科目', 3, 'ASSET', 'DEBIT', 'CNY', DATE '2026-01-01', 'FROZEN')
-                """, code);
-        return jdbc.queryForObject("SELECT id FROM subject WHERE code = ?", Long.class, code);
-    }
-
-    private long targetRecordId() {
-        String bizNo = "PT-" + uuid();
-        jdbc.update("""
-                INSERT INTO target_record (target_type, biz_no, accounting_date, accounting_status,
-                                           source_line_id, source_record_key, source_version, source_payload_hash)
-                VALUES ('PAY_ORDER', ?, DATE '2099-01-15', 'NEW',
-                        (SELECT min(id) FROM interface_line), ?, 1, ?)
-                """, bizNo, "PAYMENT|PAY_ORDER|" + bizNo, "hash-" + uuid());
-        return jdbc.queryForObject("SELECT id FROM target_record WHERE biz_no = ?", Long.class, bizNo);
-    }
-
-    private long ruleReleaseId() {
-        // 同一配置线 (config_type, config_id) 内 version_no 唯一（uk_rule_release_version），顺序递增
-        jdbc.update("""
-                INSERT INTO rule_release (config_type, config_id, version_no, content_json, content_hash,
-                                          effective_from, operator)
-                SELECT 'accounting_event', 990001, COALESCE(MAX(version_no), 0) + 1,
-                       '{"test": true}', 'it-hash', DATE '2026-01-01', 'it-core'
-                FROM rule_release WHERE config_type = 'accounting_event' AND config_id = 990001
-                """);
-        return jdbc.queryForObject(
-                "SELECT max(release_id) FROM rule_release WHERE config_id = 990001", Long.class);
-    }
-
-    private void insertVoucherHead(String voucherNo, EntryKind entryKind, SourceType sourceType) {
-        jdbc.update("""
-                INSERT INTO voucher (voucher_no, voucher_family, accounting_date, accounting_month,
-                                     review_status, effective_status, reversal_status, source_type, entry_kind, summary, created_by)
-                VALUES (?, 'SYS', DATE '2099-01-15', ?, 'NOT_REQUIRED', 'EFFECTIVE', 'NONE', ?, ?, '直插兜底测试', 'it-core')
-                """, voucherNo, TEST_MONTH, sourceType.name(), entryKind.name());
-    }
-
-    private void insertEntryLine(long voucherId, int lineNo, long subjectId, Direction direction, BigDecimal amount) {
-        long ruleReleaseId = ruleReleaseId();
-        long targetRecordId = targetRecordId();
-        jdbc.update("""
-                INSERT INTO entry_line (voucher_id, line_no, subject_id, subject_code, subject_name,
-                                        direction, amount, currency, target_record_id, rule_release_id)
-                VALUES (?, ?, ?, 'PT-DIRECT', '直插科目', ?, ?, 'CNY', ?, ?)
-                """, voucherId, lineNo, subjectId, direction.name(), amount, targetRecordId, ruleReleaseId);
-    }
-
-    private void insertEntryLineWithoutSource(long voucherId, long subjectId, Direction direction, BigDecimal amount) {
-        jdbc.update("""
-                INSERT INTO entry_line (voucher_id, line_no, subject_id, subject_code, subject_name,
-                                        direction, amount, currency)
-                VALUES (?, 1, ?, 'PT-DIRECT', '直插科目', ?, ?, 'CNY')
-                """, voucherId, subjectId, direction.name(), amount);
-    }
-
-    private static long parseSequence(String voucherNo) {
-        return Long.parseLong(voucherNo.substring(voucherNo.lastIndexOf('-') + 1));
-    }
-
-    private static String uuid() {
-        return UUID.randomUUID().toString().substring(0, 8);
     }
 }
