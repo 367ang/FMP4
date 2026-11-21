@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.posting.infra.VoucherMapper">
+
+    <!-- Voucher 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致；
+         三态与冲销字段为枚举，按 name 存取（数据库列 VARCHAR） -->
+    <resultMap id="voucherMap" type="com.fmp.accounting.posting.domain.Voucher">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="tenant_id" javaType="java.lang.String"/>
+            <arg column="org_id" javaType="java.lang.String"/>
+            <arg column="book_id" javaType="java.lang.String"/>
+            <arg column="voucher_no" javaType="java.lang.String"/>
+            <arg column="voucher_family" javaType="com.fmp.accounting.posting.domain.VoucherFamily"/>
+            <arg column="accounting_date" javaType="java.time.LocalDate"/>
+            <arg column="accounting_month" javaType="java.lang.String"/>
+            <arg column="review_status" javaType="com.fmp.accounting.posting.domain.ReviewStatus"/>
+            <arg column="effective_status" javaType="com.fmp.accounting.posting.domain.EffectiveStatus"/>
+            <arg column="reversal_status" javaType="com.fmp.accounting.posting.domain.ReversalStatus"/>
+            <arg column="source_type" javaType="com.fmp.accounting.posting.domain.SourceType"/>
+            <arg column="target_record_id" javaType="java.lang.Long"/>
+            <arg column="event_id" javaType="java.lang.Long"/>
+            <arg column="rule_release_id" javaType="java.lang.Long"/>
+            <arg column="batch_id" javaType="java.lang.Long"/>
+            <arg column="entry_kind" javaType="com.fmp.accounting.posting.domain.EntryKind"/>
+            <arg column="reversal_of_voucher_id" javaType="java.lang.Long"/>
+            <arg column="summary" javaType="java.lang.String"/>
+            <arg column="created_by" javaType="java.lang.String"/>
+            <arg column="reviewed_by" javaType="java.lang.String"/>
+            <arg column="reviewed_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, tenant_id, org_id, book_id, voucher_no, voucher_family, accounting_date, accounting_month,
+        review_status, effective_status, reversal_status, source_type, target_record_id, event_id,
+        rule_release_id, batch_id, entry_kind, reversal_of_voucher_id, summary, created_by,
+        reviewed_by, reviewed_at, row_version, created_at, updated_at
+    </sql>
+
+    <select id="selectByVoucherNo" resultMap="voucherMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher
+        WHERE voucher_no = #{voucherNo}
+    </select>
+
+    <select id="selectById" resultMap="voucherMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher
+        WHERE id = #{id}
+    </select>
+
+    <!-- 主键由序列生成，插入后由 service 按全局唯一凭证号重查，不回填；
+         tenant/org/book 三列取数据库默认 'default'（一期单组织单账套）；
+         三态初始值由 service 按 sourceType 派生后传入（红线 2 三态分离，组合由 CHECK 固化） -->
+    <insert id="insert" parameterType="com.fmp.accounting.posting.domain.Voucher">
+        INSERT INTO voucher (
+            voucher_no, voucher_family, accounting_date, accounting_month,
+            review_status, effective_status, reversal_status, source_type,
+            target_record_id, event_id, rule_release_id, batch_id,
+            entry_kind, reversal_of_voucher_id, summary, created_by
+        ) VALUES (
+            #{voucherNo},
+            #{voucherFamily},
+            #{accountingDate},
+            #{accountingMonth},
+            #{reviewStatus},
+            #{effectiveStatus},
+            #{reversalStatus},
+            #{sourceType},
+            #{targetRecordId},
+            #{eventId},
+            #{ruleReleaseId},
+            #{batchId},
+            #{entryKind},
+            #{reversalOfVoucherId},
+            #{summary},
+            #{createdBy}
+        )
+    </insert>
+
+</mapper>
