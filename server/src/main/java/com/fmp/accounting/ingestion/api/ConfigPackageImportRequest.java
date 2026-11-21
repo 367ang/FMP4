@@ -80,7 +80,7 @@ public record ConfigPackageImportRequest(
             @NotBlank(message = "interfaceCode 不能为空")
             String interfaceCode,
 
-            @Schema(description = "目标业务类型（一期仅 PAY_ORDER）", requiredMode = Schema.RequiredMode.REQUIRED)
+            @Schema(description = "目标业务类型（以 TargetSpecs 注册为准：PAY_ORDER/PAY_ORDER_CANCEL）", requiredMode = Schema.RequiredMode.REQUIRED)
             @NotBlank(message = "targetType 不能为空")
             String targetType,
 
