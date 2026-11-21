@@ -3,8 +3,11 @@
  *
  * 约定：
  * - 后端在同源部署，经 `credentials: 'include'` 携带 HttpOnly 会话 Cookie。
+ * - login/logout 为写请求，统一携带 `X-XSRF-TOKEN` 头（后端登录/登出 CSRF 豁免已退役，
+ *   cookie + header 机制见 `./csrf.ts`）。
  * - 金额、traceId 等红线字段不在此处出现（登录/会话接口不涉及）。
  */
+import { withCsrfHeaders } from './csrf';
 
 export interface LoginUser {
   id: number;
@@ -39,11 +42,11 @@ async function parseError(resp: Response): Promise<never> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(path, {
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
     ...init,
+    headers: withCsrfHeaders(init?.method ?? 'GET', {
+      'Content-Type': 'application/json',
+      ...((init?.headers as Record<string, string>) ?? {}),
+    }),
   });
   if (!resp.ok) {
     await parseError(resp);
