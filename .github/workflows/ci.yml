@@ -2,7 +2,8 @@
 # 仓库 Actions 权限策略为 "Allow 367ang actions and reusable workflows"（local_only）时，
 # 第三方账户（actions/、pnpm/、docker/）的 action 全部不可用；本流水线不使用任何 uses:，
 # 全部以 run 命令实现，在 local_only 与 all 两种策略下均可运行。
-# 组成：backend（mvn verify）→ frontend（lint/typecheck/test/build）→ docker（镜像构建验证）。
+# 组成：backend（mvn verify）/ frontend（lint/typecheck/test/build）/ e2e（Playwright）
+#       / docker（镜像构建验证）/ dependency-scan（依赖漏洞扫描，不阻塞主链）。
 name: CI
 
 on:
@@ -209,6 +210,52 @@ jobs:
       - name: Build（Vite）
         working-directory: ${{ github.workspace }}/web
         run: pnpm build
+
+  # ------------------------------------------------------- dependency-scan
+  # 依赖漏洞扫描（P3 遗留观察项落地）：与 backend/frontend 并行，不阻塞主链。
+  # pnpm audit 是阻断门禁；web/package.json 的 scripts.audit 显式指定
+  # registry=npmjs（本地 npmmirror 不支持 audit 端点，CI 无 .npmrc 默认即
+  # npmjs，脚本两处通用）。如未来出现必须豁免的漏洞，过滤清单以
+  # README「依赖安全审计」小节为准（同一处来源）。
+  # 后端 OWASP 暂不入 CI：dependency-check 冷启动需构建数百 MB 本地漏洞库，
+  # 每次 CI run 无缓存必然冷启动，超出快速扫描定位（实测见 README）；能力
+  # 以 server/pom.xml 的 owasp profile 保留，本地显式执行。
+  dependency-scan:
+    name: 依赖漏洞扫描（前端 pnpm audit）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout（手写 clone，兼容 local_only）
+        working-directory: /home/runner/work
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          if [ -d "$GITHUB_WORKSPACE/.git" ]; then
+            git -C "$GITHUB_WORKSPACE" fetch --depth 1 origin "$GITHUB_SHA"
+            git -C "$GITHUB_WORKSPACE" checkout --detach --force "$GITHUB_SHA"
+          else
+            git init "$GITHUB_WORKSPACE"
+            git -C "$GITHUB_WORKSPACE" remote add origin \
+              "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            git -C "$GITHUB_WORKSPACE" fetch --depth 1 origin "$GITHUB_SHA"
+            git -C "$GITHUB_WORKSPACE" checkout --detach --force "$GITHUB_SHA"
+          fi
+          git -C "$GITHUB_WORKSPACE" log --oneline -1
+
+      - name: Verify Node 22+
+        run: |
+          echo "node: $(node -v)"
+          node -v | grep -qE '^v(2[2-9]|[3-9][0-9])' || { echo "需要 Node >= 22，实际 $(node -v)"; exit 1; }
+
+      - name: Install pnpm
+        run: npm install -g "pnpm@$PNPM_VERSION"
+
+      - name: Install dependencies（frozen lockfile）
+        working-directory: ${{ github.workspace }}/web
+        run: pnpm install --frozen-lockfile
+
+      - name: 前端依赖审计（pnpm audit，发现未修复漏洞即红）
+        working-directory: ${{ github.workspace }}/web
+        run: pnpm audit
 
   # -------------------------------------------------------------------- e2e
   e2e:
