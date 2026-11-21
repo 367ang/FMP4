@@ -40,6 +40,7 @@ const MENU_ITEMS: MenuProps['items'] = [
     label: '会计引擎',
     children: [
       { key: '/rules', label: '概览' },
+      { key: '/rules/event-sources', label: '事件来源' },
       { key: '/rules/filter-groups', label: '条件组' },
       { key: '/rules/mappings', label: '映射定义' },
     ],
