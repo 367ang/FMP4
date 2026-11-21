@@ -27,6 +27,9 @@
         <archunit.version>1.4.1</archunit.version>
         <minio.version>8.5.17</minio.version>
         <logstash-logback.version>8.1</logstash-logback.version>
+        <!-- OWASP 依赖检查阻断阈值：默认 9（与 S1 阻断级对齐：错账/越权级漏洞才失败）；
+             需纯报告（发现不失败）时传 -DfailBuildOnCVSS=11 覆盖 -->
+        <failBuildOnCVSS>9</failBuildOnCVSS>
     </properties>
 
     <!--
@@ -201,5 +204,30 @@
             </plugin>
         </plugins>
     </build>
+
+    <!--
+      依赖安全扫描（P3 遗留观察项：后端 OWASP 依赖检查）。
+      不绑定任何 lifecycle execution，仅显式触发，常规 mvn verify 零影响：
+        mvn -P owasp dependency-check:check -Danalyzer.nvd.enabled=false -Danalyzer.ossindex.enabled=true
+      （NVD 全量模式去掉两个 -Danalyzer.* 参数，无 API key 时下载可能失败/超时）
+      阻断阈值默认 9（见 properties 注释）；需纯报告时传 -DfailBuildOnCVSS=11 覆盖。
+    -->
+    <profiles>
+        <profile>
+            <id>owasp</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>12.2.2</version>
+                        <configuration>
+                            <failBuildOnCVSS>${failBuildOnCVSS}</failBuildOnCVSS>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>
