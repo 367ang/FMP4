@@ -65,8 +65,8 @@ public class EventSourceService {
     private static final String DRAFT = "DRAFT";
     private static final String FROZEN = "FROZEN";
 
-    /** 基准目标类型值域（一期仅 PAY_ORDER，应用层校验兜底，expand-only 免改约束，V18 先例） */
-    private static final Set<String> TARGET_TYPES = Set.of("PAY_ORDER");
+    /** 基准目标类型值域按目标层注册视图动态放宽（baseView 与 targetType 匹配即放行，expand-only） */
+    private static final String TARGET_TYPE_PREFIX = "v_tgt_";
 
     /** 事件来源冻结快照配置类型 */
     public static final String CONFIG_TYPE_EVENT_SOURCE = "event_source";
@@ -370,11 +370,10 @@ public class EventSourceService {
             throw BizException.badRequest("RULE_EVENT_SOURCE_INVALID_MODE",
                     "sourceMode 须为 TARGET_TABLE/SQL_VIEW 之一：" + sourceMode);
         }
-        if (!TARGET_TYPES.contains(targetType)) {
-            throw BizException.badRequest("RULE_EVENT_SOURCE_INVALID_TARGET_TYPE",
-                    "targetType 一期仅支持 PAY_ORDER：" + targetType);
-        }
-        String expectedView = "v_tgt_" + targetType.toLowerCase(Locale.ROOT);
+        // targetType 值域按目标层注册视图动态放宽（包 04 起含 PAY_ORDER_CANCEL 等）：
+        // 仅要求 baseView 与 targetType 匹配且视图在白名单内（expand-only，免改约束）
+        String normalizedType = targetType == null ? "" : targetType.toLowerCase(Locale.ROOT);
+        String expectedView = TARGET_TYPE_PREFIX + normalizedType;
         if (!expectedView.equalsIgnoreCase(baseView)) {
             throw BizException.badRequest("RULE_EVENT_SOURCE_INVALID_BASE_VIEW",
                     "baseView 须与 target_type 匹配（" + expectedView + "）：" + baseView);

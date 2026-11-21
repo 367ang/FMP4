@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.infra;
 
+import com.fmp.accounting.rule.domain.ViewColumn;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;
@@ -18,4 +19,11 @@ public interface TargetViewWhitelistMapper {
      * 查询目标层全部逻辑视图名（public schema、v_tgt_ 前缀，按名称升序）。
      */
     List<String> selectTargetViews();
+
+    /**
+     * 查询单个逻辑视图的列清单（information_schema.columns，按列定义序）；
+     * 会计事件账务字段映射与冲销事件关联键的存在性/类型相容校验依据（P4-02BE）。
+     */
+    java.util.List<com.fmp.accounting.rule.domain.ViewColumn> selectViewColumns(
+            @org.apache.ibatis.annotations.Param("viewName") String viewName);
 }
