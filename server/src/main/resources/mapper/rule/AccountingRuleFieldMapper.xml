@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.rule.infra.AccountingRuleFieldMapper">
+
+    <resultMap id="accountingRuleFieldMap" type="com.fmp.accounting.rule.domain.AccountingRuleField">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="accounting_rule_id" javaType="java.lang.Long"/>
+            <arg column="voucher_field_code" javaType="java.lang.String"/>
+            <arg column="value_method" javaType="java.lang.String"/>
+            <arg column="source_field" javaType="java.lang.String"/>
+            <arg column="mapping_def_id" javaType="java.lang.Long"/>
+            <arg column="constant_value" javaType="java.lang.String"/>
+            <arg column="symbol" javaType="java.lang.String"/>
+            <arg column="concat_order" javaType="java.lang.Integer"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, accounting_rule_id, voucher_field_code, value_method, source_field, mapping_def_id,
+        constant_value, symbol, concat_order, row_version, created_at, updated_at
+    </sql>
+
+    <select id="selectByRuleId" resultMap="accountingRuleFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_rule_field
+        WHERE accounting_rule_id = #{ruleId}
+        ORDER BY concat_order, id
+    </select>
+
+    <select id="selectById" resultMap="accountingRuleFieldMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_rule_field
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.fmp.accounting.rule.domain.AccountingRuleField">
+        INSERT INTO accounting_rule_field (
+            accounting_rule_id, voucher_field_code, value_method, source_field, mapping_def_id,
+            constant_value, symbol, concat_order
+        ) VALUES (
+            #{accountingRuleId},
+            #{voucherFieldCode},
+            #{valueMethod},
+            #{sourceField},
+            #{mappingDefId,jdbcType=BIGINT},
+            #{constantValue,jdbcType=LONGVARCHAR},
+            #{symbol},
+            #{concatOrder}
+        )
+    </insert>
+
+    <update id="update" parameterType="com.fmp.accounting.rule.domain.AccountingRuleField">
+        UPDATE accounting_rule_field
+        SET voucher_field_code = #{voucherFieldCode},
+            value_method       = #{valueMethod},
+            source_field       = #{sourceField},
+            mapping_def_id     = #{mappingDefId,jdbcType=BIGINT},
+            constant_value     = #{constantValue,jdbcType=LONGVARCHAR},
+            symbol             = #{symbol},
+            concat_order       = #{concatOrder},
+            row_version        = row_version + 1,
+            updated_at         = now()
+        WHERE id = #{id}
+          AND accounting_rule_id = #{accountingRuleId}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM accounting_rule_field
+        WHERE id = #{id}
+          AND accounting_rule_id = #{accountingRuleId}
+    </delete>
+
+    <delete id="deleteByRuleId">
+        DELETE FROM accounting_rule_field
+        WHERE accounting_rule_id = #{ruleId}
+    </delete>
+
+</mapper>
