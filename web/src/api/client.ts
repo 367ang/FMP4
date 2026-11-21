@@ -5,6 +5,7 @@
  * 不手写字段类型。错误体遵循统一约定 {@code code/message/details/traceId}（概要设计 §10.1）。
  */
 import type { components } from './schema';
+import { withCsrfHeaders } from './csrf';
 
 /** 统一错误体（契约 components.schemas.ErrorResponse） */
 export type ErrorResponse = components['schemas']['ErrorResponse'];
@@ -65,7 +66,11 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
 async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
     const response = await fetch(buildUrl(path, options.query), {
         method,
-        headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        // 写请求自动携带 X-XSRF-TOKEN 头（CSRF cookie 机制见 ./csrf.ts），与 Content-Type 合并
+        headers: withCsrfHeaders(
+            method,
+            options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        ),
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         credentials: 'same-origin',
         signal: options.signal,

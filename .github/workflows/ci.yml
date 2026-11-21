@@ -126,6 +126,8 @@ jobs:
       MAPPING_VALIDATE_IT_LOCAL: "true"
       IDEMPOTENCY_IT_LOCAL: "true"
       TRACE_IT_LOCAL: "true"
+      # CSRF 防护链路 IT（cookie 落地 / 缺头 403 / 真实 token 放行 / 登录豁免退役 / 链 1 回归，P3 前端 CSRF 写请求封装）
+      CSRF_IT_LOCAL: "true"
     steps:
       # 替代 actions/checkout：按事件 sha 手写 clone（push/PR/dispatch 统一覆盖）
       - name: Checkout（手写 clone，兼容 local_only）

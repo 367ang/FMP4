@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>未认证访问受保护 API 返回 401；</li>
  *   <li>登出后原会话失效。</li>
  * </ul>
+ *
+ * <p>登录/登出请求经 {@code csrf()} 后处理器携带合法 token：P3 CSRF 收口后登录/登出豁免
+ * 已退役（见 {@link SecurityConfig}），本测试聚焦登录/会话/权限业务回归，CSRF 链路本身
+ * 由 {@link CsrfProtectionIT} 以真实 cookie token 验证。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -84,7 +89,7 @@ class AuthAndAuthorizationTest {
     void 登出后原会话失效() throws Exception {
         Cookie session = loginAndGetSessionCookie("admin", "admin123");
 
-        mvc.perform(post("/api/v1/auth/logout").cookie(session))
+        mvc.perform(post("/api/v1/auth/logout").with(csrf()).cookie(session))
                 .andExpect(status().isNoContent());
 
         // 原会话已失效，访问受保护资源应返回 401
@@ -95,6 +100,7 @@ class AuthAndAuthorizationTest {
     @Test
     void 错误密码返回401() throws Exception {
         mvc.perform(post("/api/v1/auth/login")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin\",\"password\":\"wrong\"}"))
                 .andExpect(status().isUnauthorized())
@@ -104,6 +110,7 @@ class AuthAndAuthorizationTest {
     private org.springframework.test.web.servlet.ResultActions login(String username, String password)
             throws Exception {
         return mvc.perform(post("/api/v1/auth/login")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"))
                 .andExpect(status().isOk());

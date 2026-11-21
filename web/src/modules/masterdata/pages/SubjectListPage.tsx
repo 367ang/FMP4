@@ -23,6 +23,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
+import { withCsrfHeaders } from '@/api/csrf';
 import type { ErrorResponse } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
@@ -76,13 +77,18 @@ function deleteSubject(id: number): Promise<void> {
     return httpClient.delete<void>(`/api/v1/subjects/${id}`);
 }
 
-/** 批量导入：multipart/form-data（httpClient 仅支持 JSON，这里用原生 fetch 组装 FormData） */
+/** 批量导入：multipart/form-data（httpClient 仅支持 JSON，这里用原生 fetch 组装 FormData；CSRF 头注入见 withCsrfHeaders） */
 async function importSubjects(file: File): Promise<SubjectImportResult> {
     const base = import.meta.env.VITE_API_BASE_URL ?? '';
     const url = new URL(base + '/api/v1/subjects/import', window.location.origin).toString();
     const formData = new FormData();
     formData.append('file', file);
-    const response = await fetch(url, { method: 'POST', body: formData, credentials: 'same-origin' });
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: withCsrfHeaders('POST'),
+        body: formData,
+        credentials: 'same-origin',
+    });
     const text = await response.text();
     const body = text ? (JSON.parse(text) as unknown) : undefined;
     if (!response.ok) {
