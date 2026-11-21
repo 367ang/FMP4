@@ -75,7 +75,9 @@ public final class VoucherBalanceValidator {
                 throw BizException.badRequest("POST_ENTRY_AMOUNT_POSITIVE",
                         "普通凭证分录金额必须为正：" + line.subjectCode());
             }
-            if (draft.sourceType() == SourceType.SYSTEM
+            // 来源完整（§7.6-5）：仅 NORMAL 系统分录强制；REVERSAL 分录为复制取反，
+            // 追溯走原冲互链（手工凭证红冲复制手工分录，无目标记录/规则快照，ADR-0005）
+            if (draft.entryKind() == EntryKind.NORMAL && draft.sourceType() == SourceType.SYSTEM
                     && (line.targetRecordId() == null || line.ruleReleaseId() == null)) {
                 throw BizException.badRequest("POST_ENTRY_SOURCE_REQUIRED",
                         "系统分录必须关联目标记录与规则快照：" + line.subjectCode());

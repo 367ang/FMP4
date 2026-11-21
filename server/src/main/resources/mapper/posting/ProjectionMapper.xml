@@ -3,12 +3,20 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.fmp.accounting.posting.infra.ProjectionMapper">
 
-    <!-- 幂等抢占台账（§7.6-6）：冲突时 DO NOTHING 且无 RETURNING 行，返回 null 由 service 判重放 -->
+    <!-- 幂等抢占台账（§7.6-6）：冲突时 DO NOTHING 且无 RETURNING 行，返回 null 由 service 判重放；
+         APPLY 登记固化维度（V32），红冲/回滚按台账维度对冲（红线 6 不重算） -->
     <select id="claim" resultType="java.lang.Long">
-        INSERT INTO projection_ledger (voucher_id, operation)
-        VALUES (#{voucherId}, #{operation})
+        INSERT INTO projection_ledger (voucher_id, operation, dimension_json, dimension_hash)
+        VALUES (#{voucherId}, #{operation}, CAST(#{dimensionJson} AS jsonb), #{dimensionHash})
         ON CONFLICT (voucher_id, operation) DO NOTHING
         RETURNING id
+    </select>
+
+    <!-- 台账维度读取：红冲复制 V1 维度（同维度对冲）、回滚按原凭证维度冲减（§6.4） -->
+    <select id="selectApplyDimension" resultType="java.lang.String">
+        SELECT dimension_json::text
+        FROM projection_ledger
+        WHERE voucher_id = #{voucherId} AND operation = 'APPLY'
     </select>
 
     <select id="hasApply" resultType="boolean">

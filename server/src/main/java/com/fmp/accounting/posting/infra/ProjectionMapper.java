@@ -18,10 +18,21 @@ public interface ProjectionMapper {
 
     /**
      * 幂等抢占投影台账：{@code INSERT ... ON CONFLICT DO NOTHING RETURNING}。
+     * APPLY 登记时固化维度（V32），供红冲/回滚按台账维度对冲（不重算，红线 6）。
      *
      * @return 抢占成功返回台账行 id；返回 null 表示该操作已登记（重放，跳过本次投影）
      */
-    Long claim(@Param("voucherId") Long voucherId, @Param("operation") String operation);
+    Long claim(@Param("voucherId") Long voucherId,
+               @Param("operation") String operation,
+               @Param("dimensionJson") String dimensionJson,
+               @Param("dimensionHash") String dimensionHash);
+
+    /**
+     * 读取凭证 APPLY 台账固化的维度 JSON（红冲/回滚的维度复制来源）。
+     *
+     * @return 维度 JSON 文本；未投影返回 null
+     */
+    String selectApplyDimension(@Param("voucherId") Long voucherId);
 
     /**
      * 凭证是否已有 APPLY 台账（REVERSE 严格对称的前置校验）。

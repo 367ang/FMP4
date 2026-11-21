@@ -3,6 +3,10 @@ package com.fmp.accounting.posting.service;
 import com.fmp.accounting.posting.infra.ProjectionMapper;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.support.CanonicalJson;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +41,10 @@ public class ProjectionService {
 
     private final ProjectionMapper projectionMapper;
 
+    /** 台账维度 JSON 解析（读取自 CanonicalJson 序列化产物，键序确定） */
+    private static final ObjectMapper JSON_MAPPER = JsonMapper.builder().build();
+    private static final TypeReference<Map<String, String>> DIMENSION_TYPE = new TypeReference<>() { };
+
     public ProjectionService(ProjectionMapper projectionMapper) {
         this.projectionMapper = projectionMapper;
     }
@@ -50,8 +58,10 @@ public class ProjectionService {
     @Transactional
     public void apply(Long voucherId, Map<String, String> dimensionValues) {
         requireDimension(dimensionValues);
-        // 幂等抢占（§7.6-6）：抢占失败即重放，只生效一次
-        if (projectionMapper.claim(voucherId, "APPLY") == null) {
+        // 幂等抢占（§7.6-6）：抢占失败即重放，只生效一次；APPLY 登记固化维度（V32）
+        String dimensionJson = CanonicalJson.serialize(dimensionValues);
+        if (projectionMapper.claim(voucherId, "APPLY", dimensionJson,
+                CanonicalJson.sha256Hex(dimensionJson)) == null) {
             return;
         }
         upsert(voucherId, dimensionValues, SIGN_POSITIVE);
@@ -70,7 +80,7 @@ public class ProjectionService {
             throw BizException.conflict("POST_PROJECTION_REVERSE_WITHOUT_APPLY",
                     "凭证尚未正向投影，不得反向冲减：" + voucherId);
         }
-        if (projectionMapper.claim(voucherId, "REVERSE") == null) {
+        if (projectionMapper.claim(voucherId, "REVERSE", null, null) == null) {
             return;
         }
         upsert(voucherId, dimensionValues, SIGN_NEGATIVE);
@@ -93,6 +103,25 @@ public class ProjectionService {
         if (dimensionValues == null || dimensionValues.isEmpty()) {
             throw BizException.badRequest("POST_PROJECTION_DIMENSION_REQUIRED",
                     "投影维度值不能为空（凭证表汇总字段至少一项）");
+        }
+    }
+
+    /**
+     * 读取凭证 APPLY 台账固化的维度值（红冲复制同维度对冲、回滚按原凭证维度冲减，红线 6 不重算）。
+     *
+     * @throws BizException 凭证未投影或台账维度缺失
+     */
+    @Transactional(readOnly = true)
+    public Map<String, String> dimensionOf(Long voucherId) {
+        String json = projectionMapper.selectApplyDimension(voucherId);
+        if (json == null || json.isBlank()) {
+            throw BizException.conflict("POST_PROJECTION_DIMENSION_MISSING",
+                    "凭证 APPLY 台账缺少维度记录：" + voucherId);
+        }
+        try {
+            return JSON_MAPPER.readValue(json, DIMENSION_TYPE);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("台账维度 JSON 解析失败：" + voucherId, e);
         }
     }
 

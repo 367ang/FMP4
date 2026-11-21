@@ -54,6 +54,20 @@
         WHERE id = #{id}
     </select>
 
+    <!-- 原凭证红冲占用 CAS（红线 5）：前置 NORMAL + EFFECTIVE + NONE + row_version，
+         冲突返回 0 行由 service 判定先到先得失败 -->
+    <update id="casReversalStatus">
+        UPDATE voucher
+        SET reversal_status = 'REVERSED',
+            row_version     = row_version + 1,
+            updated_at      = now()
+        WHERE id = #{id}
+          AND entry_kind = 'NORMAL'
+          AND effective_status = 'EFFECTIVE'
+          AND reversal_status = 'NONE'
+          AND row_version = #{rowVersion}
+    </update>
+
     <!-- 主键由序列生成，插入后由 service 按全局唯一凭证号重查，不回填；
          tenant/org/book 三列取数据库默认 'default'（一期单组织单账套）；
          三态初始值由 service 按 sourceType 派生后传入（红线 2 三态分离，组合由 CHECK 固化） -->

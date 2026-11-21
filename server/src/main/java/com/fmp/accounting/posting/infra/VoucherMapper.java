@@ -28,4 +28,12 @@ public interface VoucherMapper {
      * 按主键查询凭证头。
      */
     Optional<Voucher> selectById(@Param("id") Long id);
+
+    /**
+     * 原凭证红冲占用 CAS：reversal_status NONE → REVERSED（红线 5 带前置状态与版本；
+     * 先到先得的 Java 层防线，数据库 uk_voucher_reversal_active 为另一道防线）。
+     *
+     * @return 影响行数（0 表示已被并发红冲或前置状态不匹配，调用方停止）
+     */
+    int casReversalStatus(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
 }

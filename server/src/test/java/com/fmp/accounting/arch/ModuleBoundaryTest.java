@@ -129,7 +129,8 @@ class ModuleBoundaryTest {
             case "masterdata" -> new String[]{"rule"}; // 引用约束：值集删除前查 rule 引用
             case "rule" -> new String[]{"masterdata"}; // 引擎引用主数据
             case "accounting" -> new String[]{"rule", "masterdata", "posting"}; // 规则匹配 + 凭证投影
-            case "posting" -> new String[]{"masterdata"}; // 凭证引用科目
+            // 凭证引用科目 + 红冲/回滚审计留痕（P4-10：AuditService 同事务 append，红线 10）
+            case "posting" -> new String[]{"masterdata", "audit"};
             case "reporting" -> new String[]{"posting"}; // 只读事实与投影
             case "job" -> new String[]{"masterdata", "ingestion", "rule", "accounting", "posting", "reporting"}; // 只编排应用服务
             default -> new String[0];

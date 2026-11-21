@@ -7,6 +7,7 @@ import com.fmp.accounting.posting.domain.SourceType;
 import com.fmp.accounting.posting.domain.VoucherDraft;
 import com.fmp.accounting.posting.domain.VoucherFamily;
 import com.fmp.accounting.shared.support.TestDb;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,19 +48,31 @@ abstract class AbstractPostingIT {
         r.add("spring.datasource.hikari.minimum-idle", () -> "2");
         r.add("fmp.job.worker.enabled", () -> "false");
         r.add("fmp.job.scheduler.enabled", () -> "false");
-        // 共享开发库含并行分支已执行的迁移（如 ingestion 的 V28），本分支文件未合入前忽略缺失记录；
-        // 合并后该模式自然失效（文件到位即不再缺失）
+        // 临时适配：多分支共用本地 PG 时（如并行分支的 V23~V28 已先行执行），本分支无对应文件，
+        // Flyway 校验失败——仅测试上下文忽略缺失记录；CI 全新容器无此场景、无影响；分支合并后自然失效
         r.add("spring.flyway.ignore-migration-patterns", () -> "*:missing");
     }
 
     @BeforeEach
     void cleanPostingTables() {
+        cleanAll();
+    }
+
+    /** 测试后同样清理：posting 属主表 + 本夹具自建批次（voucher.batch_id FK 会挡住 job 模块测试清表） */
+    @AfterEach
+    void cleanAfterPostingTables() {
+        cleanAll();
+    }
+
+    private void cleanAll() {
         jdbc.update("DELETE FROM projection_ledger");
         jdbc.update("DELETE FROM entry_daily_summary");
         jdbc.update("DELETE FROM subject_daily_activity");
         jdbc.update("DELETE FROM entry_line");
         jdbc.update("DELETE FROM voucher");
         jdbc.update("DELETE FROM voucher_sequence");
+        // 本夹具自建的红冲执行批（数据驱动用例）；job 模块其他 job_type 的数据不动
+        jdbc.update("DELETE FROM batch_job WHERE job_type = 'ACCOUNTING_REVERSAL'");
         ensureFixtureInterfaceLine();
     }
 
@@ -149,6 +162,12 @@ abstract class AbstractPostingIT {
     protected EntryLineDraft line(long subjectId, Direction direction, String amount, Map<String, String> attrs) {
         return new EntryLineDraft(subjectId, FIXTURE_SUBJECT_CODE, FIXTURE_SUBJECT_NAME, direction,
                 new BigDecimal(amount), "CNY", targetRecordId(), ruleReleaseId(), attrs);
+    }
+
+    protected EntryLineDraft line(long subjectId, Direction direction, String amount,
+                                  long targetRecordId, long ruleReleaseId, Map<String, String> attrs) {
+        return new EntryLineDraft(subjectId, FIXTURE_SUBJECT_CODE, FIXTURE_SUBJECT_NAME, direction,
+                new BigDecimal(amount), "CNY", targetRecordId, ruleReleaseId, attrs);
     }
 
     protected long subjectId() {
