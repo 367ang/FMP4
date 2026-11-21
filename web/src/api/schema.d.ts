@@ -1431,6 +1431,155 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/event-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询事件来源
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         */
+        get: operations["listEventSources_1"];
+        put?: never;
+        /**
+         * 创建事件来源
+         * @description 一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验（单条 SELECT/表白名单/函数白名单/注释与多语句拒绝）与 EXPLAIN（安全框架 8 项，概要设计 §5.4）；code 全局唯一冲突返回 409；requestId 幂等重放返回首次结果。
+         */
+        post: operations["createEventSource_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询事件来源详情 */
+        get: operations["getEventSource_1"];
+        /**
+         * 更新事件来源
+         * @description 仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；绑定身份不在更新范围；模式二改 SQL 时重新静态校验。
+         */
+        put: operations["updateEventSource_1"];
+        post?: never;
+        /**
+         * 删除事件来源
+         * @description 仅 DRAFT 可删；FROZEN 拒绝（409）。
+         */
+        delete: operations["deleteEventSource_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 冻结前校验（无副作用）
+         * @description 模式一：基准视图白名单 + 筛选组存在；模式二：受限 SQL 全链（静态语法/表白名单/基准视图锚定/EXPLAIN 代价上限/基准表主键列/1:1 不扇出探测）。返回校验明细。
+         */
+        post: operations["validateEventSource_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 样本预览（只读事务，不写正式账）
+         * @description 模式一：基准视图样本行 + 筛选条件内存求值过滤（复用 FilterEvaluator）；模式二：受限 SQL 经只读账号/只读事务/语句超时/行数上限执行，外部参数仅绑定变量。
+         */
+        post: operations["previewEventSource_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 冻结
+         * @description 冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='event_source'，模式二 SQL 文本与 SHA-256 哈希内联 content_json，模式一筛选组树内联 dependency_json）。
+         */
+        post: operations["freezeEventSource_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 解冻
+         * @description 状态 CAS（FROZEN→DRAFT，原地解冻）；冻结内容已由快照保留，历史版本可查。
+         */
+        post: operations["unfreezeEventSource_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询冻结快照版本历史
+         * @description version_no 倒序（最新在前）；快照不可变，历史版本保留可查（账务红线第 4 条）。
+         */
+        get: operations["listEventSourceReleases_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4821,6 +4970,204 @@ export interface components {
              * @example 7f3a9c2e1b
              */
             traceId?: string;
+        };
+        /** @description 事件来源创建命令 */
+        EventSourceCreateRequest: {
+            /**
+             * @description 事件来源编码，全局唯一
+             * @example ES-PAY-ORDER-DEFAULT
+             */
+            code: string;
+            /**
+             * @description 事件来源名称
+             * @example 付款单成交来源
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string;
+            /**
+             * @description 来源模式：TARGET_TABLE 目标表（模式一）/ SQL_VIEW 受限 SQL 视图（模式二）
+             * @example TARGET_TABLE
+             */
+            sourceMode: string;
+            /**
+             * @description 基准目标类型（一期仅 PAY_ORDER）
+             * @example PAY_ORDER
+             */
+            targetType: string;
+            /**
+             * @description 绑定的逻辑视图（须与 targetType 匹配，如 v_tgt_pay_order）
+             * @example v_tgt_pay_order
+             */
+            baseView: string;
+            /**
+             * Format: int64
+             * @description 模式一可选筛选条件组（软引用 rule.filter_group，空 = 全部记录；模式二必须为空）
+             * @example 1
+             */
+            filterGroupId?: number;
+            /** @description 模式二受限 SQL（单条 SELECT；模式一必须为空） */
+            customSql?: string;
+            /**
+             * @description 创建幂等 ID
+             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
+             */
+            requestId: string;
+        };
+        /** @description 事件来源更新命令 */
+        EventSourceUpdateRequest: {
+            /**
+             * @description 事件来源名称
+             * @example 付款单成交来源
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string;
+            /**
+             * Format: int64
+             * @description 模式一筛选条件组（空 = 全部记录；模式二必须为空）
+             * @example 1
+             */
+            filterGroupId?: number;
+            /** @description 模式二受限 SQL（模式一必须为空） */
+            customSql?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号（前置版本不匹配返回 409）
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 事件来源 */
+        EventSourceResponse: {
+            /**
+             * Format: int64
+             * @description 主键（会计事件按 eventSourceId 一对一引用，包 02）
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 编码，全局唯一
+             * @example ES-PAY-ORDER-DEFAULT
+             */
+            code?: string;
+            /**
+             * @description 名称
+             * @example 付款单成交来源
+             */
+            name?: string;
+            /** @description 描述 */
+            description?: string;
+            /**
+             * @description 来源模式：TARGET_TABLE/SQL_VIEW
+             * @example TARGET_TABLE
+             */
+            sourceMode?: string;
+            /**
+             * @description 基准目标类型
+             * @example PAY_ORDER
+             */
+            targetType?: string;
+            /**
+             * @description 绑定的逻辑视图
+             * @example v_tgt_pay_order
+             */
+            baseView?: string;
+            /**
+             * Format: int64
+             * @description 模式一筛选条件组（空 = 全部记录）
+             * @example 1
+             */
+            filterGroupId?: number;
+            /** @description 模式二受限 SQL 文本（模式一为空） */
+            customSql?: string;
+            /**
+             * @description 状态：DRAFT/FROZEN/DISABLED
+             * @example DRAFT
+             */
+            status?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            updatedAt?: string;
+        };
+        /** @description 事件来源样本预览命令 */
+        EventSourcePreviewRequest: {
+            /** @description 绑定变量值（按 SQL 占位符顺序；空 = 无参） */
+            params?: string[];
+            /**
+             * Format: int32
+             * @description 返回行数上限（默认 20，最大 200）
+             * @example 20
+             */
+            maxRows?: number;
+        };
+        /** @description 事件来源样本预览响应 */
+        EventSourcePreviewResponse: {
+            /** @description 列名（模式二冻结前校验据此判断基准表主键列） */
+            columns?: string[];
+            /** @description 样本行（每行为列对应的字符串值，金额十进制文本、日期 yyyy-MM-dd） */
+            rows?: string[][];
+            /**
+             * @description 返回行数达到上限，可能截断
+             * @example false
+             */
+            truncated?: boolean;
+        };
+        /** @description 事件来源冻结/解冻命令 */
+        EventSourceActionRequest: {
+            /**
+             * @description 操作人（当前登录用户，为空时按 system）
+             * @example zhangsan
+             */
+            operator?: string;
+        };
+        /** @description 事件来源校验响应 */
+        EventSourceValidationResponse: {
+            /**
+             * @description 是否全部通过
+             * @example true
+             */
+            valid?: boolean;
+            /** @description 校验错误明细（可直接展示给配置管理员） */
+            errors?: string[];
+        };
+        /** @description 分页响应 */
+        PageResponseEventSourceResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 1
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据 */
+            list?: components["schemas"]["EventSourceResponse"][];
         };
     };
     responses: never;
@@ -11142,6 +11489,669 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listEventSources_1: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 编码模糊过滤
+                 * @example ES-PAY
+                 */
+                code?: string;
+                /**
+                 * @description 名称模糊过滤
+                 * @example 付款
+                 */
+                name?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseEventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validateEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceValidationResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    previewEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourcePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourcePreviewResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 受限 SQL 执行失败（超时/行数上限/白名单外引用等，统一错误体） */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    freezeEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourceActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 冻结前完整性校验未通过（details.errors 明细，统一错误体） */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unfreezeEventSource_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourceActionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listEventSourceReleases_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseResponse"][];
+                };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
             400: {
