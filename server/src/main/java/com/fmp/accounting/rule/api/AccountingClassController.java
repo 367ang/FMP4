@@ -135,6 +135,14 @@ public class AccountingClassController {
 
     // ===== 规则（一行分录） =====
 
+    @Operation(summary = "查询分类分录规则列表",
+            description = "按 display_order、主键升序返回该分类全部规则行（含停用，停用行仅供编辑参考）。")
+    @GetMapping("/accounting-classes/{id}/rules")
+    public List<AccountingRuleResponse> listRules(
+            @Parameter(description = "分类 ID", example = "1") @PathVariable Long id) {
+        return accountingClassService.getClassRules(id);
+    }
+
     @Operation(summary = "新增会计规则（一行分录）",
             description = "分类存在且非停用；编码分类内唯一；筛选组存在（可空）；requestId 幂等。")
     @PostMapping("/accounting-classes/{id}/rules")
@@ -182,6 +190,15 @@ public class AccountingClassController {
     }
 
     // ===== 取值行 =====
+
+    @Operation(summary = "查询规则取值行列表",
+            description = "按 concat_order、主键升序返回该规则的取值行；规则不属于该分类时 404。")
+    @GetMapping("/accounting-classes/{id}/rules/{ruleId}/fields")
+    public List<AccountingRuleFieldResponse> listRuleFields(
+            @Parameter(description = "分类 ID", example = "1") @PathVariable Long id,
+            @Parameter(description = "规则 ID", example = "1") @PathVariable Long ruleId) {
+        return accountingClassService.getRuleFields(id, ruleId);
+    }
 
     @Operation(summary = "新增取值行",
             description = "凭证表字段须存在（不手输）；取值方式与必填项相容（SOURCE_FIELD/MAPPING/CONSTANT）。")

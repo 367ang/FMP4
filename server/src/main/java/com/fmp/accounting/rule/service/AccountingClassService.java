@@ -148,6 +148,16 @@ public class AccountingClassService {
                 .toList();
     }
 
+    /** 按规则查询取值行列表（concat_order、主键升序）——前端分类编辑抽屉加载用（P4-03FE 契约补充） */
+    @Transactional(readOnly = true)
+    public List<AccountingRuleFieldResponse> getRuleFields(Long classId, Long ruleId) {
+        requireClass(classId);
+        requireRule(classId, ruleId);
+        return ruleFieldMapper.selectByRuleId(ruleId).stream()
+                .map(AccountingClassService::toFieldResponse)
+                .toList();
+    }
+
     // ===== 分类创建 =====
 
     /**
