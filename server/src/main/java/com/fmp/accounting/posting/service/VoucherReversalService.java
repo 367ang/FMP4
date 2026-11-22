@@ -63,10 +63,11 @@ import java.util.stream.Collectors;
 public class VoucherReversalService {
 
     /**
-     * 发布快照中「凭证表结构」清单的顶层键（03BE 冻结打包格式；字段行格式已定稿，
-     * 顶层键名若与 03BE 实际打包有出入，对齐时仅需调整本常量与错误提示）。
+     * 发布快照依赖中「凭证表结构」清单的顶层键（03BE 定稿打包格式：
+     * {@code dependency_json.voucherTemplates[{ id, code, name, fields[] }]}，
+     * 仅非冲销事件打包——冲销凭证 V' 的结构取自原凭证 V1（正向事件）的发布快照）。
      */
-    private static final String SNAPSHOT_VOUCHER_TEMPLATE_KEY = "voucher_template";
+    private static final String SNAPSHOT_VOUCHER_TEMPLATE_KEY = "voucherTemplates";
 
     private static final ObjectMapper JSON_MAPPER = JsonMapper.builder().build();
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() { };
@@ -148,27 +149,37 @@ public class VoucherReversalService {
     // ------------------------------------------------------------- 取反与快照
 
     /**
-     * 按原凭证固定 release_id 只读引用凭证表快照，解析字段清单（取反范围）。
+     * 按原凭证固定 release_id 只读引用发布快照依赖，解析凭证表结构字段清单（取反范围）。
+     * 03BE 定稿格式：{@code dependency_json.voucherTemplates} 为模板节点数组
+     * （{@code fields[]} 按 display_order 升序）；同一快照可打包多个模板（多分类），
+     * 字段行取各模板并集——取反只作用于原凭证分录 attrs 中实际出现的 field_code。
      * 手工凭证无发布快照：返回空清单，动态字段全复制、仅分录金额取反。
      */
     private List<VoucherTemplateSnapshot> loadTemplateFields(Long ruleReleaseId) {
         if (ruleReleaseId == null) {
             return List.of();
         }
-        String contentJson = reversalMapper.selectReleaseContentJson(ruleReleaseId);
-        if (contentJson == null || contentJson.isBlank()) {
+        String dependencyJson = reversalMapper.selectReleaseDependencyJson(ruleReleaseId);
+        if (dependencyJson == null || dependencyJson.isBlank()) {
             throw BizException.conflict("POST_REVERSAL_SNAPSHOT_MISSING",
                     "规则发布快照不存在：" + ruleReleaseId);
         }
         try {
-            JsonNode root = JSON_MAPPER.readTree(contentJson);
-            JsonNode fieldsNode = root.get(SNAPSHOT_VOUCHER_TEMPLATE_KEY);
-            if (fieldsNode == null || !fieldsNode.isArray()) {
+            JsonNode root = JSON_MAPPER.readTree(dependencyJson);
+            JsonNode templatesNode = root.get(SNAPSHOT_VOUCHER_TEMPLATE_KEY);
+            if (templatesNode == null || !templatesNode.isArray() || templatesNode.isEmpty()) {
                 throw BizException.conflict("POST_REVERSAL_SNAPSHOT_FIELDS_MISSING",
-                        "发布快照缺少凭证表结构清单（键 " + SNAPSHOT_VOUCHER_TEMPLATE_KEY + "），待与 03BE 打包格式对齐");
+                        "发布快照缺少凭证表结构清单（键 " + SNAPSHOT_VOUCHER_TEMPLATE_KEY + "）：" + ruleReleaseId);
             }
             List<Map<String, Object>> items = new ArrayList<>();
-            fieldsNode.forEach(node -> items.add(JSON_MAPPER.convertValue(node, MAP_TYPE)));
+            for (JsonNode templateNode : templatesNode) {
+                JsonNode fieldsNode = templateNode.get("fields");
+                if (fieldsNode == null || !fieldsNode.isArray()) {
+                    throw BizException.conflict("POST_REVERSAL_SNAPSHOT_FIELDS_MISSING",
+                            "发布快照凭证表节点缺少 fields 清单：" + ruleReleaseId);
+                }
+                fieldsNode.forEach(node -> items.add(JSON_MAPPER.convertValue(node, MAP_TYPE)));
+            }
             return VoucherTemplateSnapshot.parse(items);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("发布快照解析失败：" + ruleReleaseId, e);

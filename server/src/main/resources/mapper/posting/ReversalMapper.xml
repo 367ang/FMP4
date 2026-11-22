@@ -24,6 +24,13 @@
         WHERE release_id = #{releaseId}
     </select>
 
+    <!-- 只读引用发布快照依赖（03BE 定稿：dependency_json.voucherTemplates 为红冲取反范围来源） -->
+    <select id="selectReleaseDependencyJson" resultType="java.lang.String">
+        SELECT dependency_json::text
+        FROM rule_release
+        WHERE release_id = #{releaseId}
+    </select>
+
     <!-- 红冲联动前置状态读取（红冲 CAS 前的语义化校验依据） -->
     <select id="selectTargetRecordStatus" resultType="com.fmp.accounting.posting.domain.TargetRecordStatus">
         SELECT id, accounting_status AS accountingStatus, row_version AS rowVersion
