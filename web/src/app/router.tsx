@@ -24,6 +24,7 @@ const AccountingClassListPage = lazy(() => import('@/modules/rules/pages/Account
 const MappingDefListPage = lazy(() => import('@/modules/rules/pages/MappingDefListPage'));
 const FilterGroupListPage = lazy(() => import('@/modules/rules/pages/FilterGroupListPage'));
 const AccountingPage = lazy(() => import('@/modules/accounting/pages/AccountingPage'));
+const ManualVoucherEntryPage = lazy(() => import('@/modules/accounting/pages/ManualVoucherEntryPage'));
 const ReportsPage = lazy(() => import('@/modules/reports/pages/ReportsPage'));
 const JobsPage = lazy(() => import('@/modules/jobs/pages/JobsPage'));
 
@@ -71,6 +72,7 @@ export const router = createBrowserRouter([
           { path: 'rules/mappings', element: <MappingDefListPage /> },
           { path: 'rules/filter-groups', element: <FilterGroupListPage /> },
           { path: 'accounting', element: <AccountingPage /> },
+          { path: 'accounting/manual-vouchers', element: <ManualVoucherEntryPage /> },
           { path: 'reports', element: <ReportsPage /> },
           { path: 'jobs', element: <JobsPage /> },
         ],

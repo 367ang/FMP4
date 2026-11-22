@@ -51,12 +51,13 @@ function SubEventEditModal({
     if (mode === 'edit' && initial) {
       form.setFieldsValue({
         name: initial.name,
-        description: initial.description,
+        // 契约收紧后响应字段含 null（未设置），表单值域不含 null——统一归一为 undefined
+        description: initial.description ?? undefined,
         primaryKeyField: initial.primaryKeyField,
-        companyField: initial.companyField,
+        companyField: initial.companyField ?? undefined,
         bizNoField: initial.bizNoField,
         dateField: initial.dateField,
-        displayOrder: initial.displayOrder,
+        displayOrder: initial.displayOrder ?? undefined,
       });
     } else {
       form.resetFields();

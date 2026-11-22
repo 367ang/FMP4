@@ -320,9 +320,10 @@ function EventSourceListPage() {
     if (editorState) {
       headForm.setFieldsValue({
         name: editorState.name,
-        description: editorState.description,
+        // 契约收紧后响应字段含 null（未设置），表单值域不含 null——统一归一为 undefined
+        description: editorState.description ?? undefined,
         filterGroupId: editorState.filterGroupId ?? undefined,
-        customSql: editorState.customSql,
+        customSql: editorState.customSql ?? undefined,
       });
     }
   }, [editorState, headForm]);

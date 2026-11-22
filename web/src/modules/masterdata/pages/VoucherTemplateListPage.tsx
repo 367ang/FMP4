@@ -585,11 +585,12 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
       fieldName: field.fieldName,
       fieldType: field.fieldType,
       required: field.required,
-      length: field.length,
-      precision: field.precision,
-      summaryMethod: field.summaryMethod,
+      // 契约收紧后响应字段含 null（未设置），表单值域不含 null——统一归一为 undefined
+      length: field.length ?? undefined,
+      precision: field.precision ?? undefined,
+      summaryMethod: field.summaryMethod ?? undefined,
       reversalFlag: field.reversalFlag,
-      displayOrder: field.displayOrder,
+      displayOrder: field.displayOrder ?? undefined,
     });
   };
 

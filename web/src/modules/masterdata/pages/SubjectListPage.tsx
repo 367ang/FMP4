@@ -714,7 +714,7 @@ function SubjectForm({
               parentId: editing.parentId ?? null,
               code: editing.code,
               name: editing.name,
-              nameEn: editing.nameEn,
+              nameEn: editing.nameEn ?? undefined,
               level: editing.level,
               attribute: editing.attribute,
               balanceDirection: editing.balanceDirection,

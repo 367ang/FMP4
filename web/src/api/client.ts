@@ -78,9 +78,25 @@ async function request<T>(method: string, path: string, options: RequestOptions 
     return parse<T>(response);
 }
 
+/**
+ * multipart 文件上传（临时附件确认流第一步）：不设 Content-Type（由浏览器生成 multipart boundary），
+ * 写请求仍注入 CSRF 头；错误解析与 JSON 路径一致（统一错误体）。
+ */
+async function upload<T>(path: string, form: FormData, options: { signal?: AbortSignal } = {}): Promise<T> {
+    const response = await fetch(buildUrl(path), {
+        method: 'POST',
+        headers: withCsrfHeaders('POST'),
+        body: form,
+        credentials: 'same-origin',
+        signal: options.signal,
+    });
+    return parse<T>(response);
+}
+
 export const httpClient = {
     get: <T>(path: string, options?: RequestOptions) => request<T>('GET', path, options),
     post: <T>(path: string, options?: RequestOptions) => request<T>('POST', path, options),
     put: <T>(path: string, options?: RequestOptions) => request<T>('PUT', path, options),
     delete: <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, options),
+    upload,
 };

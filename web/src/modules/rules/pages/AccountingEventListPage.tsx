@@ -125,13 +125,13 @@ function fetchForwardCandidates(): Promise<AccountingEventPage> {
 }
 
 /** 有效期统一 [effectiveFrom, effectiveTo)，空失效日表示长期有效（概要设计 §5.2） */
-function periodText(row: { effectiveFrom?: string; effectiveTo?: string }): string {
+function periodText(row: { effectiveFrom?: string | null; effectiveTo?: string | null }): string {
   const from = row.effectiveFrom ?? '—';
   const to = row.effectiveTo ? `, ${row.effectiveTo})` : ', ∞)';
   return `[${from}${to}`;
 }
 
-function toRange(row: { effectiveFrom?: string; effectiveTo?: string }): [Dayjs, Dayjs | null] | undefined {
+function toRange(row: { effectiveFrom?: string | null; effectiveTo?: string | null }): [Dayjs, Dayjs | null] | undefined {
   if (!row.effectiveFrom) return undefined;
   return [dayjs(row.effectiveFrom), row.effectiveTo ? dayjs(row.effectiveTo) : null];
 }
@@ -434,7 +434,7 @@ function AccountingEventListPage() {
     if (editorState) {
       headForm.setFieldsValue({
         name: editorState.name,
-        description: editorState.description,
+        description: editorState.description ?? undefined,
         accountingDateField: editorState.accountingDateField,
         accountingStatusField: editorState.accountingStatusField,
         remarkField: editorState.remarkField,
