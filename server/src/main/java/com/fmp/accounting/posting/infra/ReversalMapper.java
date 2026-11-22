@@ -31,11 +31,19 @@ public interface ReversalMapper {
                                  @Param("rowVersion") Integer rowVersion);
 
     /**
-     * 只读引用规则发布快照内容（取反范围凭证表字段清单的来源）。
+     * 只读引用规则发布快照内容。
      *
      * @return content_json 文本；快照不存在返回 null
      */
     String selectReleaseContentJson(@Param("releaseId") Long releaseId);
+
+    /**
+     * 只读引用规则发布快照依赖（取反范围凭证表字段清单的来源——03BE 定稿：
+     * {@code dependency_json.voucherTemplates[{ fields 按 display_order 排序 }]}，仅非冲销事件打包）。
+     *
+     * @return dependency_json 文本；快照不存在返回 null
+     */
+    String selectReleaseDependencyJson(@Param("releaseId") Long releaseId);
 
     /**
      * 目标记录账务状态快照（红冲联动 CAS 的前置状态与版本读取）。
