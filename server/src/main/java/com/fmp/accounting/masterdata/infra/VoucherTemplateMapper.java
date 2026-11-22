@@ -69,4 +69,12 @@ public interface VoucherTemplateMapper {
      * @return 影响行数（0 或 1）
      */
     int deleteById(@Param("id") Long id);
+
+    /**
+     * 冻结 CAS（P2-04 补交付/M4 收口）：前置 status='DRAFT' + row_version 条件更新，
+     * 成功后 FROZEN 且 row_version + 1（账务红线第 5 条；冻结后手工凭证方可引用）。
+     *
+     * @return 影响行数（0 表示版本冲突或非法状态迁移，service 转 409）
+     */
+    int freeze(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
 }

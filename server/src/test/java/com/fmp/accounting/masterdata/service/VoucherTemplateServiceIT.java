@@ -6,6 +6,7 @@ import com.fmp.accounting.masterdata.api.VoucherTemplateCreateRequest;
 import com.fmp.accounting.masterdata.api.VoucherTemplateFieldCreateRequest;
 import com.fmp.accounting.masterdata.api.VoucherTemplateFieldUpdateRequest;
 import com.fmp.accounting.masterdata.api.VoucherTemplateResponse;
+import com.fmp.accounting.masterdata.api.VoucherTemplateStatusRequest;
 import com.fmp.accounting.masterdata.api.VoucherTemplateUpdateRequest;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.support.TestTags;
@@ -174,6 +175,34 @@ class VoucherTemplateServiceIT {
         assertThatThrownBy(() -> voucherTemplateService.update(templateId, new VoucherTemplateUpdateRequest(
                 "TMP_" + randomSuffix(), "过期更新", null,
                 LocalDate.of(2026, 1, 1), null, 0L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_VERSION_CONFLICT");
+    }
+
+    @Test
+    void 冻结端点CAS全链路_重复冻结与版本冲突409() {
+        var created = voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                randomCode(), "冻结端点凭证表", "P2-04 补交付",
+                LocalDate.of(2026, 1, 1), null, requestId()));
+        assertThat(created.status()).isEqualTo("DRAFT");
+
+        // 冻结成功：DRAFT → FROZEN（CAS，row_version + 1）
+        var frozen = voucherTemplateService.freeze(created.id(),
+                new VoucherTemplateStatusRequest(created.rowVersion()));
+        assertThat(frozen.status()).isEqualTo("FROZEN");
+        assertThat(frozen.rowVersion()).isEqualTo(created.rowVersion() + 1);
+
+        // 重复冻结：前置状态不匹配 → 409
+        assertThatThrownBy(() -> voucherTemplateService.freeze(created.id(),
+                new VoucherTemplateStatusRequest(frozen.rowVersion())))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("MD_VOUCHER_TEMPLATE_INVALID_STATUS_TRANSITION");
+
+        // 版本冲突：携带旧版本 → 409
+        assertThatThrownBy(() -> voucherTemplateService.freeze(created.id(),
+                new VoucherTemplateStatusRequest(created.rowVersion())))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_VERSION_CONFLICT");

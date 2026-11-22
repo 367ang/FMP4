@@ -472,6 +472,91 @@
         }
       }
     },
+    "/api/v1/voucher-templates/{id}/freeze": {
+      "put": {
+        "tags": [
+          "voucher-templates"
+        ],
+        "summary": "冻结凭证表",
+        "description": "状态迁移 CAS：DRAFT → FROZEN（rowVersion 前置），影响行数 0 即 409；冻结后内容不可变，手工凭证方可引用该凭证表（P2-04 补交付/M4 收口）；解冻因「被会计事件冻结快照引用」的约束语义未定暂不交付（P5 立项）。",
+        "operationId": "freeze",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "凭证表 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherTemplateStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherTemplateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/voucher-templates/{id}/fields/{fieldId}": {
       "put": {
         "tags": [
@@ -1231,7 +1316,7 @@
         ],
         "summary": "冻结科目",
         "description": "状态迁移 CAS：DRAFT → FROZEN（rowVersion 前置），影响行数 0 即 409；冻结后内容不可变，需解冻后才能修改或删除。",
-        "operationId": "freeze",
+        "operationId": "freeze_1",
         "parameters": [
           {
             "name": "id",
@@ -5730,7 +5815,7 @@
         ],
         "summary": "冻结配置生成不可变快照",
         "description": "对 filter_group/mapping_def 执行冻结：打包 content_json/dependency_json、计算 content_hash，写 rule_release 并 CAS 迁移 status DRAFT→FROZEN；重复冻结返回 409。",
-        "operationId": "freeze_1",
+        "operationId": "freeze_2",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7881,7 +7966,7 @@
         ],
         "summary": "冻结",
         "description": "冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='event_source'，模式二 SQL 文本与 SHA-256 哈希内联）。",
-        "operationId": "freeze_2",
+        "operationId": "freeze_3",
         "parameters": [
           {
             "name": "id",
@@ -9558,7 +9643,7 @@
         ],
         "summary": "冻结",
         "description": "冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='accounting_event'，三属性连同子事件内联，来源视图列元数据与正向事件关键属性内联 dependency_json）。",
-        "operationId": "freeze_3",
+        "operationId": "freeze_4",
         "parameters": [
           {
             "name": "id",
@@ -13265,6 +13350,21 @@
             "example": "2026-11-14T00:30:01+08:00"
           }
         }
+      },
+      "VoucherTemplateStatusRequest": {
+        "type": "object",
+        "description": "凭证表状态动作命令（冻结）",
+        "properties": {
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号：前置版本不匹配返回 409",
+            "example": 0
+          }
+        },
+        "required": [
+          "rowVersion"
+        ]
       },
       "VoucherTemplateFieldUpdateRequest": {
         "type": "object",

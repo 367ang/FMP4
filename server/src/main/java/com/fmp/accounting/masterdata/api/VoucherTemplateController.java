@@ -91,6 +91,17 @@ public class VoucherTemplateController {
 
     // ===== 字段行子资源 =====
 
+    @Operation(summary = "冻结凭证表",
+            description = "状态迁移 CAS：DRAFT → FROZEN（rowVersion 前置），影响行数 0 即 409；"
+                    + "冻结后内容不可变，手工凭证方可引用该凭证表（P2-04 补交付/M4 收口）；"
+                    + "解冻因「被会计事件冻结快照引用」的约束语义未定暂不交付（P5 立项）。")
+    @PutMapping("/{id}/freeze")
+    public VoucherTemplateResponse freeze(
+            @Parameter(description = "凭证表 ID", example = "1") @PathVariable Long id,
+            @Valid @RequestBody VoucherTemplateStatusRequest request) {
+        return voucherTemplateService.freeze(id, request);
+    }
+
     @Operation(summary = "查询凭证表的字段行列表",
             description = "按显示顺序、字段编码升序返回全部字段行。")
     @GetMapping("/{id}/fields")
