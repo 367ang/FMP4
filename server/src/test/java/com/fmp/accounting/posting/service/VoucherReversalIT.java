@@ -42,23 +42,23 @@ class VoucherReversalIT extends AbstractPostingIT {
     // ------------------------------------------------------------- 夹具
 
 
-    /** 带凭证表快照的 rule_release（content_json 顶层键 voucher_template，与 03BE 打包格式对齐） */
-    private long releaseWithContent(String contentJson) {
+    /** 带凭证表快照依赖的 rule_release（dependency_json.voucherTemplates，03BE 定稿打包格式） */
+    private long releaseWithContent(String dependencyJson) {
         jdbc.update("""
-                INSERT INTO rule_release (config_type, config_id, version_no, content_json, content_hash,
-                                          effective_from, operator)
+                INSERT INTO rule_release (config_type, config_id, version_no, content_json, dependency_json,
+                                          content_hash, effective_from, operator)
                 SELECT 'accounting_event', 991001, COALESCE(MAX(version_no), 0) + 1,
-                       CAST(? AS jsonb), 'rev-hash', DATE '2026-01-01', 'it-core'
+                       '{}'::jsonb, CAST(? AS jsonb), 'rev-hash', DATE '2026-01-01', 'it-core'
                 FROM rule_release WHERE config_type = 'accounting_event' AND config_id = 991001
-                """, contentJson);
+                """, dependencyJson);
         return jdbc.queryForObject(
                 "SELECT max(release_id) FROM rule_release WHERE config_id = 991001", Long.class);
     }
 
-    /** 快照：AMT（金额）reversal_flag + SUM 维度；日期字段不取反 */
+    /** 快照依赖：AMT（金额）reversal_flag + SUM 维度；日期字段不取反（fields 按 display_order 升序） */
     private static String snapshotJson(boolean amtReversalFlag) {
         return """
-                {"voucher_template":[{"field_code":"AMT","field_name":"金额","field_type":"DECIMAL","reversal_flag":%s,"summary_method":"SUM","display_order":1},{"field_code":"BIZDAY","field_name":"业务日期","field_type":"DATE","reversal_flag":false,"display_order":2}]}
+                {"voucherTemplates":[{"id":1,"code":"T-FIXTURE","name":"夹具凭证表","fields":[{"field_code":"AMT","field_name":"金额","field_type":"DECIMAL","reversal_flag":%s,"summary_method":"SUM","display_order":1},{"field_code":"BIZDAY","field_name":"业务日期","field_type":"DATE","reversal_flag":false,"display_order":2}]}]}
                 """.formatted(amtReversalFlag).trim();
     }
 
@@ -204,6 +204,9 @@ class VoucherReversalIT extends AbstractPostingIT {
         long releaseId = releaseWithContent(snapshotJson(true));
         long original = postVoucherWithSnapshot(TEST_DATE, releaseId, null);
         markTargetGenerated(original);
+        // 数据驱动侧批次行（V' 落库 batch_id FK 引用；与「数据驱动冲销」用例同款夹具）
+        jdbc.update("INSERT INTO batch_job (job_type, status) VALUES ('ACCOUNTING_REVERSAL', 'RUNNING')");
+        long dataBatchId = jdbc.queryForObject("SELECT max(id) FROM batch_job", Long.class);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -217,18 +220,22 @@ class VoucherReversalIT extends AbstractPostingIT {
                 outcomes.add("MANUAL_FAIL:" + e.getCode());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            } catch (Throwable t) {
+                outcomes.add("MANUAL_EX:" + t.getClass().getSimpleName() + ":" + t.getMessage());
             }
         };
         Runnable dataDriven = () -> {
             try {
                 start.await();
                 outcomes.add("DATA_OK:" + reversalService
-                        .reverse(dataDrivenCommand(original, LocalDate.of(2099, 2, 10), 991002L))
+                        .reverse(dataDrivenCommand(original, LocalDate.of(2099, 2, 10), dataBatchId))
                         .reversalVoucherId());
             } catch (BizException e) {
                 outcomes.add("DATA_FAIL:" + e.getCode());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            } catch (Throwable t) {
+                outcomes.add("DATA_EX:" + t.getClass().getSimpleName() + ":" + t.getMessage());
             }
         };
         pool.submit(manual);
@@ -240,7 +247,7 @@ class VoucherReversalIT extends AbstractPostingIT {
         // 先到先得：恰好一方成功，另一方 409
         assertThat(outcomes).hasSize(2);
         assertThat(outcomes.stream().filter(o -> o.contains("_OK"))).hasSize(1);
-        assertThat(outcomes.stream().filter(o -> o.contains("FAIL")).findFirst().orElse(""))
+        assertThat("outcomes=" + outcomes)
                 .contains("POST_VOUCHER_ALREADY_REVERSED");
         // 有效红冲唯一：V' 仅一张（uk_voucher_reversal_active）
         Integer reversalCount = jdbc.queryForObject(
