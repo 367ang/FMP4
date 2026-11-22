@@ -5,6 +5,7 @@ import com.fmp.accounting.masterdata.api.VoucherTemplateFieldCreateRequest;
 import com.fmp.accounting.masterdata.api.VoucherTemplateFieldResponse;
 import com.fmp.accounting.masterdata.api.VoucherTemplateFieldUpdateRequest;
 import com.fmp.accounting.masterdata.api.VoucherTemplateResponse;
+import com.fmp.accounting.masterdata.api.VoucherTemplateStatusRequest;
 import com.fmp.accounting.masterdata.api.VoucherTemplateUpdateRequest;
 import com.fmp.accounting.masterdata.domain.VoucherTemplate;
 import com.fmp.accounting.masterdata.domain.VoucherTemplateField;
@@ -227,6 +228,29 @@ public class VoucherTemplateService {
     }
 
     // ===== 私有辅助 =====
+
+    /**
+     * 冻结凭证表（P2-04 补交付/M4 收口）：状态迁移 CAS（账务红线第 5 条）——前置 DRAFT +
+     * {@code row_version} 条件更新，成功后 FROZEN 且 {@code row_version + 1}；影响行数 0 即停止——
+     * 先区分版本冲突（409），否则为非法状态迁移（重复冻结、DISABLED→FROZEN 等，409）。
+     * 冻结后手工凭证方可引用（{@code ManualVoucherService} 权威校验要求 FROZEN）；
+     * 解冻因「被会计事件冻结快照引用」的约束语义未定暂不交付（P5 立项，极简口径）。
+     */
+    @Transactional
+    public VoucherTemplateResponse freeze(Long id, VoucherTemplateStatusRequest request) {
+        requireTemplateExists(id);
+        int rows = voucherTemplateMapper.freeze(id, request.rowVersion());
+        if (rows == 0) {
+            var current = requireTemplateExists(id);
+            if (!current.rowVersion().equals(request.rowVersion())) {
+                throw BizException.conflict("MD_VOUCHER_TEMPLATE_VERSION_CONFLICT",
+                        "凭证表已被其他操作更新，请刷新后重试");
+            }
+            throw BizException.conflict("MD_VOUCHER_TEMPLATE_INVALID_STATUS_TRANSITION",
+                    "冻结仅支持 DRAFT → FROZEN，当前状态：" + current.status());
+        }
+        return toResponse(requireTemplateExists(id));
+    }
 
     private VoucherTemplate requireTemplateExists(Long id) {
         return voucherTemplateMapper.selectById(id)

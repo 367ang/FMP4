@@ -106,4 +106,16 @@
         WHERE id = #{id}
     </delete>
 
+    <!-- 冻结 CAS（P2-04 补交付）：前置 status='DRAFT'，成功后 row_version + 1；
+         解冻因「被会计事件冻结快照引用」的约束语义未定暂不交付（P5 立项） -->
+    <update id="freeze">
+        UPDATE voucher_template
+        SET status      = 'FROZEN',
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+          AND status = 'DRAFT'
+    </update>
+
 </mapper>
