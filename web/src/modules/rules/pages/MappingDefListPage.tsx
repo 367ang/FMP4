@@ -616,12 +616,13 @@ function MappingItemDrawer({ mapping, onClose }: { mapping: MappingDefRow | null
     itemForm.setFieldsValue({
       targetField: item.targetField,
       valueMethod: item.valueMethod ?? 'SOURCE',
-      sourceField: item.sourceField,
-      constantValue: item.constantValue,
-      valueSetId: item.valueSetId,
-      symbol: item.symbol,
-      concatOrder: item.concatOrder,
-      displayOrder: item.displayOrder,
+      // 契约收紧后响应字段含 null（行未设置），表单值域不含 null——统一归一为 undefined
+      sourceField: item.sourceField ?? undefined,
+      constantValue: item.constantValue ?? undefined,
+      valueSetId: item.valueSetId ?? undefined,
+      symbol: item.symbol ?? undefined,
+      concatOrder: item.concatOrder ?? undefined,
+      displayOrder: item.displayOrder ?? undefined,
     });
   };
 

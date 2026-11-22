@@ -193,13 +193,13 @@ function fetchFilterGroups(): Promise<FilterGroupPage> {
 }
 
 /** 有效期统一 [effectiveFrom, effectiveTo)，空失效日表示长期有效（概要设计 §5.2） */
-function periodText(row: { effectiveFrom?: string; effectiveTo?: string }): string {
+function periodText(row: { effectiveFrom?: string | null; effectiveTo?: string | null }): string {
   const from = row.effectiveFrom ?? '—';
   const to = row.effectiveTo ? `, ${row.effectiveTo})` : ', ∞)';
   return `[${from}${to}`;
 }
 
-function toRange(row: { effectiveFrom?: string; effectiveTo?: string }): [Dayjs, Dayjs | null] | undefined {
+function toRange(row: { effectiveFrom?: string | null; effectiveTo?: string | null }): [Dayjs, Dayjs | null] | undefined {
   if (!row.effectiveFrom) return undefined;
   return [dayjs(row.effectiveFrom), row.effectiveTo ? dayjs(row.effectiveTo) : null];
 }
@@ -559,7 +559,7 @@ function AccountingClassListPage() {
     if (classRow) {
       headForm.setFieldsValue({
         name: classRow.name,
-        description: classRow.description,
+        description: classRow.description ?? undefined,
         filterGroupId: classRow.filterGroupId ?? undefined,
         effectiveRange: toRange(classRow),
       });
@@ -573,7 +573,7 @@ function AccountingClassListPage() {
       ruleForm.setFieldsValue({
         code: ruleModal.initial.code,
         name: ruleModal.initial.name,
-        description: ruleModal.initial.description,
+        description: ruleModal.initial.description ?? undefined,
         filterGroupId: ruleModal.initial.filterGroupId ?? undefined,
         displayOrder: ruleModal.initial.displayOrder,
         effectiveRange: toRange(ruleModal.initial),

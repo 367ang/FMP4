@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/v1/vouchers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 凭证明细
+         * @description 凭证头全量（三态/冲销标识）+ 冲销双向穿透：冲销凭证返回 originalVoucherNo，原凭证返回 reversalVoucherNo（有效红冲）。
+         */
+        get: operations["detail"];
+        /**
+         * 编辑手工凭证并重提
+         * @description 仅 PENDING/REJECTED 未生效手工凭证可编辑（已生效只能红冲/回滚）；同事务替换分录并复位 PENDING、清驳回原因。
+         */
+        put: operations["edit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/voucher-templates/{id}": {
         parameters: {
             query?: never;
@@ -322,6 +346,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/event-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询事件来源详情 */
+        get: operations["get_4"];
+        /**
+         * 更新事件来源
+         * @description 仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；绑定身份不在更新范围；模式二改 SQL 时重新静态校验。
+         */
+        put: operations["update_5"];
+        post?: never;
+        /**
+         * 删除事件来源
+         * @description 仅 DRAFT 可删；FROZEN 拒绝（409）。
+         */
+        delete: operations["delete_5"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data-rules/{id}": {
         parameters: {
             query?: never;
@@ -330,18 +379,18 @@ export interface paths {
             cookie?: never;
         };
         /** 查询数据规则详情 */
-        get: operations["get_4"];
+        get: operations["get_5"];
         /**
          * 更新数据规则
          * @description 命令携带 rowVersion 乐观锁：前置版本不匹配返回 409；仅 DRAFT 可编辑。绑定身份（interfaceId/targetType）不可变：更新请求不含二者；筛选门控/更新方式等其余内容经发布新版本调整。
          */
-        put: operations["update_5"];
+        put: operations["update_6"];
         post?: never;
         /**
          * 删除数据规则
          * @description 同时删除其全部字段行；仅 DRAFT 可删除；已有发布版本历史（rule_release 快照）的规则不可删除（409 ING_DATA_RULE_HAS_VERSIONS）。
          */
-        delete: operations["delete_5"];
+        delete: operations["delete_6"];
         options?: never;
         head?: never;
         patch?: never;
@@ -371,6 +420,209 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting-events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询会计事件详情（含子事件） */
+        get: operations["get_6"];
+        /**
+         * 更新会计事件
+         * @description 仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；eventSourceId 为绑定身份不在更新范围。
+         */
+        put: operations["update_7"];
+        post?: never;
+        /**
+         * 删除会计事件
+         * @description 仅 DRAFT 可删；FROZEN 拒绝（409）；被冲销事件引用（正向事件）拒绝（409）；先删子事件。
+         */
+        delete: operations["delete_7"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{id}/sub-events/{subEventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 更新子事件
+         * @description 所属事件仅 DRAFT 可编辑；命令携带 rowVersion 乐观锁，冲突 409。
+         */
+        put: operations["updateSubEvent"];
+        post?: never;
+        /**
+         * 删除子事件
+         * @description 所属事件仅 DRAFT 可删除。
+         */
+        delete: operations["deleteSubEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询会计分类详情 */
+        get: operations["get_7"];
+        /**
+         * 更新会计分类
+         * @description 绑定身份（子事件/凭证表）保存后不可更改（BR-C3）；rowVersion 乐观锁冲突 409。
+         */
+        put: operations["update_8"];
+        post?: never;
+        /**
+         * 删除会计分类
+         * @description 级联删规则与取值行（聚合根语义）；历史事件快照自包含不受影响。
+         */
+        delete: operations["delete_8"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 更新会计规则
+         * @description rowVersion 乐观锁冲突 409。
+         */
+        put: operations["updateRule"];
+        post?: never;
+        /**
+         * 删除会计规则
+         * @description 级联删取值行。
+         */
+        delete: operations["deleteRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/fields/{fieldId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 更新取值行
+         * @description rowVersion 乐观锁冲突 409。
+         */
+        put: operations["updateFieldLine"];
+        post?: never;
+        /** 删除取值行 */
+        delete: operations["deleteFieldLine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 凭证列表
+         * @description 服务端分页（page 从 1 起）；筛选：凭证号/日期范围（跨度最多 31 天）/来源类型/凭证种类/三态；系统与手工凭证以 sourceType 区分；红冲/回滚状态为查询层展示口径。
+         */
+        get: operations["page"];
+        put?: never;
+        /**
+         * 保存手工凭证
+         * @description 按凭证表定义逐字段校验 + 借贷平衡（不平整单拒绝「账务不平，保存失败！」）；保存后 PENDING + INACTIVE（可查不进汇总，红线 2）；MAN 族独立编号；临时附件随本事务确认绑定。
+         */
+        post: operations["save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vouchers/{id}/review-reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 驳回
+         * @description 仅改复核状态 PENDING→REJECTED 并记录驳回原因（不产生投影）；可编辑后重提。
+         */
+        post: operations["reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vouchers/{id}/review-approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 复核通过
+         * @description 同一事务：PENDING→APPROVED + INACTIVE→EFFECTIVE（CAS：凭证版本 + 前置状态）+ 投影 APPLY（projection_ledger 幂等，通过只应用一次）；并发复核只有一方成功。
+         */
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vouchers/{id}/reversals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 人工红冲
+         * @description 对有效、未被冲销的 NORMAL 凭证发起红冲：复制原凭证取反生成冲销凭证（立即生效并写负向投影），同一事务完成原冲互链、目标记录 REV_GENERATED + reversal_date 联动与审计留痕。已被冲销/非有效/冲销凭证再次红冲返回 409；红冲日期落取消事实发生期间，跨月不改写原月事实。
+         */
+        post: operations["reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/voucher-templates": {
         parameters: {
             query?: never;
@@ -382,7 +634,7 @@ export interface paths {
          * 分页查询凭证表
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page"];
+        get: operations["page_1"];
         put?: never;
         /**
          * 创建凭证表
@@ -430,7 +682,7 @@ export interface paths {
          * 分页查询值集
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；codeLike 可选模糊过滤。
          */
-        get: operations["page_1"];
+        get: operations["page_2"];
         put?: never;
         /**
          * 创建值集（幂等）
@@ -478,7 +730,7 @@ export interface paths {
          * 分页查询科目（平铺）
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_2"];
+        get: operations["page_3"];
         put?: never;
         /**
          * 新增科目
@@ -602,7 +854,7 @@ export interface paths {
          * 分页查询映射定义
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_3"];
+        get: operations["page_4"];
         put?: never;
         /**
          * 创建映射定义
@@ -670,7 +922,7 @@ export interface paths {
          * 分页查询接口
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_4"];
+        get: operations["page_5"];
         put?: never;
         /**
          * 创建接口
@@ -858,7 +1110,7 @@ export interface paths {
          * 分页查询条件组
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_5"];
+        get: operations["page_6"];
         put?: never;
         /**
          * 创建条件组
@@ -895,6 +1147,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/event-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询事件来源
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         */
+        get: operations["page_7"];
+        put?: never;
+        /**
+         * 创建事件来源
+         * @description 一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验与 EXPLAIN（安全框架 8 项）；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。
+         */
+        post: operations["create_6"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 冻结前校验（无副作用）
+         * @description 模式一：基准视图白名单 + 筛选组存在；模式二：受限 SQL 全链（静态语法/表白名单/基准视图锚定/EXPLAIN 代价上限/基准表主键列/1:1 不扇出探测）。返回校验明细。
+         */
+        post: operations["validate_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 解冻
+         * @description 状态 CAS（FROZEN→DRAFT，原地解冻）；冻结内容已由快照保留，历史版本可查。
+         */
+        post: operations["unfreeze_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 样本预览（只读事务，不写正式账）
+         * @description 模式一：基准视图样本行 + 筛选条件内存求值过滤；模式二：受限 SQL 经只读账号/只读事务/语句超时/行数上限执行，外部参数仅绑定变量。
+         */
+        post: operations["preview_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/event-sources/{id}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 冻结
+         * @description 冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='event_source'，模式二 SQL 文本与 SHA-256 哈希内联）。
+         */
+        post: operations["freeze_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data-rules": {
         parameters: {
             query?: never;
@@ -906,13 +1262,13 @@ export interface paths {
          * 分页查询数据规则
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_6"];
+        get: operations["page_8"];
         put?: never;
         /**
          * 创建数据规则
          * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；绑定接口与目标类型为绑定身份，创建后不可变；code 全局唯一冲突返回 409；绑定接口不存在返回 404、筛选门控条件组不存在返回 422。
          */
-        post: operations["create_6"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -932,7 +1288,7 @@ export interface paths {
          * 校验预览数据规则
          * @description 执行与发布前完全相同的完整性校验（只校验不落库、不迁移状态），返回 valid 与 errors[targetField/rule/message] 完整明细。
          */
-        post: operations["validate_2"];
+        post: operations["validate_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -952,7 +1308,7 @@ export interface paths {
          * 解冻数据规则回草稿
          * @description 状态 CAS 原地迁移 FROZEN→DRAFT 或 DISABLED→DRAFT（停用规则重新编辑的唯一路径），不新建行，历史内容由发布快照保留；未发布/未停用或版本冲突返回 409。
          */
-        post: operations["unfreeze_3"];
+        post: operations["unfreeze_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1032,7 +1388,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["create_7"];
+        post: operations["create_8"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1097,6 +1453,422 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attachments/temp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 上传临时附件
+         * @description 确认流第一步：对象写入私有桶、元数据置 PENDING；凭证保存命令携带 attachmentIds，保存事务内确认绑定（随账务同一提交）；超时未确认（默认 24h）由定时清理兜底。
+         */
+        post: operations["uploadTemp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-rollbacks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 创建回滚批次
+         * @description 错误回滚（GENERATED_ERROR→NEW）/ 财务回滚（GENERATED→ROLLED_BACK 逻辑失效）均为命令参数显式二选一；异步批次执行（202 + batchId），requestId 幂等（重复返回原批次）；逐条前置状态不匹配记跳过并说明原因；REVERSAL 冲销凭证回滚联动恢复原单。
+         */
+        post: operations["create_9"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询会计事件
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         */
+        get: operations["page_9"];
+        put?: never;
+        /**
+         * 创建会计事件
+         * @description 一律 DRAFT；事件与来源一对一（同一来源仅一个事件）；绑定身份一经创建不可变；字段映射须存在于来源视图列；冲销事件须提供正向事件引用与关联键映射；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。
+         */
+        post: operations["create_10"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 冻结前校验（无副作用）
+         * @description 概要设计 §5.3 完整性：来源一对一、账务字段存在于来源视图、子事件非空且字段完整、有效期合法；冲销事件：正向事件引用存在且已冻结且非冲销事件、关联键两侧字段存在于各自逻辑视图且类型相容、无借贷结构校验（复制语义保证结构恒成立）。
+         */
+        post: operations["validate_4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{id}/unfreeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 解冻
+         * @description 状态 CAS（FROZEN→DRAFT，原地解冻）；冻结内容已由快照保留，历史版本可查。
+         */
+        post: operations["unfreeze_5"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{id}/sub-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 新增子事件
+         * @description 所属事件仅 DRAFT 可编辑；名称事件内唯一（冲突 409）；字段映射须存在于来源视图列；公司段字段一期单组织可空。
+         */
+        post: operations["addSubEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{id}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 冻结
+         * @description 冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='accounting_event'，三属性连同子事件内联，来源视图列元数据与正向事件关键属性内联 dependency_json）。
+         */
+        post: operations["freeze_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{eventId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 事件级样本预览（不写正式账）
+         * @description 模拟执行：场景分类命中（FilterEvaluator，零命中/多命中在 errors 明细标注，概要设计 §5.3 执行时记失败不取第一条）→ 命中分类规则取值生成凭证草稿。
+         */
+        post: operations["previewEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-config-packages/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 导入会计侧配置包
+         * @description contentHash 复算不一致按篡改拒绝（422，复算值入 details）；以正向事件编码为整包幂等锚点（已导入时全部对象 SKIPPED 不覆盖，含已冻结版本）；导入顺序凭证表→事件来源→正向事件（分类/分录取值）→事件级冻结→冲销事件（三属性）→冻结；任一步骤失败整体回滚。
+         */
+        post: operations["importPackage_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询会计分类
+         * @description 分页参数 page/pageSize；code/name 可选模糊过滤。
+         */
+        get: operations["page_10"];
+        put?: never;
+        /**
+         * 创建会计分类
+         * @description 事件须存在且非冲销事件（冲销事件不配置分类/分录规则，后端约束）；子事件须属于该事件；绑定身份一经创建不可变；code 全局唯一冲突 409；requestId 幂等。
+         */
+        post: operations["create_11"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 冻结前校验（无副作用）
+         * @description 至少一条非停用规则；凭证表全部必输字段均有取值逻辑（分类规则取值行并集覆盖，概要设计 §5.3）；映射引用有效。
+         */
+        post: operations["validate_5"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 停用/恢复会计分类
+         * @description CAS DRAFT→DISABLED（disable=true）或反向；停用后不被事件级快照内联，历史快照仍可读取。
+         */
+        post: operations["setStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询分类分录规则列表
+         * @description 按 display_order、主键升序返回该分类全部规则行（含停用，停用行仅供编辑参考）。
+         */
+        get: operations["listRules"];
+        put?: never;
+        /**
+         * 新增会计规则（一行分录）
+         * @description 分类存在且非停用；编码分类内唯一；筛选组存在（可空）；requestId 幂等。
+         */
+        post: operations["addRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 停用/恢复会计规则
+         * @description CAS DRAFT→DISABLED 或反向。
+         */
+        post: operations["setRuleStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询规则取值行列表
+         * @description 按 concat_order、主键升序返回该规则的取值行；规则不属于该分类时 404。
+         */
+        get: operations["listRuleFields"];
+        put?: never;
+        /**
+         * 新增取值行
+         * @description 凭证表字段须存在（不手输）；取值方式与必填项相容（SOURCE_FIELD/MAPPING/CONSTANT）。
+         */
+        post: operations["addFieldLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 复制会计规则
+         * @description 名称=原名称+_复制；取值行全复制（PRD §6.4）。
+         */
+        post: operations["copyRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 分类样本预览（不写正式账）
+         * @description 从事件来源基准视图取样，按规则筛选命中生成凭证草稿值（SOURCE_FIELD/MAPPING/CONSTANT + 拼接 + 符号）。
+         */
+        post: operations["preview_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-classes/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 复制会计分类
+         * @description 名称=原名称+_复制；规则与取值行全复制，复制后默认可修改状态（PRD §6.4）。
+         */
+        post: operations["copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 创建执行批
+         * @description 异步创建账务生成批次（202 + batchId）：requestId 幂等（重复返回原批次）；批次固定 release_id（红线 4），执行由 job worker 认领，逐条独立事务失败隔离。批次状态/统计经 GET /api/v1/batch-jobs/{id} 轮询。
+         */
+        post: operations["create_12"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vouchers/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分录明细
+         * @description 科目编码/名称快照、借贷方向、金额（十进制字符串，红冲行为负）、币种与凭证表动态字段。
+         */
+        get: operations["entries"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1343,6 +2115,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/event-sources/{id}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询冻结快照版本历史
+         * @description version_no 倒序（最新在前）；快照不可变，历史版本保留可查（账务红线第 4 条）。
+         */
+        get: operations["releases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data-rules/{id}/versions": {
         parameters: {
             query?: never;
@@ -1370,7 +2162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_5"];
+        get: operations["get_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1411,176 +2203,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/value-sets/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * 删除值集
-         * @description 被引用的值集不可物理删除（409，概要设计 §5.3）；无引用才允许删除，并级联删除其全部值项。
-         */
-        delete: operations["delete_6"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vouchers/{id}/reversals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 人工红冲
-         * @description 对有效、未被冲销的 NORMAL 凭证发起红冲：复制原凭证取反生成冲销凭证（entry_kind=REVERSAL，立即生效并写负向投影），同一事务完成原冲互链、目标记录 REV_GENERATED + reversal_date 联动与审计留痕（ADR-0005 统一冲销凭证）。已被冲销/非有效/冲销凭证再次红冲返回 409；红冲日期落取消事实发生期间，跨月不改写原月事实；对向展示仅在查询层转换。
-         */
-        post: operations["reverseVoucher"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/event-sources": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 分页查询事件来源
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
-         */
-        get: operations["listEventSources_1"];
-        put?: never;
-        /**
-         * 创建事件来源
-         * @description 一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验（单条 SELECT/表白名单/函数白名单/注释与多语句拒绝）与 EXPLAIN（安全框架 8 项，概要设计 §5.4）；code 全局唯一冲突返回 409；requestId 幂等重放返回首次结果。
-         */
-        post: operations["createEventSource_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/event-sources/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 查询事件来源详情 */
-        get: operations["getEventSource_1"];
-        /**
-         * 更新事件来源
-         * @description 仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；绑定身份不在更新范围；模式二改 SQL 时重新静态校验。
-         */
-        put: operations["updateEventSource_1"];
-        post?: never;
-        /**
-         * 删除事件来源
-         * @description 仅 DRAFT 可删；FROZEN 拒绝（409）。
-         */
-        delete: operations["deleteEventSource_1"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/event-sources/{id}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 冻结前校验（无副作用）
-         * @description 模式一：基准视图白名单 + 筛选组存在；模式二：受限 SQL 全链（静态语法/表白名单/基准视图锚定/EXPLAIN 代价上限/基准表主键列/1:1 不扇出探测）。返回校验明细。
-         */
-        post: operations["validateEventSource_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/event-sources/{id}/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 样本预览（只读事务，不写正式账）
-         * @description 模式一：基准视图样本行 + 筛选条件内存求值过滤（复用 FilterEvaluator）；模式二：受限 SQL 经只读账号/只读事务/语句超时/行数上限执行，外部参数仅绑定变量。
-         */
-        post: operations["previewEventSource_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/event-sources/{id}/freeze": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 冻结
-         * @description 冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='event_source'，模式二 SQL 文本与 SHA-256 哈希内联 content_json，模式一筛选组树内联 dependency_json）。
-         */
-        post: operations["freezeEventSource_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/event-sources/{id}/unfreeze": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 解冻
-         * @description 状态 CAS（FROZEN→DRAFT，原地解冻）；冻结内容已由快照保留，历史版本可查。
-         */
-        post: operations["unfreezeEventSource_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/event-sources/{id}/releases": {
+    "/api/v1/accounting-events/{id}/releases": {
         parameters: {
             query?: never;
             header?: never;
@@ -1591,7 +2214,7 @@ export interface paths {
          * 查询冻结快照版本历史
          * @description version_no 倒序（最新在前）；快照不可变，历史版本保留可查（账务红线第 4 条）。
          */
-        get: operations["listEventSourceReleases_1"];
+        get: operations["releases_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1600,7 +2223,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/accounting-events": {
+    "/api/v1/accounting-events/{eventId}/records": {
         parameters: {
             query?: never;
             header?: never;
@@ -1608,16 +2231,72 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页查询会计事件
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * 事件账务列表
+         * @description 按事件 + 日期范围（跨度最多 31 天）+ 可选状态/bizNo 过滤；remark 完整展示；服务端分页。批次统计经 batch_id 组合 GET /api/v1/batch-jobs/{id}。
          */
-        get: operations["listAccountingEvents_1"];
+        get: operations["page_11"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{eventId}/records/{recordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         /**
-         * 创建会计事件
-         * @description 一律 DRAFT；事件与来源一对一（同一来源仅一个事件）；eventSourceId 为绑定身份一经创建不可变；账务字段映射须存在于来源视图列（不手输列名）；冲销事件须提供正向事件引用与关联键映射；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。
+         * 记录详情
+         * @description 目标记录 + 处理历史（accounting_attempt）+ 原单穿透至接口行（E取消：B → 取消接口行）。
          */
-        post: operations["createAccountingEvent_1"];
+        get: operations["detail_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{eventId}/records/{recordId}/source-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 原单穿透至接口行
+         * @description 目标记录来源接口行（接口编码/行号/业务单号/行状态）。
+         */
+        get: operations["sourceLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{eventId}/records/{recordId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 处理历史
+         * @description accounting_attempt 逐条处理历史（append-only，完整 remark 定位失败原因）。
+         */
+        get: operations["attempts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1635,7 +2314,7 @@ export interface paths {
          * 查询会计事件来源逻辑视图的列元数据
          * @description 字段选择走元数据（不手输列名）：返回视图列名与数据类型；视图须在 v_tgt_* 白名单内。
          */
-        get: operations["listAccountingEventViewColumns_1"];
+        get: operations["viewColumns"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1644,432 +2323,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/accounting-events/{id}": {
+    "/api/v1/value-sets/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 查询会计事件详情（含子事件） */
-        get: operations["getAccountingEvent_1"];
-        /**
-         * 更新会计事件
-         * @description 仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；eventSourceId 为绑定身份不在更新范围。
-         */
-        put: operations["updateAccountingEvent_1"];
+        get?: never;
+        put?: never;
         post?: never;
         /**
-         * 删除会计事件
-         * @description 仅 DRAFT 可删；FROZEN 拒绝（409）；被冲销事件引用（正向事件）拒绝（409）；先删子事件。
+         * 删除值集
+         * @description 被引用的值集不可物理删除（409，概要设计 §5.3）；无引用才允许删除，并级联删除其全部值项。
          */
-        delete: operations["deleteAccountingEvent_1"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-events/{id}/sub-events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 新增子事件
-         * @description 所属事件仅 DRAFT 可编辑；名称事件内唯一（冲突 409）；字段映射须存在于来源视图列；公司段字段一期单组织可空。
-         */
-        post: operations["addSubEvent_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-events/{id}/sub-events/{subEventId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 更新子事件
-         * @description 所属事件仅 DRAFT 可编辑；命令携带 rowVersion 乐观锁，冲突 409。
-         */
-        put: operations["updateSubEvent_1"];
-        post?: never;
-        /**
-         * 删除子事件
-         * @description 所属事件仅 DRAFT 可删除。
-         */
-        delete: operations["deleteSubEvent_1"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-events/{id}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 冻结前校验（无副作用）
-         * @description 概要设计 §5.3 完整性：来源一对一、账务字段存在于来源视图、子事件非空且字段完整、有效期合法；冲销事件：正向事件引用存在且已冻结且非冲销事件、关联键两侧字段存在于各自逻辑视图且类型相容、无借贷结构校验（复制语义保证结构恒成立）。
-         */
-        post: operations["validateAccountingEvent_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-events/{id}/freeze": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 冻结
-         * @description 冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='accounting_event'，三属性连同子事件内联，来源视图列元数据与正向事件关键属性内联 dependency_json）。
-         */
-        post: operations["freezeAccountingEvent_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-events/{id}/unfreeze": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 解冻
-         * @description 状态 CAS（FROZEN→DRAFT，原地解冻）；冻结内容已由快照保留，历史版本可查。
-         */
-        post: operations["unfreezeAccountingEvent_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-events/{id}/releases": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查询冻结快照版本历史
-         * @description version_no 倒序（最新在前）；快照不可变，历史版本保留可查（账务红线第 4 条）。
-         */
-        get: operations["listAccountingEventReleases_1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 分页查询会计分类
-         * @description 分页参数 page/pageSize；code/name 可选模糊过滤。
-         */
-        get: operations["listAccountingClasses_1"];
-        put?: never;
-        /**
-         * 创建会计分类
-         * @description 事件须存在且非冲销事件（冲销事件不配置分类/分录规则，后端约束，ADR-0006）；子事件须属于该事件；绑定身份一经创建不可变；code 全局唯一冲突 409；requestId 幂等。
-         */
-        post: operations["createAccountingClass_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 查询会计分类详情 */
-        get: operations["getAccountingClass_1"];
-        /**
-         * 更新会计分类
-         * @description 绑定身份（子事件/凭证表）保存后不可更改（BR-C3）；rowVersion 乐观锁冲突 409。
-         */
-        put: operations["updateAccountingClass_1"];
-        post?: never;
-        /**
-         * 删除会计分类
-         * @description 级联删规则与取值行（聚合根语义）；历史事件快照自包含不受影响。
-         */
-        delete: operations["deleteAccountingClass_1"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 停用/恢复会计分类
-         * @description CAS DRAFT→DISABLED（disable=true）或反向；停用后不被事件级快照内联，历史快照仍可读取。
-         */
-        post: operations["setAccountingClassStatus_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/copy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 复制会计分类
-         * @description 名称=原名称+_复制；规则与取值行全复制，复制后默认可修改状态（PRD §6.4）。
-         */
-        post: operations["copyAccountingClass_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 冻结前校验（无副作用）
-         * @description 至少一条非停用规则；凭证表全部必输字段均有取值逻辑（分类规则取值行并集覆盖，概要设计 §5.3）；映射引用有效。
-         */
-        post: operations["validateAccountingClass_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 分类样本预览（不写正式账）
-         * @description 从事件来源基准视图取样，按规则筛选命中生成凭证草稿值（SOURCE_FIELD/MAPPING/CONSTANT + 拼接 + 符号）。
-         */
-        post: operations["previewAccountingClass_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-events/{eventId}/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 事件级样本预览（不写正式账）
-         * @description 模拟执行：场景分类命中（FilterEvaluator，零命中/多命中在 errors 明细标注，概要设计 §5.3 执行时记失败不取第一条）→ 命中分类规则取值生成凭证草稿。
-         */
-        post: operations["previewEventClasses_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/rules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查询分类分录规则列表
-         * @description 按 display_order、主键升序返回该分类全部规则行（含停用，停用行仅供编辑参考）。
-         */
-        get: operations["listClassRules"];
-        put?: never;
-        /**
-         * 新增会计规则（一行分录）
-         * @description 分类存在且非停用；编码分类内唯一；筛选组存在（可空）；requestId 幂等。
-         */
-        post: operations["addAccountingRule_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/rules/{ruleId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 更新会计规则
-         * @description rowVersion 乐观锁冲突 409。
-         */
-        put: operations["updateAccountingRule_1"];
-        post?: never;
-        /**
-         * 删除会计规则
-         * @description 级联删取值行。
-         */
-        delete: operations["deleteAccountingRule_1"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/rules/{ruleId}/copy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 复制会计规则
-         * @description 名称=原名称+_复制；取值行全复制（PRD §6.4）。
-         */
-        post: operations["copyAccountingRule_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/rules/{ruleId}/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 停用/恢复会计规则
-         * @description CAS DRAFT→DISABLED 或反向。
-         */
-        post: operations["setAccountingRuleStatus_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/rules/{ruleId}/fields": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查询规则取值行列表
-         * @description 按 concat_order、主键升序返回该规则的取值行；规则不属于该分类时 404。
-         */
-        get: operations["listRuleFields"];
-        put?: never;
-        /**
-         * 新增取值行
-         * @description 凭证表字段须存在（不手输）；取值方式与必填项相容（SOURCE_FIELD/MAPPING/CONSTANT）。
-         */
-        post: operations["addAccountingRuleField_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/accounting-classes/{id}/rules/{ruleId}/fields/{fieldId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 更新取值行
-         * @description rowVersion 乐观锁冲突 409。
-         */
-        put: operations["updateAccountingRuleField_1"];
-        post?: never;
-        /** 删除取值行 */
-        delete: operations["deleteAccountingRuleField_1"];
+        delete: operations["delete_9"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2079,6 +2347,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ManualLineRequest: {
+            subjectCode: string;
+            direction: string;
+            /** @description 金额（十进制字符串，NUMERIC(28,2)，恒正，方向由 direction 承载） */
+            amount: string;
+            summary?: string;
+            extraAttrs?: {
+                [key: string]: string;
+            };
+        };
+        ManualVoucherSaveRequest: {
+            /** Format: int64 */
+            voucherTemplateId: number;
+            /** Format: date */
+            accountingDate: string;
+            summary: string;
+            currency?: string;
+            lines: components["schemas"]["ManualLineRequest"][];
+            attachmentIds?: number[];
+            requestId: string;
+        };
+        ManualVoucherResponse: {
+            /** Format: int64 */
+            voucherId?: number;
+            voucherNo?: string;
+            reviewStatus?: string;
+        };
         /** @description 凭证表更新命令 */
         VoucherTemplateUpdateRequest: {
             /**
@@ -2095,7 +2390,7 @@ export interface components {
              * @description 描述（补充性说明）
              * @example 付款业务记账凭证
              */
-            description?: string;
+            description?: string | null;
             /**
              * Format: date
              * @description 生效日期（含当日，yyyy-MM-dd）
@@ -2107,7 +2402,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：原样携带当前值，冲突返回 409
@@ -2134,7 +2429,7 @@ export interface components {
              */
             name?: string;
             /** @description 描述 */
-            description?: string;
+            description?: string | null;
             /**
              * @description 配置状态：DRAFT/FROZEN/DISABLED
              * @example DRAFT
@@ -2151,7 +2446,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：更新时原样携带，冲突返回 409
@@ -2198,18 +2493,18 @@ export interface components {
              * @description 字段长度（仅 CHAR 有意义）
              * @example 150
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数（仅 DECIMAL 有意义）
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
             /**
              * @description 汇总方式：如 SUM（累加）/ NONE（分组/不汇总）
              * @example SUM
              */
-            summaryMethod?: string;
+            summaryMethod?: string | null;
             /**
              * @description 反冲标识（逆向账取相反数），缺省 false
              * @example false
@@ -2267,18 +2562,18 @@ export interface components {
              * @description 字段长度
              * @example 150
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
             /**
              * @description 汇总方式
              * @example SUM
              */
-            summaryMethod?: string;
+            summaryMethod?: string | null;
             /**
              * @description 反冲标识
              * @example false
@@ -2337,13 +2632,13 @@ export interface components {
              * @description 生效日期（含当日，yyyy-MM-dd）
              * @example 2026-01-01
              */
-            effectiveFrom?: string;
+            effectiveFrom?: string | null;
             /**
              * Format: date
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int32
              * @description 乐观锁版本号：原样携带当前值，冲突返回 409
@@ -2391,13 +2686,13 @@ export interface components {
              * @description 生效日期（含当日）
              * @example 2026-01-01
              */
-            effectiveFrom?: string;
+            effectiveFrom?: string | null;
             /**
              * Format: date
              * @description 失效日期（不含当日，空表示长期有效）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int32
              * @description 乐观锁版本号
@@ -2445,7 +2740,7 @@ export interface components {
              */
             name?: string;
             /** @description 描述 */
-            description?: string;
+            description?: string | null;
             /**
              * @description 定义类型：FREE/SIMILAR/STRUCTURED
              * @example FREE
@@ -2456,13 +2751,13 @@ export interface components {
              * @description 生效日期（含当日）
              * @example 2026-01-01
              */
-            effectiveFrom?: string;
+            effectiveFrom?: string | null;
             /**
              * Format: date
              * @description 失效日期（不含当日，空表示长期有效）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int32
              * @description 乐观锁版本号：更新时原样携带，冲突返回 409
@@ -2495,7 +2790,7 @@ export interface components {
              */
             name: string;
             /** @description 英文名称 */
-            nameEn?: string;
+            nameEn?: string | null;
             /**
              * Format: int32
              * @description 科目级别：1/2/3（不可修改）
@@ -2528,9 +2823,9 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /** @description 说明 */
-            remark?: string;
+            remark?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：原样携带当前值，冲突返回 409
@@ -2551,7 +2846,7 @@ export interface components {
              * @description 上级科目 ID，NULL 表示一级科目
              * @example 1
              */
-            parentId?: number;
+            parentId?: number | null;
             /**
              * @description 科目编码
              * @example 1001
@@ -2563,7 +2858,7 @@ export interface components {
              */
             name?: string;
             /** @description 英文名称 */
-            nameEn?: string;
+            nameEn?: string | null;
             /**
              * Format: int32
              * @description 科目级别：1/2/3
@@ -2601,9 +2896,9 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /** @description 说明 */
-            remark?: string;
+            remark?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号
@@ -2655,7 +2950,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：原样携带当前值，冲突返回 409
@@ -2697,7 +2992,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：更新时原样携带，冲突返回 409
@@ -2733,29 +3028,29 @@ export interface components {
              * @description 来源字段名（取值方式为 SOURCE/CONCAT 时必填）
              * @example pay_amount
              */
-            sourceField?: string;
+            sourceField?: string | null;
             /**
              * @description 常数值（取值方式为 CONSTANT 时必填）
              * @example CNY
              */
-            constantValue?: string;
+            constantValue?: string | null;
             /**
              * Format: int64
              * @description 值集 ID（取值方式为 VALUESET 时必填，引用 value_set(id)）
              * @example 1
              */
-            valueSetId?: number;
+            valueSetId?: number | null;
             /**
              * @description 符号（如 +/×/拼接符，预留）
              * @example +
              */
-            symbol?: string;
+            symbol?: string | null;
             /**
              * Format: int32
              * @description 拼接顺序（取值方式为 CONCAT 时必填）
              * @example 1
              */
-            concatOrder?: number;
+            concatOrder?: number | null;
             /**
              * Format: int32
              * @description 显示顺序，缺省沿用原值
@@ -2797,29 +3092,29 @@ export interface components {
              * @description 来源字段名
              * @example pay_amount
              */
-            sourceField?: string;
+            sourceField?: string | null;
             /**
              * @description 常数值
              * @example CNY
              */
-            constantValue?: string;
+            constantValue?: string | null;
             /**
              * Format: int64
              * @description 值集 ID（引用 value_set(id)）
              * @example 1
              */
-            valueSetId?: number;
+            valueSetId?: number | null;
             /**
              * @description 符号（预留）
              * @example +
              */
-            symbol?: string;
+            symbol?: string | null;
             /**
              * Format: int32
              * @description 拼接顺序
              * @example 1
              */
-            concatOrder?: number;
+            concatOrder?: number | null;
             /**
              * Format: int32
              * @description 显示顺序
@@ -2861,7 +3156,7 @@ export interface components {
              * @description 描述（补充性说明）
              * @example 付款业务上游接入接口
              */
-            description?: string;
+            description?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：原样携带当前值，冲突返回 409
@@ -2888,7 +3183,7 @@ export interface components {
              */
             name?: string;
             /** @description 描述 */
-            description?: string;
+            description?: string | null;
             /**
              * @description 配置状态：DRAFT/FROZEN/DISABLED（FROZEN 语义为已发布）
              * @example DRAFT
@@ -2945,18 +3240,18 @@ export interface components {
              * @description 字段长度（仅 CHAR/NUMBER 有意义）
              * @example 64
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数（仅 DECIMAL 有意义）
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
             /**
              * @description 枚举值集编码（引用 value_set.code，仅 CHAR 类型可配置）
              * @example PAY_DIRECTION
              */
-            valueSetCode?: string;
+            valueSetCode?: string | null;
             /**
              * @description 是否参与业务唯一键（source_record_key 组合）
              * @example true
@@ -2967,7 +3262,7 @@ export interface components {
              * @description 业务唯一键序号：参与组合时按升序拼接（1 起），不参与时须为空
              * @example 1
              */
-            uniqueKeyOrder?: number;
+            uniqueKeyOrder?: number | null;
             /**
              * Format: int32
              * @description 显示顺序
@@ -3025,18 +3320,18 @@ export interface components {
              * @description 字段长度
              * @example 64
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
             /**
              * @description 枚举值集编码
              * @example PAY_DIRECTION
              */
-            valueSetCode?: string;
+            valueSetCode?: string | null;
             /**
              * @description 是否参与业务唯一键
              * @example true
@@ -3047,7 +3342,7 @@ export interface components {
              * @description 业务唯一键序号
              * @example 1
              */
-            uniqueKeyOrder?: number;
+            uniqueKeyOrder?: number | null;
             /**
              * Format: int32
              * @description 显示顺序
@@ -3095,7 +3390,7 @@ export interface components {
              * @description 父条件组 ID（空表示顶层，支持组嵌套；不能指向自身）
              * @example 1
              */
-            parentGroupId?: number;
+            parentGroupId?: number | null;
             /**
              * Format: date
              * @description 生效日期（含当日，yyyy-MM-dd）
@@ -3107,7 +3402,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：原样携带当前值，冲突返回 409
@@ -3143,7 +3438,7 @@ export interface components {
              * @description 父条件组 ID（空表示顶层）
              * @example 1
              */
-            parentGroupId?: number;
+            parentGroupId?: number | null;
             /**
              * @description 配置状态：DRAFT/FROZEN/DISABLED
              * @example DRAFT
@@ -3160,7 +3455,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号：更新时原样携带，冲突返回 409
@@ -3194,9 +3489,9 @@ export interface components {
             operator: string;
             /**
              * @description 条件值：BETWEEN 两值以半角逗号分隔；IN 逗号分隔多值；IS_NULL/NOT_NULL 时忽略
-             * @example 100
+             * @example 100.00
              */
-            value?: string;
+            value?: string | null;
             /**
              * Format: int32
              * @description 显示顺序，缺省沿用原值
@@ -3236,9 +3531,9 @@ export interface components {
             operator?: string;
             /**
              * @description 条件值
-             * @example 100
+             * @example 100.00
              */
-            value?: string;
+            value?: string | null;
             /**
              * Format: int32
              * @description 显示顺序
@@ -3264,6 +3559,100 @@ export interface components {
              */
             updatedAt?: string;
         };
+        /** @description 事件来源更新命令 */
+        EventSourceUpdateRequest: {
+            /**
+             * @description 事件来源名称
+             * @example 付款单成交来源
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 模式一筛选条件组（空 = 全部记录；模式二必须为空）
+             * @example 1
+             */
+            filterGroupId?: number | null;
+            /** @description 模式二受限 SQL（模式一必须为空） */
+            customSql?: string | null;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号（前置版本不匹配返回 409）
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 事件来源 */
+        EventSourceResponse: {
+            /**
+             * Format: int64
+             * @description 主键（会计事件按 eventSourceId 一对一引用，包 02）
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 编码，全局唯一
+             * @example ES-PAY-ORDER-DEFAULT
+             */
+            code?: string;
+            /**
+             * @description 名称
+             * @example 付款单成交来源
+             */
+            name?: string;
+            /**
+             * @description 描述
+             * @example 付款单成交数据（目标表模式）
+             */
+            description?: string | null;
+            /**
+             * @description 来源模式：TARGET_TABLE/SQL_VIEW
+             * @example TARGET_TABLE
+             */
+            sourceMode?: string;
+            /**
+             * @description 基准目标类型
+             * @example PAY_ORDER
+             */
+            targetType?: string;
+            /**
+             * @description 绑定的逻辑视图
+             * @example v_tgt_pay_order
+             */
+            baseView?: string;
+            /**
+             * Format: int64
+             * @description 模式一筛选条件组（空 = 全部记录）
+             * @example 1
+             */
+            filterGroupId?: number | null;
+            /** @description 模式二受限 SQL 文本（模式一为空） */
+            customSql?: string | null;
+            /**
+             * @description 状态：DRAFT/FROZEN/DISABLED
+             * @example DRAFT
+             */
+            status?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            updatedAt?: string;
+        };
         /** @description 数据规则更新命令 */
         DataRuleUpdateRequest: {
             /**
@@ -3277,13 +3666,13 @@ export interface components {
              */
             name: string;
             /** @description 描述（补充性说明） */
-            description?: string;
+            description?: string | null;
             /**
              * Format: int64
              * @description 记录级筛选门控条件组 ID（可空=不过滤，可经新版本调整）
              * @example 1
              */
-            filterGroupId?: number;
+            filterGroupId?: number | null;
             /**
              * @description 记录级插入/更新方式：目标已有同键记录且状态为 NEW 时是否按规则更新
              * @example false
@@ -3315,7 +3704,7 @@ export interface components {
              */
             name?: string;
             /** @description 描述 */
-            description?: string;
+            description?: string | null;
             /**
              * Format: int64
              * @description 绑定接口 ID（绑定身份，创建后不可变）
@@ -3323,7 +3712,7 @@ export interface components {
              */
             interfaceId?: number;
             /**
-             * @description 目标业务类型（一期仅 PAY_ORDER）
+             * @description 目标业务类型（以 TargetSpecs 注册为准）
              * @example PAY_ORDER
              */
             targetType?: string;
@@ -3332,7 +3721,7 @@ export interface components {
              * @description 记录级筛选门控条件组 ID（空=不过滤）
              * @example 1
              */
-            filterGroupId?: number;
+            filterGroupId?: number | null;
             /**
              * @description 插入/更新方式：目标已有同键记录且状态为 NEW 时是否按规则更新
              * @example false
@@ -3365,7 +3754,7 @@ export interface components {
         /** @description 数据规则字段行更新命令 */
         DataRuleFieldUpdateRequest: {
             /**
-             * @description 目标字段编码（候选来自 filter_field_meta 中 v_tgt_pay_order 暴露的字段，同规则内唯一）
+             * @description 目标字段编码（候选来自 filter_field_meta 白名单且在绑定目标类型可写面内，同规则内唯一）
              * @example amount
              */
             targetField: string;
@@ -3378,18 +3767,18 @@ export interface components {
              * @description 来源字段编码（sourceType=SOURCE_FIELD 时必填）
              * @example bizNo
              */
-            sourceFieldCode?: string;
+            sourceFieldCode?: string | null;
             /**
              * @description 常数值（sourceType=CONSTANT 时必填）
              * @example CNY
              */
-            constantValue?: string;
+            constantValue?: string | null;
             /**
              * Format: int64
              * @description 映射定义 ID（sourceType=MAPPING 时必填）
              * @example 1
              */
-            mappingDefId?: number;
+            mappingDefId?: number | null;
             /**
              * @description 金额符号：+1/-1（仅目标字段为 DECIMAL 类型时可配 -1），缺省 +1
              * @example +1
@@ -3441,18 +3830,18 @@ export interface components {
              * @description 来源字段编码（SOURCE_FIELD 时非空）
              * @example bizNo
              */
-            sourceFieldCode?: string;
+            sourceFieldCode?: string | null;
             /**
              * @description 常数值（CONSTANT 时非空）
              * @example CNY
              */
-            constantValue?: string;
+            constantValue?: string | null;
             /**
              * Format: int64
              * @description 映射定义 ID（MAPPING 时非空）
              * @example 1
              */
-            mappingDefId?: number;
+            mappingDefId?: number | null;
             /**
              * @description 金额符号：+1/-1
              * @example +1
@@ -3488,6 +3877,625 @@ export interface components {
              */
             updatedAt?: string;
         };
+        /** @description 会计事件更新命令 */
+        AccountingEventUpdateRequest: {
+            /**
+             * @description 会计事件名称
+             * @example 付款单成交入账
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 入账日期字段（来源视图列名）
+             * @example trans_date
+             */
+            accountingDateField: string;
+            /**
+             * @description 入账状态字段（来源视图列名）
+             * @example accounting_status
+             */
+            accountingStatusField: string;
+            /**
+             * @description 账务信息字段（来源视图列名）
+             * @example remark
+             */
+            remarkField: string;
+            /**
+             * @description 单据编码字段（来源视图列名）
+             * @example biz_no
+             */
+            bizNoField: string;
+            /**
+             * @description 基于原单冲销
+             * @example false
+             */
+            reverseBaseOriginal: boolean;
+            /**
+             * Format: int64
+             * @description 正向事件引用（冲销事件必填）
+             */
+            forwardEventId?: number | null;
+            /** @description 关联键 B 侧字段 */
+            reverseKeyBField?: string | null;
+            /** @description 关联键 A 侧字段 */
+            reverseKeyAField?: string | null;
+            /**
+             * Format: date
+             * @description 生效日期（含当日，yyyy-MM-dd）
+             * @example 2026-01-01
+             */
+            effectiveFrom: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空表示长期有效）
+             */
+            effectiveTo?: string | null;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号（前置版本不匹配返回 409）
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 会计事件 */
+        AccountingEventResponse: {
+            /**
+             * Format: int64
+             * @description 主键（执行批/分类/分录按 eventId 引用）
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 编码，全局唯一
+             * @example EV-PAY-ORDER
+             */
+            code?: string;
+            /**
+             * @description 名称
+             * @example 付款单成交入账
+             */
+            name?: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 事件来源 ID（一对一绑定身份，一经创建不可变）
+             * @example 1
+             */
+            eventSourceId?: number;
+            /**
+             * @description 入账日期字段（来源视图列名）
+             * @example trans_date
+             */
+            accountingDateField?: string;
+            /**
+             * @description 入账状态字段（来源视图列名）
+             * @example accounting_status
+             */
+            accountingStatusField?: string;
+            /**
+             * @description 账务信息字段（来源视图列名）
+             * @example remark
+             */
+            remarkField?: string;
+            /**
+             * @description 单据编码字段（来源视图列名）
+             * @example biz_no
+             */
+            bizNoField?: string;
+            /**
+             * @description 基于原单冲销（true=冲销事件，不配置分类/分录规则）
+             * @example false
+             */
+            reverseBaseOriginal?: boolean;
+            /**
+             * Format: int64
+             * @description 正向事件引用（冲销事件）
+             */
+            forwardEventId?: number | null;
+            /** @description 关联键 B 侧字段 */
+            reverseKeyBField?: string | null;
+            /** @description 关联键 A 侧字段 */
+            reverseKeyAField?: string | null;
+            /**
+             * Format: date
+             * @description 生效日期（含当日，yyyy-MM-dd）
+             * @example 2026-01-01
+             */
+            effectiveFrom?: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空表示长期有效）
+             */
+            effectiveTo?: string | null;
+            /**
+             * @description 状态：DRAFT/FROZEN/DISABLED
+             * @example DRAFT
+             */
+            status?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            updatedAt?: string;
+            /** @description 子事件列表（随事件整体冻结） */
+            subEvents?: components["schemas"]["SubEventResponse"][];
+        };
+        /** @description 会计子事件 */
+        SubEventResponse: {
+            /**
+             * Format: int64
+             * @description 主键（会计分类按 subEventId 绑定，包 03；保存后绑定不可更改）
+             * @example 1
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 所属会计事件 ID
+             * @example 1
+             */
+            accountingEventId?: number;
+            /**
+             * @description 子事件名称（事件内唯一）
+             * @example 付款单成交-标准
+             */
+            name?: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 入账基准表主键字段（来源视图列名）
+             * @example target_id
+             */
+            primaryKeyField?: string;
+            /** @description 公司段字段（一期单组织可空） */
+            companyField?: string | null;
+            /**
+             * @description 单据号字段（来源视图列名）
+             * @example biz_no
+             */
+            bizNoField?: string;
+            /**
+             * @description 日期字段（来源视图列名）
+             * @example trans_date
+             */
+            dateField?: string;
+            /**
+             * Format: int32
+             * @description 显示顺序
+             * @example 10
+             */
+            displayOrder?: number;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             * @example 2026-11-22T10:00:00+08:00
+             */
+            updatedAt?: string;
+        };
+        /** @description 子事件更新命令 */
+        SubEventUpdateRequest: {
+            /**
+             * @description 子事件名称（事件内唯一）
+             * @example 付款单成交-标准
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 入账基准表主键字段（来源视图列名）
+             * @example target_id
+             */
+            primaryKeyField: string;
+            /** @description 公司段字段（来源视图列名；一期单组织可空） */
+            companyField?: string | null;
+            /**
+             * @description 单据号字段（来源视图列名）
+             * @example biz_no
+             */
+            bizNoField: string;
+            /**
+             * @description 日期字段（来源视图列名）
+             * @example trans_date
+             */
+            dateField: string;
+            /**
+             * Format: int32
+             * @description 显示顺序
+             * @example 10
+             */
+            displayOrder: number;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号（前置版本不匹配返回 409）
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 会计分类更新命令 */
+        AccountingClassUpdateRequest: {
+            /**
+             * @description 分类名称
+             * @example 付款单标准场景
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 场景筛选条件组（空 = 无条件命中）
+             */
+            filterGroupId?: number | null;
+            /**
+             * Format: date
+             * @description 生效日期（含当日）
+             * @example 2026-01-01
+             */
+            effectiveFrom: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空=长期有效）
+             */
+            effectiveTo?: string | null;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 会计分类 */
+        AccountingClassResponse: {
+            /**
+             * Format: int64
+             * @description 主键
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 编码，全局唯一
+             * @example CLS-PAY-STANDARD
+             */
+            code?: string;
+            /**
+             * @description 名称
+             * @example 付款单标准场景
+             */
+            name?: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 所属会计事件 ID（绑定身份）
+             * @example 1
+             */
+            accountingEventId?: number;
+            /**
+             * Format: int64
+             * @description 绑定子事件 ID（保存后不可更改）
+             * @example 1
+             */
+            subEventId?: number;
+            /**
+             * Format: int64
+             * @description 绑定凭证表 ID（保存后不可更改）
+             * @example 1
+             */
+            voucherTemplateId?: number;
+            /**
+             * Format: int64
+             * @description 场景筛选条件组
+             * @example 1
+             */
+            filterGroupId?: number | null;
+            /**
+             * Format: date
+             * @description 生效日期（含当日）
+             * @example 2026-01-01
+             */
+            effectiveFrom?: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空=长期有效）
+             */
+            effectiveTo?: string | null;
+            /**
+             * @description 状态：DRAFT/DISABLED（无独立 FROZEN——事件级冻结产品抓手）
+             * @example DRAFT
+             */
+            status?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             */
+            updatedAt?: string;
+        };
+        /** @description 会计规则命令 */
+        AccountingRuleRequest: {
+            /**
+             * @description 规则编码（分类内唯一）
+             * @example RULE-STANDARD-01
+             */
+            code: string;
+            /**
+             * @description 规则名称
+             * @example 标准分录-主表行
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 规则级筛选组（分类条件命中后的进一步收窄，空 = 不再筛选）
+             */
+            filterGroupId?: number | null;
+            /**
+             * Format: int32
+             * @description 分录顺序（display_order 升序即凭证分录次序）
+             * @example 10
+             */
+            displayOrder: number;
+            /**
+             * Format: date
+             * @description 生效日期（含当日）
+             * @example 2026-01-01
+             */
+            effectiveFrom: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空=长期有效）
+             */
+            effectiveTo?: string | null;
+            /**
+             * @description 创建幂等 ID（创建命令必填）
+             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
+             */
+            requestId?: string | null;
+        };
+        /** @description 会计规则 */
+        AccountingRuleResponse: {
+            /**
+             * Format: int64
+             * @description 主键
+             * @example 1
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 所属分类 ID
+             * @example 1
+             */
+            accountingClassId?: number;
+            /**
+             * @description 规则编码（分类内唯一）
+             * @example RULE-STANDARD-01
+             */
+            code?: string;
+            /**
+             * @description 规则名称
+             * @example 标准分录-主表行
+             */
+            name?: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 规则级筛选组
+             * @example 1
+             */
+            filterGroupId?: number | null;
+            /**
+             * Format: int32
+             * @description 分录顺序
+             * @example 10
+             */
+            displayOrder?: number;
+            /**
+             * Format: date
+             * @description 生效日期（含当日）
+             * @example 2026-01-01
+             */
+            effectiveFrom?: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空=长期有效）
+             */
+            effectiveTo?: string | null;
+            /**
+             * @description 状态：DRAFT/DISABLED
+             * @example DRAFT
+             */
+            status?: string;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             */
+            updatedAt?: string;
+        };
+        /** @description 分录取值行命令 */
+        AccountingRuleFieldRequest: {
+            /**
+             * @description 凭证表字段编码（须从凭证表字段元数据选择，不手输）
+             * @example VALUE1
+             */
+            voucherFieldCode: string;
+            /**
+             * @description 取值方式：SOURCE_FIELD 来源视图列 / MAPPING 映射定义 / CONSTANT 常数
+             * @example SOURCE_FIELD
+             */
+            valueMethod: string;
+            /**
+             * @description 来源视图列（SOURCE_FIELD 必填；事件来源视图列）
+             * @example biz_no
+             */
+            sourceField?: string | null;
+            /**
+             * Format: int64
+             * @description 映射定义 ID（MAPPING 必填；targetField 约定与凭证字段编码对应）
+             * @example 1
+             */
+            mappingDefId?: number | null;
+            /** @description 常数值（CONSTANT 必填；执行期按凭证字段类型解析） */
+            constantValue?: string | null;
+            /**
+             * @description 符号：数值/金额字段可配 -1 取相反数（缺省 +1）
+             * @example +1
+             */
+            symbol?: string | null;
+            /**
+             * Format: int32
+             * @description 拼接顺序（同字段多行取值段按升序拼接）
+             * @example 0
+             */
+            concatOrder: number;
+        };
+        /** @description 分录取值行 */
+        AccountingRuleFieldResponse: {
+            /**
+             * Format: int64
+             * @description 主键
+             * @example 1
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 所属规则 ID
+             * @example 1
+             */
+            accountingRuleId?: number;
+            /**
+             * @description 凭证表字段编码
+             * @example VALUE1
+             */
+            voucherFieldCode?: string;
+            /**
+             * @description 取值方式：SOURCE_FIELD/MAPPING/CONSTANT
+             * @example SOURCE_FIELD
+             */
+            valueMethod?: string;
+            /**
+             * @description 来源视图列
+             * @example biz_no
+             */
+            sourceField?: string | null;
+            /**
+             * Format: int64
+             * @description 映射定义 ID
+             * @example 1
+             */
+            mappingDefId?: number | null;
+            /** @description 常数值 */
+            constantValue?: string | null;
+            /**
+             * @description 符号
+             * @example +1
+             */
+            symbol?: string;
+            /**
+             * Format: int32
+             * @description 拼接顺序
+             * @example 0
+             */
+            concatOrder?: number;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间（ISO 8601）
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间（ISO 8601）
+             */
+            updatedAt?: string;
+        };
+        ReviewRejectRequest: {
+            reason: string;
+            operator: string;
+            requestId?: string;
+        };
+        ReviewApproveRequest: {
+            operator: string;
+            requestId?: string;
+        };
+        /** @description 人工红冲命令 */
+        VoucherReversalRequest: {
+            /**
+             * Format: date
+             * @description 红冲日期（红冲凭证会计日期，落取消/红冲事实发生期间）
+             * @example 2026-11-21
+             */
+            reversalDate: string;
+            /**
+             * @description 操作员标识（审计留痕；后续接入会话上下文）
+             * @example fin-user-01
+             */
+            operator: string;
+            /**
+             * @description 幂等键（审计留痕；防重由「同一原凭证仅一张有效红冲」先到先得承担）
+             * @example rev-20261121-001
+             */
+            requestId?: string;
+        };
+        ReversalResult: {
+            /** Format: int64 */
+            reversalVoucherId?: number;
+            reversalVoucherNo?: string;
+            /** Format: int64 */
+            originalVoucherId?: number;
+        };
         /** @description 凭证表创建命令 */
         VoucherTemplateCreateRequest: {
             /**
@@ -3504,7 +4512,7 @@ export interface components {
              * @description 描述（补充性说明）
              * @example 付款业务记账凭证
              */
-            description?: string;
+            description?: string | null;
             /**
              * Format: date
              * @description 生效日期（含当日，yyyy-MM-dd）
@@ -3516,7 +4524,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
              * @example req-20261114-0001
@@ -3550,18 +4558,18 @@ export interface components {
              * @description 字段长度（仅 CHAR 有意义）
              * @example 150
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数（仅 DECIMAL 有意义）
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
             /**
              * @description 汇总方式：如 SUM（累加）/ NONE（分组/不汇总）
              * @example SUM
              */
-            summaryMethod?: string;
+            summaryMethod?: string | null;
             /**
              * @description 反冲标识（逆向账取相反数），缺省 false
              * @example false
@@ -3590,7 +4598,7 @@ export interface components {
              * @description 描述
              * @example 上游收付单据方向字典
              */
-            description?: string;
+            description?: string | null;
             /**
              * @description 定义类型：FREE（自由）/ SIMILAR（类似）/ STRUCTURED（结构）；缺省为 FREE
              * @example FREE
@@ -3601,13 +4609,13 @@ export interface components {
              * @description 生效日期（含当日，yyyy-MM-dd）
              * @example 2026-01-01
              */
-            effectiveFrom?: string;
+            effectiveFrom?: string | null;
             /**
              * Format: date
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
              * @example req-20261114-0001
@@ -3642,13 +4650,13 @@ export interface components {
              * @description 生效日期（含当日，yyyy-MM-dd）
              * @example 2026-01-01
              */
-            effectiveFrom?: string;
+            effectiveFrom?: string | null;
             /**
              * Format: date
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
         };
         /** @description 科目创建命令 */
         SubjectCreateRequest: {
@@ -3657,7 +4665,7 @@ export interface components {
              * @description 上级科目 ID，NULL 表示一级科目
              * @example 1
              */
-            parentId?: number;
+            parentId?: number | null;
             /**
              * @description 本级编码段：无上级时为完整编码；有上级时为追加在父级编码后的段
              * @example 01
@@ -3669,7 +4677,7 @@ export interface components {
              */
             name: string;
             /** @description 英文名称 */
-            nameEn?: string;
+            nameEn?: string | null;
             /**
              * Format: int32
              * @description 科目级别：1/2/3（与上级科目级别一致）
@@ -3702,9 +4710,9 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /** @description 说明 */
-            remark?: string;
+            remark?: string | null;
             /**
              * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
              * @example req-20261114-0001
@@ -3728,18 +4736,18 @@ export interface components {
              * @description 生成的完整科目编码（成功时）
              * @example 100101
              */
-            code?: string;
+            code?: string | null;
             /**
              * Format: int64
              * @description 主键（成功时）
              * @example 11
              */
-            id?: number;
+            id?: number | null;
             /**
              * @description 错误描述（失败时）
              * @example 名称+币种重复：库存现金/CNY
              */
-            message?: string;
+            message?: string | null;
         };
         /** @description 科目导入结果 */
         SubjectImportResult: {
@@ -3781,7 +4789,7 @@ export interface components {
              * @description 操作人（当前登录用户，为空时按 system）
              * @example zhangsan
              */
-            operator?: string;
+            operator?: string | null;
         };
         /** @description 冻结前完整性校验错误明细 */
         ConfigValidationError: {
@@ -3854,9 +4862,9 @@ export interface components {
             operator?: string;
             /**
              * @description 条件值（IS_NULL/NOT_NULL 时为 null）
-             * @example 100
+             * @example 100.00
              */
-            value?: string;
+            value?: string | null;
             /**
              * @description 该条件是否命中
              * @example true
@@ -3887,20 +4895,20 @@ export interface components {
              * @description 条件组预览：样本是否命中
              * @example true
              */
-            matched?: boolean;
+            matched?: boolean | null;
             /**
              * @description 条件组预览：命中路径摘要（逐条件「命中/未命中」描述，以「；」连接）
              * @example condition[field=amount][GE] 命中；condition[field=currency][EQ] 未命中
              */
-            path?: string;
+            path?: string | null;
             /** @description 条件组预览：逐条件结果明细（mapping_def 预览时为 null） */
-            details?: components["schemas"]["FilterConditionPreview"][];
+            details?: components["schemas"]["FilterConditionPreview"][] | null;
             /** @description 映射预览：目标字段计算值（filter_group 预览时为 null） */
             targetFields?: {
                 [key: string]: string;
-            };
+            } | null;
             /** @description 映射预览：缺失来源/值集未匹配明细（filter_group 预览时为 null） */
-            errors?: components["schemas"]["MappingPreviewError"][];
+            errors?: components["schemas"]["MappingPreviewError"][] | null;
         };
         /** @description 规则发布快照 */
         ReleaseResponse: {
@@ -3935,7 +4943,7 @@ export interface components {
              */
             contentHash?: string;
             /** @description 依赖版本快照（JSON，内联或固定精确版本） */
-            dependencyJson?: string;
+            dependencyJson?: string | null;
             /**
              * Format: date
              * @description 生效日期（含当日，yyyy-MM-dd）
@@ -3947,7 +4955,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * @description 冻结操作人
              * @example zhangsan
@@ -3983,7 +4991,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
              * @example req-20261114-0001
@@ -3997,12 +5005,12 @@ export interface components {
              * @description 映射行 ID（新增行或映射头级错误为 null）
              * @example 10
              */
-            itemId?: number;
+            itemId?: number | null;
             /**
              * @description 目标字段名（映射头级错误为 null）
              * @example subject_code
              */
-            targetField?: string;
+            targetField?: string | null;
             /**
              * @description 校验规则码
              * @example SOURCE_FIELD_REQUIRED
@@ -4040,29 +5048,29 @@ export interface components {
              * @description 来源字段名（取值方式为 SOURCE/CONCAT 时必填）
              * @example pay_amount
              */
-            sourceField?: string;
+            sourceField?: string | null;
             /**
              * @description 常数值（取值方式为 CONSTANT 时必填）
              * @example CNY
              */
-            constantValue?: string;
+            constantValue?: string | null;
             /**
              * Format: int64
              * @description 值集 ID（取值方式为 VALUESET 时必填，引用 value_set(id)）
              * @example 1
              */
-            valueSetId?: number;
+            valueSetId?: number | null;
             /**
              * @description 符号（如 +/×/拼接符，预留）
              * @example +
              */
-            symbol?: string;
+            symbol?: string | null;
             /**
              * Format: int32
              * @description 拼接顺序（取值方式为 CONCAT 时必填）
              * @example 1
              */
-            concatOrder?: number;
+            concatOrder?: number | null;
             /**
              * Format: int32
              * @description 显示顺序，缺省 0
@@ -4086,7 +5094,7 @@ export interface components {
              * @description 描述（补充性说明）
              * @example 付款业务上游接入接口
              */
-            description?: string;
+            description?: string | null;
             /**
              * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
              * @example req-20261118-0001
@@ -4172,18 +5180,18 @@ export interface components {
              * @description 字段长度（仅 CHAR/NUMBER 有意义）
              * @example 64
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数（仅 DECIMAL 有意义）
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
             /**
              * @description 枚举值集编码（引用 value_set.code，仅 CHAR 类型可配置）
              * @example PAY_DIRECTION
              */
-            valueSetCode?: string;
+            valueSetCode?: string | null;
             /**
              * @description 是否参与业务唯一键（source_record_key 组合），缺省 false
              * @example true
@@ -4194,7 +5202,7 @@ export interface components {
              * @description 业务唯一键序号：参与组合时按升序拼接（1 起），不参与时须为空
              * @example 1
              */
-            uniqueKeyOrder?: number;
+            uniqueKeyOrder?: number | null;
             /**
              * Format: int32
              * @description 显示顺序，缺省 0
@@ -4239,18 +5247,18 @@ export interface components {
              * @description 字段长度（仅 CHAR/NUMBER）
              * @example 64
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数（仅 DECIMAL）
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
             /**
              * @description 枚举值集编码（引用 value_set.code，仅 CHAR）
              * @example PAY_DIRECTION
              */
-            valueSetCode?: string;
+            valueSetCode?: string | null;
             /**
              * @description 是否参与业务唯一键
              * @example true
@@ -4261,7 +5269,7 @@ export interface components {
              * @description 业务唯一键序号（1 起，不参与时为空）
              * @example 1
              */
-            uniqueKeyOrder?: number;
+            uniqueKeyOrder?: number | null;
             /**
              * Format: int32
              * @description 显示顺序
@@ -4295,7 +5303,7 @@ export interface components {
              */
             name: string;
             /** @description 描述 */
-            description?: string;
+            description?: string | null;
             /** @description 全部字段行 */
             fields: components["schemas"]["InterfaceTemplateField"][];
         };
@@ -4407,7 +5415,7 @@ export interface components {
              * @example PAY_ORDER
              */
             interfaceCode: string;
-            /** @description 目标业务类型（一期仅 PAY_ORDER） */
+            /** @description 目标业务类型（以 TargetSpecs 注册为准：PAY_ORDER/PAY_ORDER_CANCEL） */
             targetType: string;
             /** @description 记录级筛选门控条件组编码（一期演示配置包固定 null） */
             filterGroupCode?: string;
@@ -4466,7 +5474,7 @@ export interface components {
              * @description 父条件组 ID（空表示顶层，支持组嵌套）
              * @example 1
              */
-            parentGroupId?: number;
+            parentGroupId?: number | null;
             /**
              * Format: date
              * @description 生效日期（含当日，yyyy-MM-dd）
@@ -4478,7 +5486,7 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /**
              * @description 请求幂等 ID：同一 requestId 重复提交返回首次创建结果
              * @example req-20261114-0001
@@ -4499,15 +5507,102 @@ export interface components {
             operator: string;
             /**
              * @description 条件值：BETWEEN 两值以半角逗号分隔；IN 逗号分隔多值；IS_NULL/NOT_NULL 时忽略
-             * @example 100
+             * @example 100.00
              */
-            value?: string;
+            value?: string | null;
             /**
              * Format: int32
              * @description 显示顺序，缺省 0
              * @example 10
              */
             displayOrder?: number;
+        };
+        /** @description 事件来源创建命令 */
+        EventSourceCreateRequest: {
+            /**
+             * @description 事件来源编码，全局唯一
+             * @example ES-PAY-ORDER-DEFAULT
+             */
+            code: string;
+            /**
+             * @description 事件来源名称
+             * @example 付款单成交来源
+             */
+            name: string;
+            /**
+             * @description 描述
+             * @example 付款单成交数据（目标表模式）
+             */
+            description?: string | null;
+            /**
+             * @description 来源模式：TARGET_TABLE 目标表（模式一）/ SQL_VIEW 受限 SQL 视图（模式二）
+             * @example TARGET_TABLE
+             */
+            sourceMode: string;
+            /**
+             * @description 基准目标类型（一期仅 PAY_ORDER）
+             * @example PAY_ORDER
+             */
+            targetType: string;
+            /**
+             * @description 绑定的逻辑视图（须与 targetType 匹配，如 v_tgt_pay_order）
+             * @example v_tgt_pay_order
+             */
+            baseView: string;
+            /**
+             * Format: int64
+             * @description 模式一可选筛选条件组（软引用 rule.filter_group，空 = 全部记录；模式二必须为空）
+             * @example 1
+             */
+            filterGroupId?: number | null;
+            /** @description 模式二受限 SQL（单条 SELECT；模式一必须为空） */
+            customSql?: string | null;
+            /**
+             * @description 创建幂等 ID
+             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
+             */
+            requestId: string;
+        };
+        /** @description 事件来源校验响应 */
+        EventSourceValidationResponse: {
+            /**
+             * @description 是否全部通过
+             * @example true
+             */
+            valid?: boolean;
+            /** @description 校验错误明细（可直接展示给配置管理员） */
+            errors?: string[];
+        };
+        /** @description 事件来源冻结/解冻命令 */
+        EventSourceActionRequest: {
+            /**
+             * @description 操作人（当前登录用户，为空时按 system）
+             * @example zhangsan
+             */
+            operator?: string | null;
+        };
+        /** @description 事件来源样本预览命令 */
+        EventSourcePreviewRequest: {
+            /** @description 绑定变量值（按 SQL 占位符顺序；空 = 无参） */
+            params?: string[] | null;
+            /**
+             * Format: int32
+             * @description 返回行数上限（默认 20，最大 200）
+             * @example 20
+             */
+            maxRows?: number | null;
+        };
+        /** @description 事件来源样本预览响应 */
+        EventSourcePreviewResponse: {
+            /** @description 列名（模式二冻结前校验据此判断基准表主键列） */
+            columns?: string[];
+            /** @description 样本行（每行为列对应的字符串值） */
+            rows?: string[][];
+            /**
+             * @description 返回行数达到上限，可能截断
+             * @example false
+             */
+            truncated?: boolean;
         };
         /** @description 数据规则创建命令 */
         DataRuleCreateRequest: {
@@ -4525,7 +5620,7 @@ export interface components {
              * @description 描述（补充性说明）
              * @example 付款单接入目标层的数据规则
              */
-            description?: string;
+            description?: string | null;
             /**
              * Format: int64
              * @description 绑定接口 ID（绑定身份，创建后不可变）
@@ -4533,7 +5628,7 @@ export interface components {
              */
             interfaceId: number;
             /**
-             * @description 目标业务类型（一期仅 PAY_ORDER）
+             * @description 目标业务类型（以 TargetSpecs 注册为准：PAY_ORDER/PAY_ORDER_CANCEL）
              * @example PAY_ORDER
              */
             targetType: string;
@@ -4542,7 +5637,7 @@ export interface components {
              * @description 记录级筛选门控条件组 ID（可空=不过滤，引用 rule.filter_group）
              * @example 1
              */
-            filterGroupId?: number;
+            filterGroupId?: number | null;
             /**
              * @description 记录级插入/更新方式：目标已有同键记录且状态为 NEW 时是否按规则更新，缺省 false
              * @example false
@@ -4618,7 +5713,7 @@ export interface components {
         /** @description 数据规则字段行创建命令 */
         DataRuleFieldCreateRequest: {
             /**
-             * @description 目标字段编码（候选来自 filter_field_meta 中 v_tgt_pay_order 暴露的字段，同规则内唯一）
+             * @description 目标字段编码（候选来自 filter_field_meta 白名单且在绑定目标类型可写面内，同规则内唯一）
              * @example amount
              */
             targetField: string;
@@ -4631,18 +5726,18 @@ export interface components {
              * @description 来源字段编码（sourceType=SOURCE_FIELD 时必填，须存在于绑定接口字段定义）
              * @example bizNo
              */
-            sourceFieldCode?: string;
+            sourceFieldCode?: string | null;
             /**
              * @description 常数值（sourceType=CONSTANT 时必填，执行期按目标类型解析）
              * @example CNY
              */
-            constantValue?: string;
+            constantValue?: string | null;
             /**
              * Format: int64
              * @description 映射定义 ID（sourceType=MAPPING 时必填，引用 rule.mapping_def）
              * @example 1
              */
-            mappingDefId?: number;
+            mappingDefId?: number | null;
             /**
              * @description 金额符号：+1/-1（仅目标字段为 DECIMAL 类型时可配 -1 表示取相反数），缺省 +1
              * @example +1
@@ -4683,6 +5778,623 @@ export interface components {
         LoginRequest: {
             username: string;
             password: string;
+        };
+        /** @description 回滚命令（异步批次，202 + batchId） */
+        RollbackRequest: {
+            /**
+             * @description 回滚类型：ERROR（错误回滚）/ FINANCIAL（财务回滚）
+             * @example FINANCIAL
+             */
+            rollbackType: string;
+            /**
+             * Format: int64
+             * @description 会计事件（目标记录与凭证的关联事件）
+             * @example 1
+             */
+            eventId: number;
+            /**
+             * Format: date
+             * @description 会计日期范围起（含）
+             * @example 2026-11-01
+             */
+            accountingDateFrom: string;
+            /**
+             * Format: date
+             * @description 会计日期范围止（含）
+             * @example 2026-11-30
+             */
+            accountingDateTo: string;
+            /**
+             * @description 业务单号（可选，精确过滤）
+             * @example PAY-GOLD-0001
+             */
+            bizNo?: string;
+            /**
+             * @description 幂等键（重复请求返回原批次）
+             * @example rb-20261201-001
+             */
+            requestId: string;
+            /**
+             * @description 操作员
+             * @example fin-user-01
+             */
+            operator: string;
+        };
+        /** @description 回滚批次创建响应 */
+        RollbackResponse: {
+            /**
+             * Format: int64
+             * @description 回滚批次号（batch_job 主键）
+             * @example 42
+             */
+            batchId?: number;
+        };
+        /** @description 会计事件创建命令 */
+        AccountingEventCreateRequest: {
+            /**
+             * @description 会计事件编码，全局唯一
+             * @example EV-PAY-ORDER
+             */
+            code: string;
+            /**
+             * @description 会计事件名称
+             * @example 付款单成交入账
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 事件来源 ID（一对一绑定，一经创建不可变）
+             * @example 1
+             */
+            eventSourceId: number;
+            /**
+             * @description 入账日期字段（来源视图列名，凭证会计日期取值来源）
+             * @example trans_date
+             */
+            accountingDateField: string;
+            /**
+             * @description 入账状态字段（来源视图列名，如 accounting_status）
+             * @example accounting_status
+             */
+            accountingStatusField: string;
+            /**
+             * @description 账务信息字段（来源视图列名，如 remark）
+             * @example remark
+             */
+            remarkField: string;
+            /**
+             * @description 单据编码字段（来源视图列名，如 biz_no）
+             * @example biz_no
+             */
+            bizNoField: string;
+            /**
+             * @description 基于原单冲销（true=冲销事件，不配置分类/分录规则；缺省 false）
+             * @example false
+             */
+            reverseBaseOriginal?: boolean | null;
+            /**
+             * Format: int64
+             * @description 正向事件引用（冲销事件必填，须存在且已冻结且非冲销事件）
+             * @example 1
+             */
+            forwardEventId?: number | null;
+            /**
+             * @description 关联键 B 侧字段（冲销事件自身来源视图列，如 order_no）
+             * @example order_no
+             */
+            reverseKeyBField?: string | null;
+            /**
+             * @description 关联键 A 侧字段（正向事件来源视图列，如 biz_no）
+             * @example biz_no
+             */
+            reverseKeyAField?: string | null;
+            /**
+             * Format: date
+             * @description 生效日期（含当日，yyyy-MM-dd）
+             * @example 2026-01-01
+             */
+            effectiveFrom: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空表示长期有效，yyyy-MM-dd）
+             */
+            effectiveTo?: string | null;
+            /**
+             * @description 创建幂等 ID
+             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
+             */
+            requestId: string;
+        };
+        /** @description 会计事件校验响应 */
+        AccountingEventValidationResponse: {
+            /**
+             * @description 是否全部通过
+             * @example true
+             */
+            valid?: boolean;
+            /** @description 校验错误明细（可直接展示给配置管理员） */
+            errors?: string[];
+        };
+        /** @description 会计事件冻结/解冻命令 */
+        AccountingEventActionRequest: {
+            /**
+             * @description 操作人（当前登录用户，为空时按 system）
+             * @example zhangsan
+             */
+            operator?: string | null;
+        };
+        /** @description 子事件创建命令 */
+        SubEventCreateRequest: {
+            /**
+             * @description 子事件名称（事件内唯一）
+             * @example 付款单成交-标准
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 入账基准表主键字段（来源视图列名，如 target_id）
+             * @example target_id
+             */
+            primaryKeyField: string;
+            /** @description 公司段字段（来源视图列名；一期单组织可空） */
+            companyField?: string | null;
+            /**
+             * @description 单据号字段（来源视图列名）
+             * @example biz_no
+             */
+            bizNoField: string;
+            /**
+             * @description 日期字段（来源视图列名）
+             * @example trans_date
+             */
+            dateField: string;
+            /**
+             * Format: int32
+             * @description 显示顺序，缺省 0
+             * @example 10
+             */
+            displayOrder?: number | null;
+        };
+        /** @description 事件级样本预览命令 */
+        EventClassPreviewRequest: {
+            /** @description 样本行（可选；缺省从基准视图取样） */
+            sampleRows?: {
+                [key: string]: string;
+            }[] | null;
+        };
+        /** @description 事件级样本预览响应 */
+        EventClassPreviewResponse: {
+            /**
+             * Format: int32
+             * @description 样本行数
+             * @example 10
+             */
+            totalRows?: number;
+            /** @description 逐行预览 */
+            rows?: components["schemas"]["RowPreview"][];
+        };
+        /** @description 单行预览 */
+        RowPreview: {
+            /**
+             * @description 行标识（基准表主键或序号）
+             * @example 1
+             */
+            rowKey?: string;
+            /** @description 凭证草稿值（fieldCode → 字符串值；命中分类全部规则拼接结果） */
+            voucher?: {
+                [key: string]: string;
+            };
+            /** @description 错误明细（零命中/多命中/取值/映射错误，执行时同口径记失败） */
+            errors?: string[];
+        };
+        /** @description 会计侧配置包导入命令 */
+        AccountingConfigPackageImportRequest: {
+            /**
+             * Format: int32
+             * @description 配置格式版本（当前 1）
+             * @example 1
+             */
+            configVersion: number;
+            /** @description 凭证表定义（分类绑定） */
+            voucherTemplate: components["schemas"]["VoucherTemplateSection"];
+            /** @description 事件来源定义（正向，模式一目标表） */
+            eventSource: components["schemas"]["EventSourceSection"];
+            /** @description 冲销事件来源定义（B 表视图，如 v_tgt_pay_order_cancel） */
+            reverseEventSource: components["schemas"]["EventSourceSection"];
+            /** @description 正向事件（含子事件/分类/规则/取值行） */
+            positiveEvent: components["schemas"]["EventSection"];
+            /** @description 冲销事件（三属性，正向事件引用由 forwardEventCode 解析） */
+            reverseEvent: components["schemas"]["EventSection"];
+            /**
+             * @description 整包内容哈希（CanonicalJson 规范序列化 SHA-256 十六进制 64 字符）
+             * @example e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+             */
+            contentHash: string;
+        };
+        /** @description 分类定义段（含规则与取值行） */
+        ClassSection: {
+            /**
+             * @description 分类编码，全局唯一
+             * @example CLS-PAY-P4
+             */
+            code: string;
+            /**
+             * @description 分类名称
+             * @example 付款单标准场景
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 场景筛选组编码（一期演示包不支持，须为空）
+             * @example null
+             */
+            filterGroupCode?: string | null;
+            /** @description 规则定义（一行分录；至少一条） */
+            rules: components["schemas"]["RuleSection"][];
+        };
+        /** @description 事件定义段 */
+        EventSection: {
+            /**
+             * @description 事件编码，全局唯一
+             * @example EV-PAY-ORDER-P4
+             */
+            code: string;
+            /**
+             * @description 事件名称
+             * @example 付款单成交入账
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 入账日期字段（来源视图列名）
+             * @example trans_date
+             */
+            accountingDateField: string;
+            /**
+             * @description 入账状态字段（来源视图列名）
+             * @example accounting_status
+             */
+            accountingStatusField: string;
+            /**
+             * @description 账务信息字段（来源视图列名）
+             * @example remark
+             */
+            remarkField: string;
+            /**
+             * @description 单据编码字段（来源视图列名）
+             * @example biz_no
+             */
+            bizNoField: string;
+            /**
+             * @description 基于原单冲销（true=冲销事件）
+             * @example false
+             */
+            reverseBaseOriginal: boolean;
+            /**
+             * @description 正向事件编码（冲销事件必填，导入时解析为 ID）
+             * @example EV-PAY-ORDER-P4
+             */
+            forwardEventCode?: string | null;
+            /**
+             * @description 关联键 B 侧字段（冲销事件必填）
+             * @example order_no
+             */
+            reverseKeyBField?: string | null;
+            /**
+             * @description 关联键 A 侧字段（冲销事件必填）
+             * @example biz_no
+             */
+            reverseKeyAField?: string | null;
+            /** @description 子事件定义（至少一个） */
+            subEvents: components["schemas"]["SubEventSection"][];
+            /** @description 分类定义（冲销事件必须为空；正向事件至少一个） */
+            classes?: components["schemas"]["ClassSection"][] | null;
+            /**
+             * @description 生效日期（含当日）
+             * @example 2026-01-01
+             */
+            effectiveFrom: string;
+            /** @description 失效日期（不含当日，空=长期有效） */
+            effectiveTo?: string | null;
+        };
+        /** @description 事件来源定义段 */
+        EventSourceSection: {
+            /**
+             * @description 来源编码，全局唯一
+             * @example ES-PAY-ORDER-P4
+             */
+            code: string;
+            /**
+             * @description 来源名称
+             * @example 付款单成交来源
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 来源模式（一期演示包固定 TARGET_TABLE）
+             * @example TARGET_TABLE
+             */
+            sourceMode: string;
+            /**
+             * @description 基准目标类型
+             * @example PAY_ORDER
+             */
+            targetType: string;
+            /**
+             * @description 基准逻辑视图
+             * @example v_tgt_pay_order
+             */
+            baseView: string;
+        };
+        /** @description 取值行段 */
+        FieldSection: {
+            /**
+             * @description 凭证表字段编码
+             * @example AMOUNT
+             */
+            voucherFieldCode: string;
+            /**
+             * @description 取值方式：SOURCE_FIELD/MAPPING/CONSTANT
+             * @example SOURCE_FIELD
+             */
+            valueMethod: string;
+            /**
+             * @description 来源视图列（SOURCE_FIELD 必填）
+             * @example amount
+             */
+            sourceField?: string | null;
+            /**
+             * @description 常数值（CONSTANT 必填）
+             * @example DR
+             */
+            constantValue?: string | null;
+            /**
+             * @description 符号：+1/-1
+             * @example +1
+             */
+            symbol?: string;
+            /**
+             * Format: int32
+             * @description 拼接顺序
+             * @example 0
+             */
+            concatOrder?: number;
+        };
+        /** @description 规则定义段 */
+        RuleSection: {
+            /**
+             * @description 规则编码（分类内唯一）
+             * @example R-PAY-P4-DEBIT
+             */
+            code: string;
+            /**
+             * @description 规则名称
+             * @example 借方行
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /** @description 规则级筛选组编码（一期演示包不支持，须为空） */
+            filterGroupCode?: string | null;
+            /**
+             * Format: int32
+             * @description 分录顺序
+             * @example 10
+             */
+            displayOrder: number;
+            /** @description 取值行 */
+            fields: components["schemas"]["FieldSection"][];
+        };
+        /** @description 子事件定义段 */
+        SubEventSection: {
+            /**
+             * @description 子事件名称（事件内唯一）
+             * @example 成交子事件
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * @description 入账基准表主键字段（来源视图列名）
+             * @example target_id
+             */
+            primaryKeyField: string;
+            /** @description 公司段字段（一期单组织可空） */
+            companyField?: string | null;
+            /**
+             * @description 单据号字段（来源视图列名）
+             * @example biz_no
+             */
+            bizNoField: string;
+            /**
+             * @description 日期字段（来源视图列名）
+             * @example trans_date
+             */
+            dateField: string;
+            /**
+             * Format: int32
+             * @description 显示顺序
+             * @example 10
+             */
+            displayOrder?: number;
+        };
+        /** @description 凭证表定义段 */
+        VoucherTemplateSection: {
+            /**
+             * @description 凭证表编码，全局唯一
+             * @example VT-PAY-P4
+             */
+            code: string;
+            /**
+             * @description 凭证表名称
+             * @example 付款单凭证表
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /** @description 字段行（按 displayOrder 排序导入） */
+            fields: components["schemas"]["FieldSection"][];
+        };
+        /** @description 会计侧配置包导入结果 */
+        AccountingConfigPackageImportResult: {
+            /** @description 逐对象导入明细 */
+            objects?: components["schemas"]["ObjectResult"][];
+            /**
+             * Format: int64
+             * @description 正向事件 ID（事件级冻结后）
+             * @example 1
+             */
+            positiveEventId?: number | null;
+            /**
+             * Format: int64
+             * @description 冲销事件 ID（冻结后）
+             * @example 2
+             */
+            reverseEventId?: number | null;
+        };
+        /** @description 会计分类创建命令 */
+        AccountingClassCreateRequest: {
+            /**
+             * @description 分类编码，全局唯一
+             * @example CLS-PAY-STANDARD
+             */
+            code: string;
+            /**
+             * @description 分类名称
+             * @example 付款单标准场景
+             */
+            name: string;
+            /** @description 描述 */
+            description?: string | null;
+            /**
+             * Format: int64
+             * @description 所属会计事件 ID（绑定身份）
+             * @example 1
+             */
+            accountingEventId: number;
+            /**
+             * Format: int64
+             * @description 绑定子事件 ID（保存后不可更改）
+             * @example 1
+             */
+            subEventId: number;
+            /**
+             * Format: int64
+             * @description 绑定凭证表 ID（保存后不可更改）
+             * @example 1
+             */
+            voucherTemplateId: number;
+            /**
+             * Format: int64
+             * @description 场景筛选条件组（软引用 rule.filter_group，空 = 无条件命中）
+             * @example 1
+             */
+            filterGroupId?: number | null;
+            /**
+             * Format: date
+             * @description 生效日期（含当日，yyyy-MM-dd）
+             * @example 2026-01-01
+             */
+            effectiveFrom: string;
+            /**
+             * Format: date
+             * @description 失效日期（不含当日，空表示长期有效）
+             */
+            effectiveTo?: string | null;
+            /**
+             * @description 创建幂等 ID
+             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
+             */
+            requestId: string;
+        };
+        /** @description 分类级样本预览命令 */
+        ClassPreviewRequest: {
+            /**
+             * Format: int32
+             * @description 返回行数上限（默认 20，最大 200）
+             * @example 20
+             */
+            maxRows?: number | null;
+        };
+        /** @description 分类级样本预览响应 */
+        ClassPreviewResponse: {
+            /** @description 样本列名 */
+            columns?: string[];
+            /**
+             * Format: int32
+             * @description 样本行数
+             * @example 10
+             */
+            sampleCount?: number;
+            /** @description 凭证草稿值（逐规则一行分录） */
+            vouchers?: {
+                [key: string]: string;
+            }[];
+            /** @description 错误明细 */
+            errors?: string[];
+        };
+        /** @description 执行批创建命令（异步，202 + batchId） */
+        AccountingBatchCreateRequest: {
+            /**
+             * Format: int64
+             * @description 会计事件级发布快照（批次固定主快照，红线 4）
+             * @example 2
+             */
+            accountingEventReleaseId: number;
+            /**
+             * Format: int64
+             * @description 事件来源发布快照（选数筛选条件；03BE 后并入事件级快照）
+             * @example 1
+             */
+            eventSourceReleaseId?: number;
+            /**
+             * Format: int64
+             * @description 会计事件
+             * @example 1
+             */
+            eventId: number;
+            /**
+             * Format: date
+             * @description 会计日期范围起（含）
+             * @example 2026-11-01
+             */
+            accountingDateFrom: string;
+            /**
+             * Format: date
+             * @description 会计日期范围止（含）
+             * @example 2026-11-30
+             */
+            accountingDateTo: string;
+            /**
+             * @description 冲销事件路径（过渡判定；收尾后从事件快照三属性判定）
+             * @example false
+             */
+            reversal?: boolean;
+            /**
+             * @description 幂等键（重复请求返回原批次）
+             * @example acc-batch-20261101-001
+             */
+            requestId: string;
+            /**
+             * @description 创建人
+             * @example fin-user-01
+             */
+            createdBy: string;
+        };
+        /** @description 执行批创建结果 */
+        AccountingBatchCreateResponse: {
+            /**
+             * Format: int64
+             * @description 执行批 ID（batch_job 主键；accounting_batch 1:1）
+             * @example 1
+             */
+            batchId?: number;
         };
         /** @description 通用分页响应 */
         PageResponseVoucherTemplateResponse: {
@@ -4789,7 +6501,7 @@ export interface components {
              * @description 上级科目 ID，NULL 表示一级科目
              * @example 1
              */
-            parentId?: number;
+            parentId?: number | null;
             /**
              * @description 科目编码
              * @example 1001
@@ -4801,7 +6513,7 @@ export interface components {
              */
             name?: string;
             /** @description 英文名称 */
-            nameEn?: string;
+            nameEn?: string | null;
             /**
              * Format: int32
              * @description 科目级别：1/2/3
@@ -4839,9 +6551,9 @@ export interface components {
              * @description 失效日期（不含当日，空表示长期有效）
              * @example 2027-01-01
              */
-            effectiveTo?: string;
+            effectiveTo?: string | null;
             /** @description 说明 */
-            remark?: string;
+            remark?: string | null;
             /**
              * Format: int64
              * @description 乐观锁版本号
@@ -4861,7 +6573,7 @@ export interface components {
              */
             updatedAt?: string;
             /** @description 下级科目（三级科目为空列表） */
-            children?: unknown[];
+            children?: components["schemas"]["SubjectTreeNode"][];
         };
         /** @description 通用分页响应 */
         PageResponseMappingDefResponse: {
@@ -5037,7 +6749,7 @@ export interface components {
             transDate?: string;
             /**
              * @description 金额（十进制字符串，NUMERIC(28,2)）
-             * @example 1000
+             * @example 1000.00
              */
             amount?: string;
             /**
@@ -5400,19 +7112,42 @@ export interface components {
              * @description 字段说明
              * @example 金额（本位币）
              */
-            description?: string;
+            description?: string | null;
             /**
              * Format: int32
              * @description 字段长度（CHAR/NUMBER 有意义，空=不校验）
              * @example 128
              */
-            length?: number;
+            length?: number | null;
             /**
              * Format: int32
              * @description 小数位数（仅 DECIMAL 有意义，空=不校验）
              * @example 2
              */
-            precision?: number;
+            precision?: number | null;
+        };
+        /** @description 通用分页响应 */
+        PageResponseEventSourceResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["EventSourceResponse"][];
         };
         /** @description 通用分页响应 */
         PageResponseDataRuleResponse: {
@@ -5444,6 +7179,56 @@ export interface components {
             displayName?: string;
             roles?: string[];
         };
+        /** @description 通用分页响应 */
+        PageResponseAccountingEventResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["AccountingEventResponse"][];
+        };
+        ViewColumn: {
+            columnName?: string;
+            dataType?: string;
+        };
+        /** @description 通用分页响应 */
+        PageResponseAccountingClassResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["AccountingClassResponse"][];
+        };
         /** @description 统一错误体 */
         ErrorResponse: {
             /**
@@ -5466,1107 +7251,6 @@ export interface components {
              */
             traceId?: string;
         };
-        VoucherReversalRequest: {
-            /**
-             * Format: date
-             * @description 红冲日期（红冲凭证会计日期，落取消/红冲事实发生期间）
-             */
-            reversalDate: string;
-            /** @description 操作员标识（审计留痕） */
-            operator: string;
-            /** @description 幂等键（审计留痕；防重由同一原凭证仅一张有效红冲承担） */
-            requestId?: string;
-        };
-        VoucherReversalResult: {
-            /**
-             * Format: int64
-             * @description 冲销凭证 ID
-             */
-            reversalVoucherId: number;
-            /** @description 冲销凭证号（沿用原凭证编号族，序号取红冲日期所在月） */
-            reversalVoucherNo: string;
-            /**
-             * Format: int64
-             * @description 原凭证 ID（原冲互链）
-             */
-            originalVoucherId: number;
-        };
-        /** @description 事件来源创建命令 */
-        EventSourceCreateRequest: {
-            /**
-             * @description 事件来源编码，全局唯一
-             * @example ES-PAY-ORDER-DEFAULT
-             */
-            code: string;
-            /**
-             * @description 事件来源名称
-             * @example 付款单成交来源
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * @description 来源模式：TARGET_TABLE 目标表（模式一）/ SQL_VIEW 受限 SQL 视图（模式二）
-             * @example TARGET_TABLE
-             */
-            sourceMode: string;
-            /**
-             * @description 基准目标类型（一期仅 PAY_ORDER）
-             * @example PAY_ORDER
-             */
-            targetType: string;
-            /**
-             * @description 绑定的逻辑视图（须与 targetType 匹配，如 v_tgt_pay_order）
-             * @example v_tgt_pay_order
-             */
-            baseView: string;
-            /**
-             * Format: int64
-             * @description 模式一可选筛选条件组（软引用 rule.filter_group，空 = 全部记录；模式二必须为空）
-             * @example 1
-             */
-            filterGroupId?: number;
-            /** @description 模式二受限 SQL（单条 SELECT；模式一必须为空） */
-            customSql?: string;
-            /**
-             * @description 创建幂等 ID
-             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
-             */
-            requestId: string;
-        };
-        /** @description 事件来源更新命令 */
-        EventSourceUpdateRequest: {
-            /**
-             * @description 事件来源名称
-             * @example 付款单成交来源
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 模式一筛选条件组（空 = 全部记录；模式二必须为空）
-             * @example 1
-             */
-            filterGroupId?: number;
-            /** @description 模式二受限 SQL（模式一必须为空） */
-            customSql?: string;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号（前置版本不匹配返回 409）
-             * @example 0
-             */
-            rowVersion: number;
-        };
-        /** @description 事件来源 */
-        EventSourceResponse: {
-            /**
-             * Format: int64
-             * @description 主键（会计事件按 eventSourceId 一对一引用，包 02）
-             * @example 1
-             */
-            id?: number;
-            /**
-             * @description 编码，全局唯一
-             * @example ES-PAY-ORDER-DEFAULT
-             */
-            code?: string;
-            /**
-             * @description 名称
-             * @example 付款单成交来源
-             */
-            name?: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * @description 来源模式：TARGET_TABLE/SQL_VIEW
-             * @example TARGET_TABLE
-             */
-            sourceMode?: string;
-            /**
-             * @description 基准目标类型
-             * @example PAY_ORDER
-             */
-            targetType?: string;
-            /**
-             * @description 绑定的逻辑视图
-             * @example v_tgt_pay_order
-             */
-            baseView?: string;
-            /**
-             * Format: int64
-             * @description 模式一筛选条件组（空 = 全部记录）
-             * @example 1
-             */
-            filterGroupId?: number;
-            /** @description 模式二受限 SQL 文本（模式一为空） */
-            customSql?: string;
-            /**
-             * @description 状态：DRAFT/FROZEN/DISABLED
-             * @example DRAFT
-             */
-            status?: string;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion?: number;
-            /**
-             * Format: date-time
-             * @description 创建时间（ISO 8601）
-             * @example 2026-11-22T10:00:00+08:00
-             */
-            createdAt?: string;
-            /**
-             * Format: date-time
-             * @description 更新时间（ISO 8601）
-             * @example 2026-11-22T10:00:00+08:00
-             */
-            updatedAt?: string;
-        };
-        /** @description 事件来源样本预览命令 */
-        EventSourcePreviewRequest: {
-            /** @description 绑定变量值（按 SQL 占位符顺序；空 = 无参） */
-            params?: string[];
-            /**
-             * Format: int32
-             * @description 返回行数上限（默认 20，最大 200）
-             * @example 20
-             */
-            maxRows?: number;
-        };
-        /** @description 事件来源样本预览响应 */
-        EventSourcePreviewResponse: {
-            /** @description 列名（模式二冻结前校验据此判断基准表主键列） */
-            columns?: string[];
-            /** @description 样本行（每行为列对应的字符串值，金额十进制文本、日期 yyyy-MM-dd） */
-            rows?: string[][];
-            /**
-             * @description 返回行数达到上限，可能截断
-             * @example false
-             */
-            truncated?: boolean;
-        };
-        /** @description 事件来源冻结/解冻命令 */
-        EventSourceActionRequest: {
-            /**
-             * @description 操作人（当前登录用户，为空时按 system）
-             * @example zhangsan
-             */
-            operator?: string;
-        };
-        /** @description 事件来源校验响应 */
-        EventSourceValidationResponse: {
-            /**
-             * @description 是否全部通过
-             * @example true
-             */
-            valid?: boolean;
-            /** @description 校验错误明细（可直接展示给配置管理员） */
-            errors?: string[];
-        };
-        /** @description 分页响应 */
-        PageResponseEventSourceResponse: {
-            /**
-             * Format: int64
-             * @description 总条数
-             * @example 1
-             */
-            total?: number;
-            /**
-             * Format: int32
-             * @description 页码
-             * @example 1
-             */
-            page?: number;
-            /**
-             * Format: int32
-             * @description 每页条数
-             * @example 20
-             */
-            pageSize?: number;
-            /** @description 当前页数据 */
-            list?: components["schemas"]["EventSourceResponse"][];
-        };
-        /** @description 逻辑视图列元数据 */
-        ViewColumn: {
-            /**
-             * @description 列名（小写）
-             * @example trans_date
-             */
-            columnName?: string;
-            /**
-             * @description 数据类型（information_schema.columns.data_type）
-             * @example date
-             */
-            dataType?: string;
-        };
-        /** @description 会计事件创建命令 */
-        AccountingEventCreateRequest: {
-            /**
-             * @description 会计事件编码，全局唯一
-             * @example EV-PAY-ORDER
-             */
-            code: string;
-            /**
-             * @description 会计事件名称
-             * @example 付款单成交入账
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 事件来源 ID（一对一绑定，一经创建不可变）
-             * @example 1
-             */
-            eventSourceId: number;
-            /**
-             * @description 入账日期字段（来源视图列名）
-             * @example trans_date
-             */
-            accountingDateField: string;
-            /**
-             * @description 入账状态字段（来源视图列名）
-             * @example accounting_status
-             */
-            accountingStatusField: string;
-            /**
-             * @description 账务信息字段（来源视图列名）
-             * @example remark
-             */
-            remarkField: string;
-            /**
-             * @description 单据编码字段（来源视图列名）
-             * @example biz_no
-             */
-            bizNoField: string;
-            /**
-             * @description 基于原单冲销（true=冲销事件，不配置分类/分录规则）
-             * @example false
-             */
-            reverseBaseOriginal?: boolean;
-            /**
-             * Format: int64
-             * @description 正向事件引用（冲销事件必填）
-             * @example 1
-             */
-            forwardEventId?: number;
-            /**
-             * @description 关联键 B 侧字段（冲销事件来源视图列）
-             * @example order_no
-             */
-            reverseKeyBField?: string;
-            /**
-             * @description 关联键 A 侧字段（正向事件来源视图列）
-             * @example biz_no
-             */
-            reverseKeyAField?: string;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             * @example 2026-01-01
-             */
-            effectiveFrom: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /**
-             * @description 创建幂等 ID
-             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
-             */
-            requestId: string;
-        };
-        /** @description 会计事件更新命令 */
-        AccountingEventUpdateRequest: {
-            /**
-             * @description 会计事件名称
-             * @example 付款单成交入账
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * @description 入账日期字段
-             * @example trans_date
-             */
-            accountingDateField: string;
-            /**
-             * @description 入账状态字段
-             * @example accounting_status
-             */
-            accountingStatusField: string;
-            /**
-             * @description 账务信息字段
-             * @example remark
-             */
-            remarkField: string;
-            /**
-             * @description 单据编码字段
-             * @example biz_no
-             */
-            bizNoField: string;
-            /**
-             * @description 基于原单冲销
-             * @example false
-             */
-            reverseBaseOriginal: boolean;
-            /**
-             * Format: int64
-             * @description 正向事件引用（冲销事件必填）
-             */
-            forwardEventId?: number;
-            /** @description 关联键 B 侧字段 */
-            reverseKeyBField?: string;
-            /** @description 关联键 A 侧字段 */
-            reverseKeyAField?: string;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             * @example 2026-01-01
-             */
-            effectiveFrom: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion: number;
-        };
-        /** @description 子事件创建命令 */
-        SubEventCreateRequest: {
-            /**
-             * @description 子事件名称（事件内唯一）
-             * @example 付款单成交-标准
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * @description 入账基准表主键字段（来源视图列名）
-             * @example target_id
-             */
-            primaryKeyField: string;
-            /** @description 公司段字段（一期单组织可空） */
-            companyField?: string;
-            /**
-             * @description 单据号字段（来源视图列名）
-             * @example biz_no
-             */
-            bizNoField: string;
-            /**
-             * @description 日期字段（来源视图列名）
-             * @example trans_date
-             */
-            dateField: string;
-            /**
-             * Format: int32
-             * @description 显示顺序，缺省 0
-             * @example 10
-             */
-            displayOrder?: number;
-        };
-        /** @description 子事件更新命令 */
-        SubEventUpdateRequest: {
-            /**
-             * @description 子事件名称（事件内唯一）
-             * @example 付款单成交-标准
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * @description 入账基准表主键字段
-             * @example target_id
-             */
-            primaryKeyField: string;
-            /** @description 公司段字段（一期单组织可空） */
-            companyField?: string;
-            /**
-             * @description 单据号字段
-             * @example biz_no
-             */
-            bizNoField: string;
-            /**
-             * @description 日期字段
-             * @example trans_date
-             */
-            dateField: string;
-            /**
-             * Format: int32
-             * @description 显示顺序
-             * @example 10
-             */
-            displayOrder: number;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion: number;
-        };
-        /** @description 会计子事件 */
-        SubEventResponse: {
-            /**
-             * Format: int64
-             * @description 主键（会计分类按 subEventId 绑定，包 03）
-             * @example 1
-             */
-            id?: number;
-            /**
-             * Format: int64
-             * @description 所属会计事件 ID
-             * @example 1
-             */
-            accountingEventId?: number;
-            /**
-             * @description 子事件名称（事件内唯一）
-             * @example 付款单成交-标准
-             */
-            name?: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * @description 入账基准表主键字段
-             * @example target_id
-             */
-            primaryKeyField?: string;
-            /** @description 公司段字段（一期单组织可空） */
-            companyField?: string;
-            /**
-             * @description 单据号字段
-             * @example biz_no
-             */
-            bizNoField?: string;
-            /**
-             * @description 日期字段
-             * @example trans_date
-             */
-            dateField?: string;
-            /**
-             * Format: int32
-             * @description 显示顺序
-             * @example 10
-             */
-            displayOrder?: number;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion?: number;
-            /**
-             * Format: date-time
-             * @description 创建时间（ISO 8601）
-             */
-            createdAt?: string;
-            /**
-             * Format: date-time
-             * @description 更新时间（ISO 8601）
-             */
-            updatedAt?: string;
-        };
-        /** @description 会计事件 */
-        AccountingEventResponse: {
-            /**
-             * Format: int64
-             * @description 主键
-             * @example 1
-             */
-            id?: number;
-            /**
-             * @description 编码，全局唯一
-             * @example EV-PAY-ORDER
-             */
-            code?: string;
-            /**
-             * @description 名称
-             * @example 付款单成交入账
-             */
-            name?: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 事件来源 ID（绑定身份）
-             * @example 1
-             */
-            eventSourceId?: number;
-            /**
-             * @description 入账日期字段
-             * @example trans_date
-             */
-            accountingDateField?: string;
-            /**
-             * @description 入账状态字段
-             * @example accounting_status
-             */
-            accountingStatusField?: string;
-            /**
-             * @description 账务信息字段
-             * @example remark
-             */
-            remarkField?: string;
-            /**
-             * @description 单据编码字段
-             * @example biz_no
-             */
-            bizNoField?: string;
-            /**
-             * @description 基于原单冲销（true=冲销事件）
-             * @example false
-             */
-            reverseBaseOriginal?: boolean;
-            /**
-             * Format: int64
-             * @description 正向事件引用
-             * @example 1
-             */
-            forwardEventId?: number;
-            /**
-             * @description 关联键 B 侧字段
-             * @example order_no
-             */
-            reverseKeyBField?: string;
-            /**
-             * @description 关联键 A 侧字段
-             * @example biz_no
-             */
-            reverseKeyAField?: string;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             */
-            effectiveFrom?: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /**
-             * @description 状态：DRAFT/FROZEN/DISABLED
-             * @example DRAFT
-             */
-            status?: string;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion?: number;
-            /**
-             * Format: date-time
-             * @description 创建时间（ISO 8601）
-             */
-            createdAt?: string;
-            /**
-             * Format: date-time
-             * @description 更新时间（ISO 8601）
-             */
-            updatedAt?: string;
-            /** @description 子事件列表（随事件整体冻结） */
-            subEvents?: components["schemas"]["SubEventResponse"][];
-        };
-        /** @description 会计事件冻结/解冻命令 */
-        AccountingEventActionRequest: {
-            /**
-             * @description 操作人（当前登录用户，为空时按 system）
-             * @example zhangsan
-             */
-            operator?: string;
-        };
-        /** @description 会计事件校验响应 */
-        AccountingEventValidationResponse: {
-            /**
-             * @description 是否全部通过
-             * @example true
-             */
-            valid?: boolean;
-            /** @description 校验错误明细（可直接展示给配置管理员） */
-            errors?: string[];
-        };
-        /** @description 分页响应 */
-        PageResponseAccountingEventResponse: {
-            /**
-             * Format: int64
-             * @description 总条数
-             * @example 1
-             */
-            total?: number;
-            /**
-             * Format: int32
-             * @description 页码
-             * @example 1
-             */
-            page?: number;
-            /**
-             * Format: int32
-             * @description 每页条数
-             * @example 20
-             */
-            pageSize?: number;
-            /** @description 当前页数据 */
-            list?: components["schemas"]["AccountingEventResponse"][];
-        };
-        /** @description 会计分类创建命令 */
-        AccountingClassCreateRequest: {
-            /**
-             * @description 分类编码，全局唯一
-             * @example CLS-PAY-STANDARD
-             */
-            code: string;
-            /**
-             * @description 分类名称
-             * @example 付款单标准场景
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 所属会计事件 ID（绑定身份）
-             * @example 1
-             */
-            accountingEventId: number;
-            /**
-             * Format: int64
-             * @description 绑定子事件 ID（保存后不可更改）
-             * @example 1
-             */
-            subEventId: number;
-            /**
-             * Format: int64
-             * @description 绑定凭证表 ID（保存后不可更改）
-             * @example 1
-             */
-            voucherTemplateId: number;
-            /**
-             * Format: int64
-             * @description 场景筛选条件组（空=无条件命中）
-             * @example 1
-             */
-            filterGroupId?: number;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             * @example 2026-01-01
-             */
-            effectiveFrom: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /**
-             * @description 创建幂等 ID
-             * @example f47ac10b-58cc-4372-a567-0e02b2c3d479
-             */
-            requestId: string;
-        };
-        /** @description 会计分类更新命令 */
-        AccountingClassUpdateRequest: {
-            /**
-             * @description 分类名称
-             * @example 付款单标准场景
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 场景筛选条件组（空=无条件命中）
-             */
-            filterGroupId?: number;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             * @example 2026-01-01
-             */
-            effectiveFrom: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion: number;
-        };
-        /** @description 会计分类 */
-        AccountingClassResponse: {
-            /**
-             * Format: int64
-             * @description 主键
-             * @example 1
-             */
-            id?: number;
-            /**
-             * @description 编码，全局唯一
-             * @example CLS-PAY-STANDARD
-             */
-            code?: string;
-            /**
-             * @description 名称
-             * @example 付款单标准场景
-             */
-            name?: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 所属会计事件 ID（绑定身份）
-             * @example 1
-             */
-            accountingEventId?: number;
-            /**
-             * Format: int64
-             * @description 绑定子事件 ID（不可更改）
-             * @example 1
-             */
-            subEventId?: number;
-            /**
-             * Format: int64
-             * @description 绑定凭证表 ID（不可更改）
-             * @example 1
-             */
-            voucherTemplateId?: number;
-            /**
-             * Format: int64
-             * @description 场景筛选条件组
-             * @example 1
-             */
-            filterGroupId?: number;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             */
-            effectiveFrom?: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /**
-             * @description 状态：DRAFT/DISABLED（无独立 FROZEN——事件级冻结产品抓手）
-             * @example DRAFT
-             */
-            status?: string;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion?: number;
-            /**
-             * Format: date-time
-             * @description 创建时间（ISO 8601）
-             */
-            createdAt?: string;
-            /**
-             * Format: date-time
-             * @description 更新时间（ISO 8601）
-             */
-            updatedAt?: string;
-        };
-        /** @description 会计规则命令（一行分录） */
-        AccountingRuleRequest: {
-            /**
-             * @description 规则编码（分类内唯一）
-             * @example RULE-STANDARD-01
-             */
-            code: string;
-            /**
-             * @description 规则名称
-             * @example 标准分录-主表行
-             */
-            name: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 规则级筛选组（可选收窄）
-             */
-            filterGroupId?: number;
-            /**
-             * Format: int32
-             * @description 分录顺序
-             * @example 10
-             */
-            displayOrder: number;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             * @example 2026-01-01
-             */
-            effectiveFrom: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /** @description 创建幂等 ID（创建命令必填） */
-            requestId?: string;
-        };
-        /** @description 会计规则（一行分录） */
-        AccountingRuleResponse: {
-            /**
-             * Format: int64
-             * @description 主键
-             * @example 1
-             */
-            id?: number;
-            /**
-             * Format: int64
-             * @description 所属分类 ID
-             * @example 1
-             */
-            accountingClassId?: number;
-            /**
-             * @description 规则编码（分类内唯一）
-             * @example RULE-STANDARD-01
-             */
-            code?: string;
-            /**
-             * @description 规则名称
-             * @example 标准分录-主表行
-             */
-            name?: string;
-            /** @description 描述 */
-            description?: string;
-            /**
-             * Format: int64
-             * @description 规则级筛选组
-             */
-            filterGroupId?: number;
-            /**
-             * Format: int32
-             * @description 分录顺序
-             * @example 10
-             */
-            displayOrder?: number;
-            /**
-             * Format: date
-             * @description 生效日期（含当日）
-             */
-            effectiveFrom?: string;
-            /**
-             * Format: date
-             * @description 失效日期（不含当日，空=长期有效）
-             */
-            effectiveTo?: string;
-            /**
-             * @description 状态：DRAFT/DISABLED
-             * @example DRAFT
-             */
-            status?: string;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion?: number;
-            /**
-             * Format: date-time
-             * @description 创建时间（ISO 8601）
-             */
-            createdAt?: string;
-            /**
-             * Format: date-time
-             * @description 更新时间（ISO 8601）
-             */
-            updatedAt?: string;
-        };
-        /** @description 分录取值行命令 */
-        AccountingRuleFieldRequest: {
-            /**
-             * @description 凭证表字段编码（须从凭证表字段元数据选择）
-             * @example VALUE1
-             */
-            voucherFieldCode: string;
-            /**
-             * @description 取值方式：SOURCE_FIELD/MAPPING/CONSTANT
-             * @example SOURCE_FIELD
-             */
-            valueMethod: string;
-            /**
-             * @description 来源视图列（SOURCE_FIELD 必填）
-             * @example biz_no
-             */
-            sourceField?: string;
-            /**
-             * Format: int64
-             * @description 映射定义 ID（MAPPING 必填）
-             * @example 1
-             */
-            mappingDefId?: number;
-            /** @description 常数值（CONSTANT 必填） */
-            constantValue?: string;
-            /**
-             * @description 符号：+1/-1（数值/金额字段取反）
-             * @example +1
-             */
-            symbol?: string;
-            /**
-             * Format: int32
-             * @description 拼接顺序
-             * @example 0
-             */
-            concatOrder: number;
-        };
-        /** @description 分录取值行 */
-        AccountingRuleFieldResponse: {
-            /**
-             * Format: int64
-             * @description 主键
-             * @example 1
-             */
-            id?: number;
-            /**
-             * Format: int64
-             * @description 所属规则 ID
-             * @example 1
-             */
-            accountingRuleId?: number;
-            /**
-             * @description 凭证表字段编码
-             * @example VALUE1
-             */
-            voucherFieldCode?: string;
-            /**
-             * @description 取值方式：SOURCE_FIELD/MAPPING/CONSTANT
-             * @example SOURCE_FIELD
-             */
-            valueMethod?: string;
-            /**
-             * @description 来源视图列
-             * @example biz_no
-             */
-            sourceField?: string;
-            /**
-             * Format: int64
-             * @description 映射定义 ID
-             * @example 1
-             */
-            mappingDefId?: number;
-            /** @description 常数值 */
-            constantValue?: string;
-            /**
-             * @description 符号
-             * @example +1
-             */
-            symbol?: string;
-            /**
-             * Format: int32
-             * @description 拼接顺序
-             * @example 0
-             */
-            concatOrder?: number;
-            /**
-             * Format: int64
-             * @description 乐观锁版本号
-             * @example 0
-             */
-            rowVersion?: number;
-            /**
-             * Format: date-time
-             * @description 创建时间（ISO 8601）
-             */
-            createdAt?: string;
-            /**
-             * Format: date-time
-             * @description 更新时间（ISO 8601）
-             */
-            updatedAt?: string;
-        };
-        /** @description 单行预览 */
-        EventClassPreviewResponse_RowPreview: {
-            /**
-             * @description 行标识（基准表主键或序号）
-             * @example 1
-             */
-            rowKey?: string;
-            /** @description 凭证草稿值（fieldCode → 字符串值） */
-            voucher?: {
-                [key: string]: string;
-            };
-            /** @description 错误明细（零命中/多命中/取值/映射错误） */
-            errors?: string[];
-        };
-        /** @description 事件级样本预览响应 */
-        EventClassPreviewResponse: {
-            /**
-             * @description 样本行数
-             * @example 10
-             */
-            totalRows?: number;
-            /** @description 逐行预览 */
-            rows?: components["schemas"]["EventClassPreviewResponse_RowPreview"][];
-        };
-        /** @description 事件级样本预览命令 */
-        EventClassPreviewRequest: {
-            /** @description 样本行（可选；缺省从基准视图取样） */
-            sampleRows?: {
-                [key: string]: string;
-            }[];
-        };
-        /** @description 分类级样本预览命令 */
-        ClassPreviewRequest: {
-            /**
-             * @description 返回行数上限（默认 20，最大 200）
-             * @example 20
-             */
-            maxRows?: number;
-        };
-        /** @description 分类级样本预览响应 */
-        ClassPreviewResponse: {
-            /** @description 样本列名 */
-            columns?: string[];
-            /**
-             * @description 样本行数
-             * @example 10
-             */
-            sampleCount?: number;
-            /** @description 凭证草稿值（逐规则一行分录） */
-            vouchers?: {
-                [key: string]: string;
-            }[];
-            /** @description 错误明细 */
-            errors?: string[];
-        };
-        /** @description 分页响应 */
-        PageResponseAccountingClassResponse: {
-            /**
-             * Format: int64
-             * @description 总条数
-             * @example 1
-             */
-            total?: number;
-            /**
-             * Format: int32
-             * @description 页码
-             * @example 1
-             */
-            page?: number;
-            /**
-             * Format: int32
-             * @description 每页条数
-             * @example 20
-             */
-            pageSize?: number;
-            /** @description 当前页数据 */
-            list?: components["schemas"]["AccountingClassResponse"][];
-        };
     };
     responses: never;
     parameters: never;
@@ -6576,6 +7260,128 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualVoucherSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualVoucherResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get: {
         parameters: {
             query?: never;
@@ -8404,6 +9210,194 @@ export interface operations {
             header?: never;
             path: {
                 /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
                  * @description 数据规则 ID
                  * @example 1
                  */
@@ -8460,7 +9454,7 @@ export interface operations {
             };
         };
     };
-    update_5: {
+    update_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -8526,7 +9520,7 @@ export interface operations {
             };
         };
     };
-    delete_5: {
+    delete_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -8722,7 +9716,1123 @@ export interface operations {
             };
         };
     };
+    get_6: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingEventResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingEventUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingEventResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateSubEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 子事件 ID
+                 * @example 1
+                 */
+                subEventId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubEventUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubEventResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteSubEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 子事件 ID
+                 * @example 1
+                 */
+                subEventId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingClassResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_8: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingClassUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingClassResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_8: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingRuleResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateFieldLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+                /**
+                 * @description 取值行 ID
+                 * @example 1
+                 */
+                fieldId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingRuleFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingRuleFieldResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteFieldLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+                /**
+                 * @description 取值行 ID
+                 * @example 1
+                 */
+                fieldId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     page: {
+        parameters: {
+            query?: {
+                voucherNo?: string;
+                dateFrom?: string;
+                dateTo?: string;
+                sourceType?: string;
+                entryKind?: string;
+                reviewStatus?: string;
+                effectiveStatus?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualVoucherSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualVoucherResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 原凭证 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoucherReversalRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReversalResult"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_1: {
         parameters: {
             query?: {
                 /**
@@ -8987,7 +11097,7 @@ export interface operations {
             };
         };
     };
-    page_1: {
+    page_2: {
         parameters: {
             query?: {
                 /**
@@ -9247,7 +11357,7 @@ export interface operations {
             };
         };
     };
-    page_2: {
+    page_3: {
         parameters: {
             query?: {
                 /**
@@ -9688,7 +11798,7 @@ export interface operations {
             };
         };
     };
-    page_3: {
+    page_4: {
         parameters: {
             query?: {
                 /**
@@ -10015,7 +12125,7 @@ export interface operations {
             };
         };
     };
-    page_4: {
+    page_5: {
         parameters: {
             query?: {
                 /**
@@ -10722,7 +12832,7 @@ export interface operations {
             };
         };
     };
-    page_5: {
+    page_6: {
         parameters: {
             query?: {
                 /**
@@ -10987,7 +13097,402 @@ export interface operations {
             };
         };
     };
-    page_6: {
+    page_7: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 编码模糊过滤
+                 * @example ES-PAY
+                 */
+                code?: string;
+                /**
+                 * @description 名称模糊过滤
+                 * @example 付款
+                 */
+                name?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseEventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_6: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourceValidationResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unfreeze_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventSourceActionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventSourcePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSourcePreviewResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    freeze_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventSourceActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_8: {
         parameters: {
             query?: {
                 /**
@@ -11064,7 +13569,7 @@ export interface operations {
             };
         };
     };
-    create_6: {
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -11124,7 +13629,7 @@ export interface operations {
             };
         };
     };
-    validate_2: {
+    validate_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -11186,7 +13691,7 @@ export interface operations {
             };
         };
     };
-    unfreeze_3: {
+    unfreeze_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -11500,7 +14005,7 @@ export interface operations {
             };
         };
     };
-    create_7: {
+    create_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -11751,6 +14256,1558 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    uploadTemp: {
+        parameters: {
+            query?: {
+                uploadedBy?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_9: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RollbackResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_9: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 编码模糊过滤
+                 * @example EV-PAY
+                 */
+                code?: string;
+                /**
+                 * @description 名称模糊过滤
+                 * @example 付款
+                 */
+                name?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseAccountingEventResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_10: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingEventCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingEventResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingEventValidationResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unfreeze_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AccountingEventActionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addSubEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubEventCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubEventResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    freeze_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AccountingEventActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    previewEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 会计事件 ID
+                 * @example 1
+                 */
+                eventId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EventClassPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventClassPreviewResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importPackage_1: {
+        parameters: {
+            query?: {
+                /** @description 操作人（当前登录用户，为空时按 system） */
+                operator?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingConfigPackageImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingConfigPackageImportResult"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_10: {
+        parameters: {
+            query?: {
+                /** @description 编码模糊过滤 */
+                code?: string;
+                /** @description 名称模糊过滤 */
+                name?: string;
+                /**
+                 * @description 页码，从 1 开始
+                 * @example 1
+                 */
+                page?: number;
+                /**
+                 * @description 每页条数
+                 * @example 20
+                 */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseAccountingClassResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_11: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingClassCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingClassResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingEventValidationResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setStatus: {
+        parameters: {
+            query: {
+                /** @description true=停用，false=恢复 */
+                disable: boolean;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingRuleResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingRuleResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setRuleStatus: {
+        parameters: {
+            query: {
+                /** @description true=停用，false=恢复 */
+                disable: boolean;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listRuleFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingRuleFieldResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addFieldLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingRuleFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingRuleFieldResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    copyRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+                /**
+                 * @description 规则 ID
+                 * @example 1
+                 */
+                ruleId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingRuleResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ClassPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassPreviewResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 分类 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingClassResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_12: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingBatchCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingBatchCreateResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -12630,6 +16687,68 @@ export interface operations {
             };
         };
     };
+    releases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 事件来源 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     versions_1: {
         parameters: {
             query?: never;
@@ -12692,7 +16811,7 @@ export interface operations {
             };
         };
     };
-    get_5: {
+    get_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -12866,719 +16985,13 @@ export interface operations {
             };
         };
     };
-    delete_6: {
+    releases_1: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /**
-                 * @description 值集 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    reverseVoucher: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 原凭证 ID */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoucherReversalRequest"];
-            };
-        };
-        responses: {
-            /** @description 红冲成功，返回冲销凭证 */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VoucherReversalResult"];
-                };
-            };
-            /** @description 原凭证不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 已被红冲/非有效凭证/红冲凭证不可再冲/目标记录状态不匹配（先到先得，人工与数据驱动共用约束） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listEventSources_1: {
-        parameters: {
-            query?: {
-                /**
-                 * @description 编码模糊过滤
-                 * @example ES-PAY
-                 */
-                code?: string;
-                /**
-                 * @description 名称模糊过滤
-                 * @example 付款
-                 */
-                name?: string;
-                /**
-                 * @description 页码，从 1 开始
-                 * @example 1
-                 */
-                page?: number;
-                /**
-                 * @description 每页条数
-                 * @example 20
-                 */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PageResponseEventSourceResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    createEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventSourceCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventSourceResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventSourceResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventSourceUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventSourceResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    validateEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventSourceValidationResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    previewEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventSourcePreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventSourcePreviewResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 受限 SQL 执行失败（超时/行数上限/白名单外引用等，统一错误体） */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    freezeEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventSourceActionRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReleaseResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 冻结前完整性校验未通过（details.errors 明细，统一错误体） */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    unfreezeEventSource_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventSourceActionRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listEventSourceReleases_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 事件来源 ID
+                 * @description 会计事件 ID
                  * @example 1
                  */
                 id: number;
@@ -13634,32 +17047,20 @@ export interface operations {
             };
         };
     };
-    listAccountingEvents_1: {
+    page_11: {
         parameters: {
             query?: {
-                /**
-                 * @description 编码模糊过滤
-                 * @example EV-PAY
-                 */
-                code?: string;
-                /**
-                 * @description 名称模糊过滤
-                 * @example 付款
-                 */
-                name?: string;
-                /**
-                 * @description 页码，从 1 开始
-                 * @example 1
-                 */
+                dateFrom?: string;
+                dateTo?: string;
+                status?: string;
+                bizNo?: string;
                 page?: number;
-                /**
-                 * @description 每页条数
-                 * @example 20
-                 */
                 pageSize?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                eventId: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -13670,7 +17071,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PageResponseAccountingEventResponse"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -13711,26 +17114,27 @@ export interface operations {
             };
         };
     };
-    createAccountingEvent_1: {
+    detail_1: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                eventId: number;
+                recordId: number;
+            };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingEventCreateRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Created */
-            201: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountingEventResponse"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -13771,7 +17175,125 @@ export interface operations {
             };
         };
     };
-    listAccountingEventViewColumns_1: {
+    sourceLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: number;
+                recordId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    attempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: number;
+                recordId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    viewColumns: {
         parameters: {
             query: {
                 /**
@@ -13833,1936 +17355,16 @@ export interface operations {
             };
         };
     };
-    getAccountingEvent_1: {
+    delete_9: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /**
-                 * @description 会计事件 ID
+                 * @description 值集 ID
                  * @example 1
                  */
                 id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingEventResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAccountingEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingEventUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingEventResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteAccountingEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    addSubEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubEventCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubEventResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateSubEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 子事件 ID
-                 * @example 1
-                 */
-                subEventId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubEventUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubEventResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteSubEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 子事件 ID
-                 * @example 1
-                 */
-                subEventId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    validateAccountingEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingEventValidationResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    freezeAccountingEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingEventActionRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReleaseResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 冻结前完整性校验未通过（details.errors 明细，统一错误体） */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    unfreezeAccountingEvent_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingEventActionRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listAccountingEventReleases_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReleaseResponse"][];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listAccountingClasses_1: {
-        parameters: {
-            query?: {
-                /**
-                 * @description 编码模糊过滤
-                 * @example CLS-PAY
-                 */
-                code?: string;
-                /**
-                 * @description 名称模糊过滤
-                 * @example 标准
-                 */
-                name?: string;
-                /**
-                 * @description 页码，从 1 开始
-                 * @example 1
-                 */
-                page?: number;
-                /**
-                 * @description 每页条数
-                 * @example 20
-                 */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PageResponseAccountingClassResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    createAccountingClass_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingClassCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingClassResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getAccountingClass_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingClassResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAccountingClass_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingClassUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingClassResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteAccountingClass_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    setAccountingClassStatus_1: {
-        parameters: {
-            query: {
-                /** @description true=停用，false=恢复 */
-                disable: boolean;
-            };
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    copyAccountingClass_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingClassResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    validateAccountingClass_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingEventValidationResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    previewAccountingClass_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClassPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClassPreviewResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    previewEventClasses_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 会计事件 ID
-                 * @example 1
-                 */
-                eventId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EventClassPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EventClassPreviewResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listClassRules: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingRuleResponse"][];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    addAccountingRule_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingRuleRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingRuleResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAccountingRule_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingRuleRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingRuleResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteAccountingRule_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    copyAccountingRule_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingRuleResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    setAccountingRuleStatus_1: {
-        parameters: {
-            query: {
-                /** @description true=停用，false=恢复 */
-                disable: boolean;
-            };
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listRuleFields: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingRuleFieldResponse"][];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    addAccountingRuleField_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingRuleFieldRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingRuleFieldResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAccountingRuleField_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-                /**
-                 * @description 取值行 ID
-                 * @example 1
-                 */
-                fieldId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AccountingRuleFieldRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountingRuleFieldResponse"];
-                };
-            };
-            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    deleteAccountingRuleField_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description 分类 ID
-                 * @example 1
-                 */
-                id: number;
-                /**
-                 * @description 规则 ID
-                 * @example 1
-                 */
-                ruleId: number;
-                /**
-                 * @description 取值行 ID
-                 * @example 1
-                 */
-                fieldId: number;
             };
             cookie?: never;
         };

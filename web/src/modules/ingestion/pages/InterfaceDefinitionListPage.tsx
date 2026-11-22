@@ -885,12 +885,13 @@ function InterfaceFieldDrawer({
       scope: field.scope,
       fieldType: field.fieldType,
       required: field.required,
-      length: field.length,
-      precision: field.precision,
-      valueSetCode: field.valueSetCode,
+      // 契约收紧后响应字段含 null（未设置），表单值域不含 null——统一归一为 undefined
+      length: field.length ?? undefined,
+      precision: field.precision ?? undefined,
+      valueSetCode: field.valueSetCode ?? undefined,
       uniqueKeyFlag: field.uniqueKeyFlag,
-      uniqueKeyOrder: field.uniqueKeyOrder,
-      displayOrder: field.displayOrder,
+      uniqueKeyOrder: field.uniqueKeyOrder ?? undefined,
+      displayOrder: field.displayOrder ?? undefined,
     });
   };
 
