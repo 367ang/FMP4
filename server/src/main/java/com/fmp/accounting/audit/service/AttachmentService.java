@@ -4,6 +4,7 @@ import com.fmp.accounting.audit.domain.Attachment;
 import com.fmp.accounting.audit.domain.AttachmentValidator;
 import com.fmp.accounting.audit.infra.AttachmentMapper;
 import io.minio.BucketExistsArgs;
+import org.springframework.scheduling.annotation.Scheduled;
 import io.minio.GetObjectArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.UUID;
 
@@ -39,6 +41,10 @@ public class AttachmentService {
     private final MinioClient minioClient;
     private final AttachmentMapper attachmentMapper;
     private final String bucket;
+
+    /** 临时对象保留时长（小时，超时未确认即定时清理） */
+    @Value("${fmp.attachment.cleanup-after-hours:24}")
+    private long cleanupAfterHours;
 
     public AttachmentService(MinioClient minioClient,
                              AttachmentMapper attachmentMapper,
@@ -142,6 +148,64 @@ public class AttachmentService {
 
     public Attachment findMeta(Long id) {
         return attachmentMapper.findById(id);
+    }
+
+    /**
+     * 上传临时附件（P4-11 确认流第一步）：对象与元数据即刻落盘，状态 PENDING；
+     * 业务事务提交后经 {@link #confirm} 绑定业务对象转 CONFIRMED；未确认的超时临时对象
+     * 由 {@link #cleanupPendingAttachments()} 定时清理（只触附件表，不拖账务行锁）。
+     */
+    @Transactional
+    public Attachment uploadTemp(String fileName, String contentType,
+                                 InputStream content, long sizeBytes, String uploadedBy) {
+        Attachment attachment = upload("voucher", "PENDING", fileName, contentType,
+                content, sizeBytes, uploadedBy);
+        attachment.setStatus("PENDING");
+        attachmentMapper.updateStatus(attachment.getId(), "PENDING");
+        return attachment;
+    }
+
+    /**
+     * 确认临时附件（P4-11 确认流第二步）：加入调用方业务事务——随凭证保存同一提交绑定。
+     *
+     * @param ids        临时附件 id 清单
+     * @param objectType 业务对象类型（voucher）
+     * @param objectId   业务对象 id
+     * @return 确认行数（少于 ids 数量即存在非 PENDING/已失效附件，调用方整体失败）
+     */
+    @Transactional
+    public int confirm(List<Long> ids, String objectType, String objectId) {
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        return attachmentMapper.confirm(ids, objectType, objectId);
+    }
+
+    /**
+     * 定时清理超时未确认的临时附件（§11.3 失败定时清理；只触附件表与对象存储，
+     * 不触 voucher/entry_line 行锁）。清理异常不中断调度线程。
+     */
+    @Scheduled(fixedDelayString = "${fmp.attachment.cleanup-interval-ms:3600000}")
+    public void cleanupPendingAttachments() {
+        try {
+            var before = java.time.OffsetDateTime.now()
+                    .minusHours(cleanupAfterHours);
+            for (Attachment meta : attachmentMapper.findPendingBefore(before)) {
+                try {
+                    minioClient.removeObject(io.minio.RemoveObjectArgs.builder()
+                            .bucket(meta.getBucket())
+                            .object(meta.getObjectKey())
+                            .build());
+                } catch (Exception e) {
+                    log.warn("临时附件对象清理失败（保留元数据待下轮重试）: id={}", meta.getId(), e);
+                    continue;
+                }
+                attachmentMapper.deleteById(meta.getId());
+                log.info("超时临时附件已清理: id={}, fileName={}", meta.getId(), meta.getFileName());
+            }
+        } catch (Exception e) {
+            log.error("临时附件清理调度异常（不中断调度线程）", e);
+        }
     }
 
     /** 下载结果：元数据 + 内容流（调用方负责关闭流） */

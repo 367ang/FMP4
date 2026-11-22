@@ -21,6 +21,8 @@ public class Attachment {
     private String sha256;
     private String uploadedBy;
     private OffsetDateTime uploadedAt;
+    /** 确认流状态：PENDING 临时对象（账务事务提交后确认）/ CONFIRMED 已确认（P4-11） */
+    private String status;
 
     public Long getId() {
         return id;
@@ -116,5 +118,13 @@ public class Attachment {
 
     public void setUploadedAt(OffsetDateTime uploadedAt) {
         this.uploadedAt = uploadedAt;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

@@ -58,4 +58,9 @@
         </foreach>
     </insert>
 
+    <!-- P4-11 手工凭证编辑重提：同事务删旧插新（延迟平衡触发器按提交时状态校验） -->
+    <delete id="deleteByVoucherId">
+        DELETE FROM entry_line WHERE voucher_id = #{voucherId}
+    </delete>
+
 </mapper>

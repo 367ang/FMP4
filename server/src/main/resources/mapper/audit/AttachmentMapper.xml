@@ -16,16 +16,18 @@
         <result property="sha256" column="sha256"/>
         <result property="uploadedBy" column="uploaded_by"/>
         <result property="uploadedAt" column="uploaded_at"/>
+        <result property="status" column="status"/>
     </resultMap>
 
     <insert id="insert" parameterType="com.fmp.accounting.audit.domain.Attachment"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO attachment (
             object_type, object_id, bucket, object_key,
-            file_name, extension, content_type, size_bytes, sha256, uploaded_by
+            file_name, extension, content_type, size_bytes, sha256, uploaded_by, status
         ) VALUES (
             #{objectType}, #{objectId}, #{bucket}, #{objectKey},
-            #{fileName}, #{extension}, #{contentType}, #{sizeBytes}, #{sha256}, #{uploadedBy}
+            #{fileName}, #{extension}, #{contentType}, #{sizeBytes}, #{sha256}, #{uploadedBy},
+            COALESCE(#{status}, 'CONFIRMED')
         )
     </insert>
 
@@ -36,5 +38,32 @@
     <select id="count" resultType="long">
         SELECT count(*) FROM attachment
     </select>
+
+    <!-- P4-11 确认流：临时附件随业务事务确认绑定（仅 PENDING 可确认，先到先得防并发误绑） -->
+    <update id="confirm">
+        UPDATE attachment
+        SET status = 'CONFIRMED',
+            object_type = #{objectType},
+            object_id = #{objectId}
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+          AND status = 'PENDING'
+    </update>
+
+    <!-- 定时清理扫描：超时未确认的临时对象 -->
+    <select id="findPendingBefore" resultMap="attachmentMap">
+        SELECT * FROM attachment
+        WHERE status = 'PENDING'
+          AND uploaded_at &lt; #{before}
+        ORDER BY id
+    </select>
+
+    <update id="updateStatus">
+        UPDATE attachment SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM attachment WHERE id = #{id}
+    </delete>
 
 </mapper>
