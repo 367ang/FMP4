@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.posting.infra.EntryLineMapper">
+
+    <!-- EntryLine 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="entryLineMap" type="com.fmp.accounting.posting.domain.EntryLine">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="voucher_id" javaType="java.lang.Long"/>
+            <arg column="line_no" javaType="java.lang.Integer"/>
+            <arg column="subject_id" javaType="java.lang.Long"/>
+            <arg column="subject_code" javaType="java.lang.String"/>
+            <arg column="subject_name" javaType="java.lang.String"/>
+            <arg column="direction" javaType="com.fmp.accounting.posting.domain.Direction"/>
+            <arg column="amount" javaType="java.math.BigDecimal"/>
+            <arg column="currency" javaType="java.lang.String"/>
+            <arg column="target_record_id" javaType="java.lang.Long"/>
+            <arg column="rule_release_id" javaType="java.lang.Long"/>
+            <arg column="attrs" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, voucher_id, line_no, subject_id, subject_code, subject_name, direction, amount,
+        currency, target_record_id, rule_release_id, attrs, created_at
+    </sql>
+
+    <select id="selectByVoucherId" resultMap="entryLineMap">
+        SELECT <include refid="baseColumns"/>
+        FROM entry_line
+        WHERE voucher_id = #{voucherId}
+        ORDER BY line_no
+    </select>
+
+    <!-- 批量插入分录；attrs 为 JSON 字符串，CAST AS jsonb 落库（键 = field_code，值一律字符串）；
+         金额符号与来源完整由行级触发器兜底校验，借贷平衡由语句级触发器兜底校验 -->
+    <insert id="insertBatch">
+        INSERT INTO entry_line (
+            voucher_id, line_no, subject_id, subject_code, subject_name, direction,
+            amount, currency, target_record_id, rule_release_id, attrs
+        ) VALUES
+        <foreach collection="lines" item="line" separator=",">
+            (
+                #{line.voucherId},
+                #{line.lineNo},
+                #{line.subjectId},
+                #{line.subjectCode},
+                #{line.subjectName},
+                #{line.direction},
+                #{line.amount},
+                #{line.currency},
+                #{line.targetRecordId},
+                #{line.ruleReleaseId},
+                CAST(#{line.attrs} AS jsonb)
+            )
+        </foreach>
+    </insert>
+
+</mapper>

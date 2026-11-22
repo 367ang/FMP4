@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.posting.infra.ProjectionMapper">
+
+    <!-- 幂等抢占台账（§7.6-6）：冲突时 DO NOTHING 且无 RETURNING 行，返回 null 由 service 判重放；
+         APPLY 登记固化维度（V32），红冲/回滚按台账维度对冲（红线 6 不重算） -->
+    <select id="claim" resultType="java.lang.Long">
+        INSERT INTO projection_ledger (voucher_id, operation, dimension_json, dimension_hash)
+        VALUES (#{voucherId}, #{operation}, CAST(#{dimensionJson} AS jsonb), #{dimensionHash})
+        ON CONFLICT (voucher_id, operation) DO NOTHING
+        RETURNING id
+    </select>
+
+    <!-- 台账维度读取：红冲复制 V1 维度（同维度对冲）、回滚按原凭证维度冲减（§6.4） -->
+    <select id="selectApplyDimension" resultType="java.lang.String">
+        SELECT dimension_json::text
+        FROM projection_ledger
+        WHERE voucher_id = #{voucherId} AND operation = 'APPLY'
+    </select>
+
+    <select id="hasApply" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM projection_ledger
+            WHERE voucher_id = #{voucherId} AND operation = 'APPLY'
+        )
+    </select>
+
+    <!-- 单条 SQL 完成「首插即建行、重放则累加」；sign 参数化 APPLY/REVERSE 严格对称；
+         dimension_json 键序由 CanonicalJson 固定（同维度同哈希） -->
+    <update id="upsertEntryDailySummary">
+        INSERT INTO entry_daily_summary (
+            tenant_id, org_id, book_id, accounting_date, dimension_json, dimension_hash,
+            debit_amount, credit_amount
+        )
+        SELECT v.tenant_id, v.org_id, v.book_id, v.accounting_date,
+               CAST(#{dimensionJson} AS jsonb), #{dimensionHash},
+               COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0) * #{sign},
+               COALESCE(SUM(CASE WHEN l.direction = 'CREDIT' THEN l.amount END), 0) * #{sign}
+        FROM voucher v
+        JOIN entry_line l ON l.voucher_id = v.id
+        WHERE v.id = #{voucherId}
+        GROUP BY v.tenant_id, v.org_id, v.book_id, v.accounting_date
+        ON CONFLICT (tenant_id, org_id, book_id, accounting_date, dimension_hash)
+        DO UPDATE SET debit_amount  = entry_daily_summary.debit_amount + EXCLUDED.debit_amount,
+                      credit_amount = entry_daily_summary.credit_amount + EXCLUDED.credit_amount,
+                      row_version   = entry_daily_summary.row_version + 1,
+                      updated_at    = now()
+    </update>
+
+    <!-- 科目日发生增量：红冲负数行按自身维度 APPLY 负向值（R1 表示，无借贷互换）；
+         ORDER BY 固定写行顺序降低并发交叉死锁 -->
+    <update id="upsertSubjectDailyActivity">
+        INSERT INTO subject_daily_activity (
+            tenant_id, org_id, book_id, accounting_date, subject_id, subject_code, subject_name,
+            currency, debit_amount, credit_amount
+        )
+        SELECT v.tenant_id, v.org_id, v.book_id, v.accounting_date, l.subject_id,
+               MIN(l.subject_code), MIN(l.subject_name), l.currency,
+               COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0) * #{sign},
+               COALESCE(SUM(CASE WHEN l.direction = 'CREDIT' THEN l.amount END), 0) * #{sign}
+        FROM voucher v
+        JOIN entry_line l ON l.voucher_id = v.id
+        WHERE v.id = #{voucherId}
+        GROUP BY v.tenant_id, v.org_id, v.book_id, v.accounting_date, l.subject_id, l.currency
+        ORDER BY l.subject_id, l.currency
+        ON CONFLICT (tenant_id, org_id, book_id, accounting_date, subject_id, currency)
+        DO UPDATE SET debit_amount  = subject_daily_activity.debit_amount + EXCLUDED.debit_amount,
+                      credit_amount = subject_daily_activity.credit_amount + EXCLUDED.credit_amount,
+                      row_version   = subject_daily_activity.row_version + 1,
+                      updated_at    = now()
+    </update>
+
+    <!-- 台账完整性：EFFECTIVE 凭证必须已有 APPLY 台账（缺失即投影漏写，S1） -->
+    <select id="ledgerIntegrityDiff" resultType="java.lang.String">
+        SELECT 'EFFECTIVE凭证缺APPLY台账: voucher_id=' || v.id
+        FROM voucher v
+        LEFT JOIN projection_ledger p ON p.voucher_id = v.id AND p.operation = 'APPLY'
+        WHERE v.effective_status = 'EFFECTIVE' AND p.id IS NULL
+    </select>
+
+    <!-- 投影可重算证据 SQL：投影 == SUM(已投影凭证有效分录)；已 REVERSE（回滚 ROLLED_BACK）凭证
+         排除出有效集，其投影行已被对称冲减；FULL JOIN 覆盖双侧多行/缺行；供 P5-04 关账检查调用 -->
+    <select id="subjectReconcileDiff" resultType="java.lang.String">
+        WITH projected AS (
+            SELECT DISTINCT voucher_id FROM projection_ledger WHERE operation = 'APPLY'
+        ),
+        actual AS (
+            SELECT v.tenant_id, v.org_id, v.book_id, v.accounting_date, l.subject_id,
+                   s.code AS subject_code, l.currency,
+                   COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0) AS debit_amount,
+                   COALESCE(SUM(CASE WHEN l.direction = 'CREDIT' THEN l.amount END), 0) AS credit_amount
+            FROM entry_line l
+            JOIN voucher v ON v.id = l.voucher_id
+            JOIN projected pr ON pr.voucher_id = l.voucher_id
+            JOIN subject s ON s.id = l.subject_id
+            WHERE v.effective_status = 'EFFECTIVE'
+            GROUP BY v.tenant_id, v.org_id, v.book_id, v.accounting_date, l.subject_id,
+                     s.code, l.currency
+        )
+        SELECT '科目日发生差异: date=' || COALESCE(a.accounting_date::text, s.accounting_date::text)
+               || ' subject=' || COALESCE(a.subject_code, s.subject_code)
+               || ' currency=' || COALESCE(a.currency, s.currency)
+               || ' 期望借=' || COALESCE(a.debit_amount::text, '0')
+               || ' 实际借=' || COALESCE(s.debit_amount::text, '0')
+               || ' 期望贷=' || COALESCE(a.credit_amount::text, '0')
+               || ' 实际贷=' || COALESCE(s.credit_amount::text, '0')
+        FROM actual a
+        FULL JOIN subject_daily_activity s
+            ON s.tenant_id = a.tenant_id AND s.org_id = a.org_id AND s.book_id = a.book_id
+           AND s.accounting_date = a.accounting_date AND s.subject_id = a.subject_id
+           AND s.currency = a.currency
+        WHERE COALESCE(a.debit_amount, 0) != COALESCE(s.debit_amount, 0)
+           OR COALESCE(a.credit_amount, 0) != COALESCE(s.credit_amount, 0)
+    </select>
+
+</mapper>

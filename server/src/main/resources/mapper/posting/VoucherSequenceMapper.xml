@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.posting.infra.VoucherSequenceMapper">
+
+    <!-- 概要设计 §6.7：键 (tenant_id, sequence_type, accounting_month) 原子 UPDATE ... RETURNING 分配。
+         单条 SQL 完成「不存在则从 1 起配、存在则 +1」并返回本次序号，无应用层竞态窗口；
+         ON CONFLICT 键推断依赖 uk_voucher_sequence 表级唯一约束（V30） -->
+    <select id="allocate" resultType="long">
+        INSERT INTO voucher_sequence (tenant_id, sequence_type, accounting_month, current_value)
+        VALUES (#{tenantId}, #{sequenceType}, #{accountingMonth}, 1)
+        ON CONFLICT (tenant_id, sequence_type, accounting_month)
+        DO UPDATE SET current_value = voucher_sequence.current_value + 1,
+                      updated_at = now()
+        RETURNING current_value
+    </select>
+
+</mapper>

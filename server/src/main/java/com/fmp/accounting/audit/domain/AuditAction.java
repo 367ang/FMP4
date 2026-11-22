@@ -19,5 +19,7 @@ public enum AuditAction {
     /** 创建（CREATE 语义：如凭证创建、批次创建等系统侧生成动作） */
     CREATE,
     /** 回滚（错误回滚/财务回滚） */
-    ROLLBACK
+    ROLLBACK,
+    /** 红冲（人工红冲命令与数据驱动冲销统一动作，ADR-0005） */
+    REVERSE
 }

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.posting.infra.ReversalMapper">
+
+    <!-- §6.5 条 5：原凭证对应目标记录 A 改为 REV_GENERATED 并记录冲销日期（同一事务，红线 5 CAS）；
+         reversal_status 为 V14 预留冲销标记，P4 账务处理域启用，取值 REVERSED -->
+    <update id="markTargetRecordReversed">
+        UPDATE target_record
+        SET accounting_status = 'REV_GENERATED',
+            reversal_status   = 'REVERSED',
+            reversal_date     = #{reversalDate},
+            row_version       = row_version + 1,
+            updated_at        = now()
+        WHERE id = #{targetRecordId}
+          AND accounting_status = 'GENERATED'
+          AND row_version = #{rowVersion}
+    </update>
+
+    <!-- 只读引用发布快照（红线 4：运行时不回查当前最新配置，仅按凭证固定 release_id 读取） -->
+    <select id="selectReleaseContentJson" resultType="java.lang.String">
+        SELECT content_json::text
+        FROM rule_release
+        WHERE release_id = #{releaseId}
+    </select>
+
+    <!-- 红冲联动前置状态读取（红冲 CAS 前的语义化校验依据） -->
+    <select id="selectTargetRecordStatus" resultType="com.fmp.accounting.posting.domain.TargetRecordStatus">
+        SELECT id, accounting_status AS accountingStatus, row_version AS rowVersion
+        FROM target_record
+        WHERE id = #{targetRecordId}
+    </select>
+
+</mapper>

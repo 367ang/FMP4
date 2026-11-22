@@ -1,0 +1,39 @@
+package com.fmp.accounting.posting.infra;
+
+import com.fmp.accounting.posting.domain.Voucher;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.Optional;
+
+/**
+ * voucher Mapper（属主：posting）。
+ */
+@Mapper
+public interface VoucherMapper {
+
+    /**
+     * 插入凭证头（主键由序列生成，不回填；插入后按全局唯一凭证号重查获取 id）。
+     *
+     * @return 影响行数（恒为 1）
+     */
+    int insert(Voucher voucher);
+
+    /**
+     * 按全局唯一凭证号查询（插入后获取主键的唯一途径，并发安全）。
+     */
+    Optional<Voucher> selectByVoucherNo(@Param("voucherNo") String voucherNo);
+
+    /**
+     * 按主键查询凭证头。
+     */
+    Optional<Voucher> selectById(@Param("id") Long id);
+
+    /**
+     * 原凭证红冲占用 CAS：reversal_status NONE → REVERSED（红线 5 带前置状态与版本；
+     * 先到先得的 Java 层防线，数据库 uk_voucher_reversal_active 为另一道防线）。
+     *
+     * @return 影响行数（0 表示已被并发红冲或前置状态不匹配，调用方停止）
+     */
+    int casReversalStatus(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
+}
