@@ -34,6 +34,7 @@ class EventAccountingQueryIT extends AbstractPostingIT {
 
     @BeforeEach
     void cleanAndSeed() {
+        jdbc.update("DELETE FROM target_record_history");
         jdbc.update("DELETE FROM tgt_pay_order");
         jdbc.update("DELETE FROM tgt_pay_order_cancel");
         jdbc.update("DELETE FROM target_record WHERE target_type IN ('PAY_ORDER', 'PAY_ORDER_CANCEL')");

@@ -43,7 +43,9 @@ class RollbackIT extends AbstractPostingIT {
 
     @BeforeEach
     void cleanTargetRecords() {
-        // 共享开发库残留隔离：本夹具的目标记录逐测清理（先清子表；posting 属主表由基类清理）
+        // 共享开发库残留隔离：本夹具的目标记录逐测清理（先清子表；posting 属主表由基类清理；
+        // target_record_history 同为 target_record 子表——残留历史行触发 FK 违规）
+        jdbc.update("DELETE FROM target_record_history");
         jdbc.update("DELETE FROM tgt_pay_order");
         jdbc.update("DELETE FROM tgt_pay_order_cancel");
         jdbc.update("DELETE FROM target_record WHERE target_type IN ('PAY_ORDER', 'PAY_ORDER_CANCEL')");
