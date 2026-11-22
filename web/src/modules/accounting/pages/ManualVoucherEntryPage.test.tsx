@@ -39,10 +39,13 @@ const templateFields = [
   { id: 5, templateId: 1, fieldCode: 'DEPT', fieldName: '部门', fieldType: 'CHAR', required: true, length: 20 },
 ];
 
+// 科目状态机 DRAFT/FROZEN/DISABLED（无 ACTIVE）：可用科目=已冻结（后端 ManualVoucherService 同口径）
 const subjectTree = [
-  { id: 1, code: '1001', name: '库存现金', status: 'ACTIVE', children: [] },
-  { id: 2, code: '1002', name: '银行存款', status: 'ACTIVE', children: [] },
-  { id: 3, code: '2241', name: '应付账款', status: 'ACTIVE', children: [{ id: 31, code: '224101', name: '应付供应商款', status: 'ACTIVE', children: [] }] },
+  { id: 1, code: '1001', name: '库存现金', status: 'FROZEN', children: [] },
+  { id: 2, code: '1002', name: '银行存款', status: 'FROZEN', children: [] },
+  { id: 4, code: '1003', name: '应收票据', status: 'DRAFT', children: [] },
+  { id: 5, code: '1004', name: '其他应收款', status: 'DISABLED', children: [] },
+  { id: 3, code: '2241', name: '应付账款', status: 'FROZEN', children: [{ id: 31, code: '224101', name: '应付供应商款', status: 'FROZEN', children: [] }] },
 ];
 
 function renderPage(initialEntry = '/accounting/manual-vouchers') {
@@ -321,6 +324,25 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     expect(submit).toBeDisabled();
     expect(screen.getByText(/已生效凭证不可直接编辑（只能红冲\/回滚）/)).toBeInTheDocument();
     void user;
+  });
+
+  it('科目下拉只出现 FROZEN 末级科目（DRAFT/DISABLED 不出现，修复 e2e 揪出的 UI 阻断缺陷）', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await pickTemplate(user);
+
+    await user.click(screen.getByText('添加分录行'));
+    await user.click(lineControl(0, 'subjectCode'));
+    const dropdown = await visibleDropdown();
+    // FROZEN 叶子可选
+    expect(within(dropdown).getByText('1001 库存现金')).toBeInTheDocument();
+    expect(within(dropdown).getByText('1002 银行存款')).toBeInTheDocument();
+    expect(within(dropdown).getByText('224101 应付供应商款')).toBeInTheDocument();
+    // DRAFT / DISABLED 叶子不可选
+    expect(within(dropdown).queryByText('1003 应收票据')).toBeNull();
+    expect(within(dropdown).queryByText('1004 其他应收款')).toBeNull();
+    // 非叶子父级（即便 FROZEN）不可选（分录只落末级）
+    expect(within(dropdown).queryByText('2241 应付账款')).toBeNull();
   });
 
   it('金额三位小数被表单校验拦截（镜像后端 scale≤2）', async () => {
