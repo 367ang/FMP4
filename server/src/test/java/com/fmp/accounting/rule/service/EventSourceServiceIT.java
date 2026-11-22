@@ -193,8 +193,18 @@ class EventSourceServiceIT {
 
     @Test
     void 模式二冻结缺主键与扇出被拦() {
-        EventSourceItData.createTargetRow(jdbcTemplate, bizNo(), "2026-11-20", "100.00", "PAY");
-        EventSourceItData.createTargetRow(jdbcTemplate, bizNo(), "2026-11-20", "200.00", "PAY");
+        // 自持数据：扇出探测为 a JOIN b ON a.target_id <> b.target_id（每主键计数 = 全表行数 - 1），
+        // 须 ≥3 行才命中 COUNT(*) > 1——CI 共享容器库中前序测试类的 target_record 清理
+        // 会删掉 PAY_ORDER 残留（本地直连库靠演示/历史数据掩盖），不得依赖库内既有行
+        for (int i = 1; i <= 3; i++) {
+            EventSourceItData.createTargetRow(jdbcTemplate, bizNo(), "2026-11-20",
+                    String.valueOf(100 * i) + ".00", "PAY");
+        }
+        Integer seeded = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM v_tgt_pay_order WHERE biz_no LIKE ?",
+                Integer.class, SESSION_PREFIX + "%");
+        assertThat(seeded).as("扇出探测前置：本会话自建行须已在库（实际 %s 行）", seeded)
+                .isGreaterThanOrEqualTo(3);
 
         // 缺基准表主键（结果集无 target_id）
         EventSourceResponse noPk = eventSourceService.create(new EventSourceCreateRequest(
@@ -213,7 +223,9 @@ class EventSourceServiceIT {
                 null, "SELECT a.target_id, a.biz_no, a.amount FROM v_tgt_pay_order a "
                         + "JOIN v_tgt_pay_order b ON a.target_id <> b.target_id", requestId()));
         List<String> fanoutErrors = eventSourceService.validate(fanout.id());
-        assertThat(fanoutErrors).anyMatch(e -> e.contains("扇出"));
+        assertThat(fanoutErrors)
+                .as("扇出校验应命中（实际校验错误：%s）", fanoutErrors)
+                .anyMatch(e -> e.contains("扇出"));
     }
 
     // ===== 模式二：冻结通过 + 快照内联 SQL 与哈希 =====
