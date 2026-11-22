@@ -87,8 +87,10 @@ class AccountingBenchmarkIT extends AbstractPostingIT {
 
     @BeforeEach
     void cleanBenchmarkRecords() {
-        // 基准库残留隔离：先清子表 tgt_pay_order，再清本夹具的目标记录
+        // 基准库残留隔离：先清子表（target_record_history 同为 target_record 子表，
+        // 残留历史行触发 FK 违规），再清本夹具的目标记录
         // （AbstractPostingIT.cleanAll 已清理 posting 属主表与批处理表）
+        jdbc.update("DELETE FROM target_record_history");
         jdbc.update("DELETE FROM tgt_pay_order");
         jdbc.update("DELETE FROM target_record WHERE target_type = 'PAY_ORDER'");
     }

@@ -39,7 +39,11 @@ class AccountingBatchIT extends AbstractPostingIT {
     @BeforeEach
     void cleanTargetRecords() {
         // 共享开发库残留隔离：本夹具的目标记录逐测清理（posting 属主表已由基类清理，
-        // target_record 为 ingestion 属主——仅清本夹具使用的两种目标类型，先清子表）
+        // target_record 为 ingestion 属主——仅清本夹具使用的两种目标类型，先清子表；
+        // FK 依赖序：target_record_history(19) → tgt_pay_order(14)/tgt_pay_order_cancel(28)
+        // → target_record；CI 共享容器库中前序测试类（取消链路等）写入的 history 行
+        // 不清理会在 DELETE target_record 时触发 target_record_history_target_record_id_fkey）
+        jdbc.update("DELETE FROM target_record_history");
         jdbc.update("DELETE FROM tgt_pay_order");
         jdbc.update("DELETE FROM tgt_pay_order_cancel");
         jdbc.update("DELETE FROM target_record WHERE target_type IN ('PAY_ORDER', 'PAY_ORDER_CANCEL')");
