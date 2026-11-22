@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -67,22 +68,52 @@ public abstract class AbstractPostingIT {
     }
 
     private void cleanAll() {
+        // 先把本夹具 jobType 的非终态批次压为终态：阻断 @Scheduled worker 继续认领
+        // （上下文启用真实运行循环的 IT——AccountingBatchIT/RollbackIT——清理与调度器并发，
+        //  否则 worker 在子表删除后、batch_job 删除前补写 job_run/voucher 触发 FK 违规，CI 偶发）
+        jdbc.update("UPDATE batch_job SET status='FAILED' WHERE job_type IN "
+                + "('ACCOUNTING_REVERSAL', 'ACCOUNTING_GENERATION', 'ACCOUNTING_ROLLBACK') "
+                + "AND status NOT IN ('SUCCEEDED', 'FAILED')");
         jdbc.update("DELETE FROM projection_ledger");
         jdbc.update("DELETE FROM entry_daily_summary");
         jdbc.update("DELETE FROM subject_daily_activity");
-        // 执行批扩展表与批处理明细（FK 引用 batch_job，均先于 batch_job 删除）
+        deleteBatchChildren();
+        jdbc.update("DELETE FROM entry_line");
+        jdbc.update("DELETE FROM voucher");
+        jdbc.update("DELETE FROM voucher_sequence");
+        // 本夹具自建的执行批与红冲批次（残留 PENDING/RUNNING 会被 worker 先认领，阻塞新批次）；
+        // job 模块其他 job_type 的数据不动。
+        // batch_job 删除带重试：worker 在途 tick 仍可能补写子表行（FK 挡删除），重删子表后重试收敛
+        for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+                jdbc.update("DELETE FROM batch_job WHERE job_type IN "
+                        + "('ACCOUNTING_REVERSAL', 'ACCOUNTING_GENERATION', 'ACCOUNTING_ROLLBACK')");
+                break;
+            } catch (DataIntegrityViolationException e) {
+                if (attempt == 3) {
+                    throw e;
+                }
+                deleteBatchChildren();
+                jdbc.update("DELETE FROM entry_line");
+                jdbc.update("DELETE FROM voucher");
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("清理重试被中断", ie);
+                }
+            }
+        }
+        ensureFixtureInterfaceLine();
+    }
+
+    /** batch_job 的 FK 子表（V3 job_run/batch_item/job_permit、V34 accounting_batch/attempt）按依赖序删除 */
+    private void deleteBatchChildren() {
         jdbc.update("DELETE FROM accounting_attempt");
         jdbc.update("DELETE FROM accounting_batch");
         jdbc.update("DELETE FROM batch_item");
         jdbc.update("DELETE FROM job_run");
         jdbc.update("DELETE FROM job_permit");
-        jdbc.update("DELETE FROM entry_line");
-        jdbc.update("DELETE FROM voucher");
-        jdbc.update("DELETE FROM voucher_sequence");
-        // 本夹具自建的执行批与红冲批次（残留 PENDING/RUNNING 会被 worker 先认领，阻塞新批次）；
-        // job 模块其他 job_type 的数据不动
-        jdbc.update("DELETE FROM batch_job WHERE job_type IN ('ACCOUNTING_REVERSAL', 'ACCOUNTING_GENERATION', 'ACCOUNTING_ROLLBACK')");
-        ensureFixtureInterfaceLine();
     }
 
     /**
