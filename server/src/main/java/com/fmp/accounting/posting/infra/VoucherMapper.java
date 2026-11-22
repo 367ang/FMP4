@@ -44,4 +44,17 @@ public interface VoucherMapper {
      */
     List<Voucher> selectNormalByRecordEvent(@Param("targetRecordId") Long targetRecordId,
                                             @Param("eventId") Long eventId);
+
+    /**
+     * 按目标记录与冲销事件查询有效冲销凭证（P4-09 REVERSAL 联动分支：回滚冲销凭证定位 V'）。
+     */
+    List<Voucher> selectReversalByRecordEvent(@Param("targetRecordId") Long targetRecordId,
+                                              @Param("eventId") Long eventId);
+
+    /**
+     * 财务回滚 CAS：凭证逻辑失效 EFFECTIVE → ROLLED_BACK（不物理删除，血缘/审计完整，红线 5）。
+     *
+     * @return 影响行数（0 表示前置状态不匹配或版本冲突，调用方停止）
+     */
+    int casMarkRolledBack(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
 }

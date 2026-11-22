@@ -74,4 +74,55 @@
           AND row_version = #{rowVersion}
     </update>
 
+    <!-- 回滚选数（P4-09）：前置状态集合 + 日期范围 + 可选 bizNo，确定性升序 -->
+    <select id="selectForRollback" resultType="long">
+        SELECT target_id
+        FROM ${view}
+        WHERE accounting_status IN
+        <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+          AND accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+          <if test="bizNo != null and bizNo != ''">
+              AND biz_no = #{bizNo}
+          </if>
+        ORDER BY target_id
+    </select>
+
+    <!-- 错误回滚 CAS：GENERATED_ERROR → NEW（清 remark/batch_id；处理历史保留，§6.4） -->
+    <update id="markErrorRolledBack">
+        UPDATE target_record
+        SET accounting_status = 'NEW',
+            batch_id          = NULL,
+            remark            = NULL,
+            row_version       = row_version + 1,
+            updated_at        = now()
+        WHERE id = #{targetRecordId}
+          AND accounting_status = 'GENERATED_ERROR'
+          AND row_version = #{rowVersion}
+    </update>
+
+    <!-- 财务回滚 CAS：GENERATED → NEW（目标还原；凭证逻辑失效在 posting 同事务完成） -->
+    <update id="markFinancialRolledBack">
+        UPDATE target_record
+        SET accounting_status = 'NEW',
+            batch_id          = NULL,
+            remark            = NULL,
+            row_version       = row_version + 1,
+            updated_at        = now()
+        WHERE id = #{targetRecordId}
+          AND accounting_status = 'GENERATED'
+          AND row_version = #{rowVersion}
+    </update>
+
+    <!-- REVERSAL 联动恢复 CAS：REV_GENERATED → GENERATED + 清空 reversal_date（§6.4 联动分支） -->
+    <update id="markOriginalRestored">
+        UPDATE target_record
+        SET accounting_status = 'GENERATED',
+            reversal_date     = NULL,
+            row_version       = row_version + 1,
+            updated_at        = now()
+        WHERE id = #{targetRecordId}
+          AND accounting_status = 'REV_GENERATED'
+          AND row_version = #{rowVersion}
+    </update>
+
 </mapper>

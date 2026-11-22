@@ -111,6 +111,24 @@ public class VoucherPostingService {
         return voucherMapper.selectNormalByRecordEvent(targetRecordId, eventId);
     }
 
+    /**
+     * 按目标记录与冲销事件查询有效冲销凭证（P4-09 REVERSAL 联动分支：回滚冲销凭证定位 V'）。
+     */
+    @Transactional(readOnly = true)
+    public List<Voucher> queryReversalByRecordEvent(Long targetRecordId, Long eventId) {
+        return voucherMapper.selectReversalByRecordEvent(targetRecordId, eventId);
+    }
+
+    /**
+     * 财务回滚 CAS：凭证逻辑失效 EFFECTIVE → ROLLED_BACK（不物理删除，§6.4）。
+     *
+     * @return false 表示前置状态不匹配或版本冲突，调用方停止
+     */
+    @Transactional
+    public boolean casMarkRolledBack(Long voucherId, Long rowVersion) {
+        return voucherMapper.casMarkRolledBack(voucherId, rowVersion) > 0;
+    }
+
     private ReviewStatus deriveReviewStatus(SourceType sourceType) {
         return sourceType == SourceType.SYSTEM ? ReviewStatus.NOT_REQUIRED : ReviewStatus.PENDING;
     }

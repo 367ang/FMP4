@@ -79,6 +79,28 @@
         ORDER BY id
     </select>
 
+    <!-- P4-09 REVERSAL 联动分支：目标记录（取消记录 B）与冲销事件的有效冲销凭证 -->
+    <select id="selectReversalByRecordEvent" resultMap="voucherMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher
+        WHERE target_record_id = #{targetRecordId}
+          AND event_id = #{eventId}
+          AND entry_kind = 'REVERSAL'
+          AND effective_status = 'EFFECTIVE'
+        ORDER BY id
+    </select>
+
+    <!-- P4-09 财务回滚 CAS：EFFECTIVE → ROLLED_BACK 逻辑失效（不物理删除，§6.4） -->
+    <update id="casMarkRolledBack">
+        UPDATE voucher
+        SET effective_status = 'ROLLED_BACK',
+            row_version      = row_version + 1,
+            updated_at       = now()
+        WHERE id = #{id}
+          AND effective_status = 'EFFECTIVE'
+          AND row_version = #{rowVersion}
+    </update>
+
     <!-- 主键由序列生成，插入后由 service 按全局唯一凭证号重查，不回填；
          tenant/org/book 三列取数据库默认 'default'（一期单组织单账套）；
          三态初始值由 service 按 sourceType 派生后传入（红线 2 三态分离，组合由 CHECK 固化） -->
