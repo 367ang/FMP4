@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.accounting.infra.EventRecordQueryMapper">
+
+    <!-- 事件目标记录分页：target_type（事件来源快照）+ 日期范围 + 可选状态/bizNo -->
+    <sql id="recordWhere">
+        <where>
+            target_type = #{targetType}
+            <if test="dateFrom != null">AND accounting_date &gt;= #{dateFrom}</if>
+            <if test="dateTo != null">AND accounting_date &lt;= #{dateTo}</if>
+            <if test="status != null and status != ''">AND accounting_status = #{status}</if>
+            <if test="bizNo != null and bizNo != ''">AND biz_no = #{bizNo}</if>
+        </where>
+    </sql>
+
+    <select id="selectRecordPage" resultType="map">
+        SELECT id, target_type, biz_no, accounting_date, accounting_status,
+               reversal_status, reversal_date, remark, batch_id, source_line_id
+        FROM target_record
+        <include refid="recordWhere"/>
+        ORDER BY accounting_date DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countRecords" resultType="long">
+        SELECT count(*) FROM target_record
+        <include refid="recordWhere"/>
+    </select>
+
+    <!-- 详情按主键取整行 -->
+    <select id="selectRecordById" resultType="map">
+        SELECT id, target_type, biz_no, accounting_date, accounting_status,
+               reversal_status, reversal_date, remark, batch_id, source_line_id
+        FROM target_record
+        WHERE id = #{recordId}
+    </select>
+
+    <!-- 处理历史：逐条 attempt（append-only，完整 remark 供错误定位） -->
+    <select id="selectAttempts" resultType="map">
+        SELECT id, batch_id, release_id, status, remark, voucher_id, created_at
+        FROM accounting_attempt
+        WHERE target_record_id = #{targetRecordId}
+        ORDER BY id
+    </select>
+
+    <!-- 原单穿透至接口行（E取消：B → 取消接口行 → 接口编码） -->
+    <select id="selectSourceLine" resultType="map">
+        SELECT l.id            AS source_line_id,
+               h.interface_code AS interface_code,
+               l.line_no        AS line_no,
+               l.biz_no         AS line_biz_no,
+               l.status         AS line_status
+        FROM interface_line l
+        JOIN interface_header h ON h.id = l.header_id
+        WHERE l.id = #{sourceLineId}
+    </select>
+
+</mapper>

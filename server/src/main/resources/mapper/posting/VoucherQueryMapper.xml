@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.posting.infra.VoucherQueryMapper">
+
+    <!-- 凭证列表分页：受控字典筛选 + 日期范围 + 确定性排序（§4.2 服务端分页） -->
+    <sql id="pageWhere">
+        <where>
+            <if test="voucherNo != null and voucherNo != ''">AND voucher_no = #{voucherNo}</if>
+            <if test="dateFrom != null">AND accounting_date &gt;= #{dateFrom}</if>
+            <if test="dateTo != null">AND accounting_date &lt;= #{dateTo}</if>
+            <if test="sourceType != null and sourceType != ''">AND source_type = #{sourceType}</if>
+            <if test="entryKind != null and entryKind != ''">AND entry_kind = #{entryKind}</if>
+            <if test="reviewStatus != null and reviewStatus != ''">AND review_status = #{reviewStatus}</if>
+            <if test="effectiveStatus != null and effectiveStatus != ''">AND effective_status = #{effectiveStatus}</if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="map">
+        SELECT id, voucher_no, voucher_family, accounting_date, source_type,
+               review_status, effective_status, reversal_status, entry_kind,
+               reversal_of_voucher_id, summary, batch_id
+        FROM voucher
+        <include refid="pageWhere"/>
+        ORDER BY accounting_date DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT count(*) FROM voucher
+        <include refid="pageWhere"/>
+    </select>
+
+    <!-- 原凭证反向穿透：其有效红冲凭证（含被回滚红冲外的最新一张） -->
+    <select id="selectActiveReversalVoucherNo" resultType="java.lang.String">
+        SELECT voucher_no
+        FROM voucher
+        WHERE reversal_of_voucher_id = #{voucherId}
+          AND effective_status &lt;&gt; 'ROLLED_BACK'
+        ORDER BY id
+        LIMIT 1
+    </select>
+
+</mapper>

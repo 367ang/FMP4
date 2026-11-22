@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,11 +56,16 @@ public class ManualVoucherController {
             String currency,
             @NotNull List<ManualLineRequest> lines,
             List<Long> attachmentIds,
-            @NotBlank String requestId,
-            @NotBlank String createdBy) {
+            @NotBlank String requestId) {
     }
 
     public record ManualVoucherResponse(Long voucherId, String voucherNo, String reviewStatus) {
+    }
+
+    /** 操作者身份：从安全上下文当前认证用户派生（会话口径，防伪造操作者，lead 2026-11-22 裁决） */
+    private static String currentUser() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication == null ? null : authentication.getName();
     }
 
     public record ReviewApproveRequest(@NotBlank String operator, String requestId) {
@@ -83,7 +89,7 @@ public class ManualVoucherController {
                 request.lines().stream().map(l -> new ManualVoucherService.ManualLineCommand(
                         l.subjectCode(), l.direction(), l.amount(), l.summary(), l.extraAttrs()))
                         .toList(),
-                request.attachmentIds(), request.requestId(), request.createdBy());
+                request.attachmentIds(), request.requestId(), currentUser());
         var result = manualVoucherService.save(command);
         return new ManualVoucherResponse(result.voucherId(), result.voucherNo(), "PENDING");
     }
@@ -100,7 +106,7 @@ public class ManualVoucherController {
                 request.lines().stream().map(l -> new ManualVoucherService.ManualLineCommand(
                         l.subjectCode(), l.direction(), l.amount(), l.summary(), l.extraAttrs()))
                         .toList(),
-                request.attachmentIds(), request.requestId(), request.createdBy());
+                request.attachmentIds(), request.requestId(), currentUser());
         var result = manualVoucherService.edit(id, command);
         return new ManualVoucherResponse(result.voucherId(), result.voucherNo(), "PENDING");
     }
