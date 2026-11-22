@@ -103,6 +103,14 @@ public class VoucherPostingService {
         return entryLineMapper.selectByVoucherId(voucherId);
     }
 
+    /**
+     * 按目标记录与事件查询全部 NORMAL 凭证（含 ROLLED_BACK，冲销事件路径的六失败分支判别）。
+     */
+    @Transactional(readOnly = true)
+    public List<Voucher> queryNormalByRecordEvent(Long targetRecordId, Long eventId) {
+        return voucherMapper.selectNormalByRecordEvent(targetRecordId, eventId);
+    }
+
     private ReviewStatus deriveReviewStatus(SourceType sourceType) {
         return sourceType == SourceType.SYSTEM ? ReviewStatus.NOT_REQUIRED : ReviewStatus.PENDING;
     }

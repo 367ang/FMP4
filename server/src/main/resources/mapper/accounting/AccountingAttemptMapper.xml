@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.accounting.infra.AccountingAttemptMapper">
+
+    <!-- append-only：仅插入，无更新/删除（§7.3 逐条处理历史；重跑产生新 attempt） -->
+    <insert id="insert" parameterType="com.fmp.accounting.accounting.domain.AccountingAttempt">
+        INSERT INTO accounting_attempt (
+            batch_id, target_record_id, release_id, status, remark, voucher_id
+        ) VALUES (
+            #{batchId}, #{targetRecordId}, #{releaseId}, #{status}, #{remark}, #{voucherId}
+        )
+    </insert>
+
+</mapper>

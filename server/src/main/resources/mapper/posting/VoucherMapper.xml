@@ -68,6 +68,17 @@
           AND row_version = #{rowVersion}
     </update>
 
+    <!-- 冲销事件路径定位原凭证：同一目标记录与事件的全部 NORMAL 凭证（含 ROLLED_BACK，
+         供六失败分支区分「未生成」与「已回滚失效」；有效红冲唯一由部分唯一索引兜底） -->
+    <select id="selectNormalByRecordEvent" resultMap="voucherMap">
+        SELECT <include refid="baseColumns"/>
+        FROM voucher
+        WHERE target_record_id = #{targetRecordId}
+          AND event_id = #{eventId}
+          AND entry_kind = 'NORMAL'
+        ORDER BY id
+    </select>
+
     <!-- 主键由序列生成，插入后由 service 按全局唯一凭证号重查，不回填；
          tenant/org/book 三列取数据库默认 'default'（一期单组织单账套）；
          三态初始值由 service 按 sourceType 派生后传入（红线 2 三态分离，组合由 CHECK 固化） -->

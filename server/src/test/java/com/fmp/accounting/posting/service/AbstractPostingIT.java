@@ -28,7 +28,7 @@ import java.util.UUID;
  * subject / target_record / rule_release 沿用 P2 约定以随机前缀隔离、残留无害。
  */
 @SpringBootTest
-abstract class AbstractPostingIT {
+public abstract class AbstractPostingIT {
 
     /** 专用测试月（远离业务期间，与真实凭证互不干扰） */
     protected static final String TEST_MONTH = "209901";
@@ -46,8 +46,10 @@ abstract class AbstractPostingIT {
         r.add("spring.datasource.password", TestDb::password);
         r.add("spring.datasource.hikari.maximum-pool-size", () -> "16");
         r.add("spring.datasource.hikari.minimum-idle", () -> "2");
-        r.add("fmp.job.worker.enabled", () -> "false");
-        r.add("fmp.job.scheduler.enabled", () -> "false");
+        // worker 显式开启：执行批测试依赖显式 tick 同步认领处理（P4-06）；
+        // posting 其余用例不建批次，后台循环空转无害
+        r.add("fmp.job.worker.enabled", () -> "true");
+        r.add("fmp.job.scheduler.enabled", () -> "true");
         // 临时适配：多分支共用本地 PG 时（如并行分支的 V23~V28 已先行执行），本分支无对应文件，
         // Flyway 校验失败——仅测试上下文忽略缺失记录；CI 全新容器无此场景、无影响；分支合并后自然失效
         r.add("spring.flyway.ignore-migration-patterns", () -> "*:missing");
@@ -68,11 +70,18 @@ abstract class AbstractPostingIT {
         jdbc.update("DELETE FROM projection_ledger");
         jdbc.update("DELETE FROM entry_daily_summary");
         jdbc.update("DELETE FROM subject_daily_activity");
+        // 执行批扩展表与批处理明细（FK 引用 batch_job，均先于 batch_job 删除）
+        jdbc.update("DELETE FROM accounting_attempt");
+        jdbc.update("DELETE FROM accounting_batch");
+        jdbc.update("DELETE FROM batch_item");
+        jdbc.update("DELETE FROM job_run");
+        jdbc.update("DELETE FROM job_permit");
         jdbc.update("DELETE FROM entry_line");
         jdbc.update("DELETE FROM voucher");
         jdbc.update("DELETE FROM voucher_sequence");
-        // 本夹具自建的红冲执行批（数据驱动用例）；job 模块其他 job_type 的数据不动
-        jdbc.update("DELETE FROM batch_job WHERE job_type = 'ACCOUNTING_REVERSAL'");
+        // 本夹具自建的执行批与红冲批次（残留 PENDING/RUNNING 会被 worker 先认领，阻塞新批次）；
+        // job 模块其他 job_type 的数据不动
+        jdbc.update("DELETE FROM batch_job WHERE job_type IN ('ACCOUNTING_REVERSAL', 'ACCOUNTING_GENERATION')");
         ensureFixtureInterfaceLine();
     }
 
@@ -203,12 +212,15 @@ abstract class AbstractPostingIT {
     }
 
     protected long ruleReleaseId() {
-        // 同一配置线 (config_type, config_id) 内 version_no 唯一（uk_rule_release_version），顺序递增
+        // 同一配置线 (config_type, config_id) 内 version_no 唯一（uk_rule_release_version），顺序递增；
+        // dependency_json 携带 03BE 定稿 voucherTemplates（红冲取反范围来源，冲销路径可解析）
         jdbc.update("""
-                INSERT INTO rule_release (config_type, config_id, version_no, content_json, content_hash,
-                                          effective_from, operator)
+                INSERT INTO rule_release (config_type, config_id, version_no, content_json, dependency_json,
+                                          content_hash, effective_from, operator)
                 SELECT 'accounting_event', 990001, COALESCE(MAX(version_no), 0) + 1,
-                       '{"test": true}', 'it-hash', DATE '2026-01-01', 'it-core'
+                       '{"test": true}',
+                       '{"voucherTemplates":[{"id":1,"code":"T-FIXTURE","name":"夹具凭证表","fields":[{"field_code":"AMT","field_name":"金额","field_type":"DECIMAL","reversal_flag":true,"summary_method":"SUM","display_order":1}]}]}'::jsonb,
+                       'it-hash', DATE '2026-01-01', 'it-core'
                 FROM rule_release WHERE config_type = 'accounting_event' AND config_id = 990001
                 """);
         return jdbc.queryForObject(

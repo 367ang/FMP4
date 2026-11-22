@@ -9,6 +9,8 @@ import com.fmp.accounting.shared.api.BizException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -40,6 +42,8 @@ class ProjectionServiceIT extends AbstractPostingIT {
     private VoucherPostingService postingService;
     @Autowired
     private ProjectionService projectionService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** 维度值（模拟凭证表汇总字段提取结果；同凭证族共享维度） */
     private static Map<String, String> dimension(String amount) {
@@ -88,6 +92,27 @@ class ProjectionServiceIT extends AbstractPostingIT {
                 "SELECT count(*) FROM projection_ledger WHERE voucher_id = ?", Integer.class, voucherId);
         assertThat(ledgerRows).isEqualTo(1);
         // 重放后重算比对仍一致
+        assertThat(projectionService.verifyIntegrity()).isEmpty();
+    }
+
+    @Test
+    void kill恢复_中断回滚零残留_重放后重算比对一致() {
+        // 模拟进程 kill：凭证+投影同一本地事务内被中断（异常回滚），库中零残留（红线 3 原子性）
+        long voucherId = postingService.post(systemDraft(TEST_DATE)).voucherId();
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> {
+            projectionService.apply(voucherId, dimension("100.00"));
+            throw new IllegalStateException("模拟执行批进程 kill，事务中断");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM projection_ledger WHERE voucher_id = ?", Integer.class, voucherId)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM entry_daily_summary WHERE accounting_date = ?", Integer.class, TEST_DATE)).isZero();
+
+        // 恢复重放：幂等抢占与台账唯一兜底，只生效一次；重算比对一致
+        projectionService.apply(voucherId, dimension("100.00"));
+        BigDecimal debit = jdbc.queryForObject(
+                "SELECT debit_amount FROM entry_daily_summary WHERE accounting_date = ?", BigDecimal.class, TEST_DATE);
+        assertThat(debit).isEqualByComparingTo("100.00");
         assertThat(projectionService.verifyIntegrity()).isEmpty();
     }
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.accounting.infra.ReleaseSnapshotMapper">
+
+    <!-- 按批次固定 release_id 只读引用（红线 4：不回查当前最新配置） -->
+    <select id="selectContentJson" resultType="java.lang.String">
+        SELECT content_json::text
+        FROM rule_release
+        WHERE release_id = #{releaseId}
+    </select>
+
+    <select id="selectDependencyJson" resultType="java.lang.String">
+        SELECT dependency_json::text
+        FROM rule_release
+        WHERE release_id = #{releaseId}
+    </select>
+
+</mapper>

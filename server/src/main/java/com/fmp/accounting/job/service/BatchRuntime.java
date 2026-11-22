@@ -18,9 +18,12 @@ import java.util.Map;
  * 供业务模块发起与查询批次：launch 薄封装 createBatch（调度器只创建批次，不直接执行业务）；
  * status 聚合批次状态、item 统计与最近一次运行记录；rerun 封装重跑（仅 INTERRUPTED 可重置，
  * 重跑不重建明细，靠 item_key 幂等跳过已处理项）。
+ *
+ * <p>实现 shared 批处理 SPI 的 {@link com.fmp.accounting.shared.batch.BatchLauncher}：
+ * 业务模块（accounting 等）经 shared 接口注入本门面发起批次（P4-06），编译依赖不指向 job。
  */
 @Service
-public class BatchRuntime {
+public class BatchRuntime implements com.fmp.accounting.shared.batch.BatchLauncher {
 
     private final BatchJobService batchJobService;
     private final BatchItemService batchItemService;
@@ -36,10 +39,13 @@ public class BatchRuntime {
 
     /**
      * 发起批次（202 语义由调用方 API 层承载）：只创建 PENDING 批次，执行由 worker 认领。
+     *
+     * @return batchId（batch_job 主键）
      */
+    @Override
     @Transactional
-    public BatchJob launch(String jobType, String params, Long scheduledJobId) {
-        return batchJobService.createBatch(jobType, params, scheduledJobId);
+    public long launch(String jobType, String params, Long scheduledJobId) {
+        return batchJobService.createBatch(jobType, params, scheduledJobId).getId();
     }
 
     /** item 统计（PENDING/SUCCEEDED/FAILED/SKIPPED 四态计数）。 */

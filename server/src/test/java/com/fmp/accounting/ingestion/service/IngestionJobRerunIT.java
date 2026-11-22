@@ -266,7 +266,7 @@ class IngestionJobRerunIT {
                 """, ingestBatchId);
 
         // 手工触发 INGESTION_SYNC 批次（与调度器同一创建入口 BatchRuntime.launch），运行循环自动认领处理
-        long jobId = batchRuntime.launch(IngestionSyncBatchHandler.JOB_TYPE, null, null).getId();
+        long jobId = batchRuntime.launch(IngestionSyncBatchHandler.JOB_TYPE, null, null);
         awaitOrThrow(java.time.Duration.ofSeconds(30), () ->
                         Optional.ofNullable(queryString("SELECT status FROM batch_job WHERE id = " + jobId))
                                 .filter(s -> List.of("SUCCEEDED", "FAILED").contains(s)),
@@ -298,7 +298,7 @@ class IngestionJobRerunIT {
 
     /** 发起 INGESTION_SYNC 批次并轮询直至本接入批次达到期望请求状态。 */
     private void runSyncJobAndWait(long ingestBatchId, String expectedRequestStatus) {
-        long jobId = batchRuntime.launch(IngestionSyncBatchHandler.JOB_TYPE, null, null).getId();
+        long jobId = batchRuntime.launch(IngestionSyncBatchHandler.JOB_TYPE, null, null);
         awaitOrThrow(java.time.Duration.ofSeconds(30), () ->
                         Optional.ofNullable(queryString("SELECT status FROM ingest_request WHERE id = " + ingestBatchId))
                                 .filter(expectedRequestStatus::equals),
