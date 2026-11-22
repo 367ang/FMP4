@@ -70,14 +70,6 @@ class PayOrderCancelChainIT {
 
     private static PostgreSQLContainer<?> postgres;
 
-    @BeforeAll
-    static void startContainer() {
-        if (!useLocalPg() && dockerAvailable()) {
-            postgres = new PostgreSQLContainer<>("postgres:16-alpine");
-            postgres.start();
-        }
-    }
-
     @AfterAll
     static void stopContainer() {
         if (postgres != null) {
@@ -107,12 +99,28 @@ class PayOrderCancelChainIT {
         if (useLocalPg()) {
             TestDb.apply(r);
         } else {
+            ensureContainer();
             r.add("spring.datasource.url", postgres::getJdbcUrl);
             r.add("spring.datasource.username", postgres::getUsername);
             r.add("spring.datasource.password", postgres::getPassword);
         }
         r.add("iam.upstream.clients." + CLIENT_ID, () -> SECRET);
         r.add("iam.upstream.client-interfaces." + CLIENT_ID, () -> INTERFACE_CODE);
+    }
+
+    /**
+     * 容器幂等懒启动（标准 Testcontainers 模式）：本类为 PER_CLASS 生命周期，测试实例创建
+     * （触发 Spring 上下文加载与 {@code @DynamicPropertySource props()} 执行）先于 {@code @BeforeAll}——
+     * 容器若在 {@code @BeforeAll} 启动，props() 内 {@code postgres::getJdbcUrl} 方法引用
+     * 对 null 接收器立即 NPE（CI run 45023082732 "Application run failed"）。
+     * 懒启动保证 props() 执行时容器已就绪；仓库其余容器 IT 均为默认 PER_METHOD 生命周期
+     * （@BeforeAll 先于实例创建），容器在 @BeforeAll 启动的模式已由 CI 实跑验证，不受此缺陷影响。
+     */
+    private static synchronized void ensureContainer() {
+        if (postgres == null) {
+            postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+            postgres.start();
+        }
     }
 
     /** 配置包目录（surefire 工作目录 = server/，回退仓库根） */
