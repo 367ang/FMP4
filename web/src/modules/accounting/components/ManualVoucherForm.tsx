@@ -140,13 +140,17 @@ function ManualVoucherForm({
     staleTime: 5 * 60_000,
   });
 
-  /** 科目树叶子节点（末级科目才可入分录，后端双重校验）且状态启用 */
+  /**
+   * 科目树叶子节点（末级科目才可入分录，后端双重校验）且状态 FROZEN——
+   * 科目状态机为 DRAFT/FROZEN/DISABLED（无 ACTIVE），可用科目=已冻结科目
+   * （与主数据冻结语义一致，ManualVoucherService 生效校验同口径）。
+   */
   const subjectOptions = useMemo(() => {
     const leaves: SubjectTreeNodeRow[] = [];
     const walk = (nodes?: SubjectTreeNodeRow[]) => {
       for (const node of nodes ?? []) {
         if (node.children?.length) walk(node.children as SubjectTreeNodeRow[]);
-        else if (node.status === 'ACTIVE') leaves.push(node);
+        else if (node.status === 'FROZEN') leaves.push(node);
       }
     };
     walk(subjectsQuery.data as SubjectTreeNodeRow[] | undefined);
