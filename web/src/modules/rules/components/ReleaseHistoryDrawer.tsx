@@ -7,8 +7,8 @@ import { useEffect, useState } from 'react';
 import { httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 
-/** 版本历史支持的配置类型（与 rule_release.config_type 一致；event_source 走专用快照端点） */
-export type ReleaseConfigType = 'filter_group' | 'mapping_def' | 'event_source';
+/** 版本历史支持的配置类型（与 rule_release.config_type 一致；event_source/accounting_event 走专用快照端点） */
+export type ReleaseConfigType = 'filter_group' | 'mapping_def' | 'event_source' | 'accounting_event';
 
 /** 发布快照行类型（契约 ReleaseResponse，schema.d.ts 生成） */
 type ReleaseRow = components['schemas']['ReleaseResponse'];
@@ -25,9 +25,10 @@ interface ReleaseHistoryDrawerProps {
 }
 
 function fetchReleases(configType: ReleaseConfigType, configId: number): Promise<ReleaseRow[]> {
-  if (configType === 'event_source') {
-    // 事件来源专用快照端点（GET /event-sources/{id}/releases，version_no 倒序）
-    return httpClient.get<ReleaseRow[]>(`/api/v1/event-sources/${configId}/releases`);
+  if (configType === 'event_source' || configType === 'accounting_event') {
+    // 事件来源/会计事件专用快照端点（GET .../releases，version_no 倒序）
+    const prefix = configType === 'event_source' ? 'event-sources' : 'accounting-events';
+    return httpClient.get<ReleaseRow[]>(`/api/v1/${prefix}/${configId}/releases`);
   }
   return httpClient.get<ReleaseRow[]>('/api/v1/releases', {
     query: { configType, configId },
