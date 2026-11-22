@@ -43,6 +43,11 @@ public interface VoucherQueryMapper {
                    @Param("effectiveStatus") String effectiveStatus);
 
     /**
+     * 凭证扩展列（P4-11：reject_reason / voucher_template_id，详情回填）。
+     */
+    Map<String, Object> selectExtras(@Param("voucherId") Long voucherId);
+
+    /**
      * 原凭证的有效红冲凭证号（冲销凭证「原凭证」穿透的反向展示，§6.5）。
      */
     String selectActiveReversalVoucherNo(@Param("voucherId") Long voucherId);

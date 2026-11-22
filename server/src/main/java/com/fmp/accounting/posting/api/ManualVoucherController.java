@@ -2,6 +2,7 @@ package com.fmp.accounting.posting.api;
 
 import com.fmp.accounting.posting.service.ManualVoucherService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -44,6 +45,7 @@ public class ManualVoucherController {
     public record ManualLineRequest(
             @jakarta.validation.constraints.NotBlank String subjectCode,
             @jakarta.validation.constraints.NotBlank String direction,
+            @Schema(type = "string", description = "金额（十进制字符串，NUMERIC(28,2)，恒正，方向由 direction 承载）")
             @NotNull BigDecimal amount,
             String summary,
             Map<String, String> extraAttrs) {

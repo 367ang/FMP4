@@ -151,6 +151,14 @@ public class AttachmentService {
     }
 
     /**
+     * 按业务对象查询附件列表（P4-12 手工凭证详情回显：元数据即可，回流内容走 download）。
+     */
+    @Transactional(readOnly = true)
+    public List<Attachment> listByObject(String objectType, String objectId) {
+        return attachmentMapper.selectByObject(objectType, objectId);
+    }
+
+    /**
      * 上传临时附件（P4-11 确认流第一步）：对象与元数据即刻落盘，状态 PENDING；
      * 业务事务提交后经 {@link #confirm} 绑定业务对象转 CONFIRMED；未确认的超时临时对象
      * 由 {@link #cleanupPendingAttachments()} 定时清理（只触附件表，不拖账务行锁）。

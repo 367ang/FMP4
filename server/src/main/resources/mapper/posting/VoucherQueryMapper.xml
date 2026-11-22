@@ -31,6 +31,13 @@
         <include refid="pageWhere"/>
     </select>
 
+    <!-- P4-11 扩展列回填（reject_reason / voucher_template_id） -->
+    <select id="selectExtras" resultType="map">
+        SELECT reject_reason, voucher_template_id
+        FROM voucher
+        WHERE id = #{voucherId}
+    </select>
+
     <!-- 原凭证反向穿透：其有效红冲凭证（含被回滚红冲外的最新一张） -->
     <select id="selectActiveReversalVoucherNo" resultType="java.lang.String">
         SELECT voucher_no

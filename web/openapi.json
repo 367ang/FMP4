@@ -13064,7 +13064,8 @@
             "minLength": 1
           },
           "amount": {
-            "type": "number"
+            "type": "string",
+            "description": "金额（十进制字符串，NUMERIC(28,2)，恒正，方向由 direction 承载）"
           },
           "summary": {
             "type": "string"

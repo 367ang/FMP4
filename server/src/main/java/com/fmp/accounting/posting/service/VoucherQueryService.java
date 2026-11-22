@@ -29,13 +29,16 @@ public class VoucherQueryService {
     private final VoucherQueryMapper voucherQueryMapper;
     private final VoucherMapper voucherMapper;
     private final EntryLineMapper entryLineMapper;
+    private final com.fmp.accounting.audit.service.AttachmentService attachmentService;
 
     public VoucherQueryService(VoucherQueryMapper voucherQueryMapper,
                                VoucherMapper voucherMapper,
-                               EntryLineMapper entryLineMapper) {
+                               EntryLineMapper entryLineMapper,
+                               com.fmp.accounting.audit.service.AttachmentService attachmentService) {
         this.voucherQueryMapper = voucherQueryMapper;
         this.voucherMapper = voucherMapper;
         this.entryLineMapper = entryLineMapper;
+        this.attachmentService = attachmentService;
     }
 
     /**
@@ -92,6 +95,18 @@ public class VoucherQueryService {
         if (reversalNo != null) {
             detail.put("reversalVoucherNo", reversalNo);
         }
+        // 手工凭证回填（P4-11）：凭证表引用（动态字段渲染）/币种/驳回原因/附件列表（11FE 回显）
+        // 系统凭证两列全 NULL 时 MyBatis 返回 null（returnInstanceForEmptyRow 默认关闭），需防护
+        var extras = voucherQueryMapper.selectExtras(voucherId);
+        detail.put("voucherTemplateId", extras == null ? null : extras.get("voucher_template_id"));
+        detail.put("rejectReason", extras == null ? null : extras.get("reject_reason"));
+        var entries = entryLineMapper.selectByVoucherId(voucherId);
+        detail.put("currency", entries.isEmpty() ? null : entries.get(0).currency());
+        detail.put("attachments", attachmentService
+                .listByObject("voucher", String.valueOf(voucherId)).stream()
+                .map(a -> Map.of("attachmentId", a.getId(), "fileName", a.getFileName(),
+                        "sizeBytes", a.getSizeBytes()))
+                .toList());
         return detail;
     }
 
