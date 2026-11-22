@@ -1,11 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Playwright 骨架配置（P1-08-e）。
+ * Playwright 配置（P1-08-e 骨架 + P4 包 13 ATS-1～4 旅程）。
  *
  * <p>最小可运行：访问首页断言标题。本地开发时通过 {@code webServer} 自动启动
  * Vite dev server（复用已有 5173 端口，未启动则拉起）；CI 上同源部署时
  * 可用环境变量 {@code E2E_BASE_URL} 指向被测地址并跳过本地 dev server。
+ *
+ * <p>ATS 旅程依赖后端（{@code E2E_API_BASE_URL}，默认 127.0.0.1:8080）：不可达时
+ * 各 spec beforeAll 显式 skip（退出 0，skipped 合法）。完整运行需 compose 栈
+ * （docker compose -f deploy/docker/docker-compose.yml up）。
  */
 
 // 浏览器通道：默认 'chrome'（本地复用系统 Chrome，避免下载 chromium 网络阻塞）；
@@ -17,7 +21,9 @@ const useChannel = channel !== 'chromium' && channel !== '';
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
+  expect: { timeout: 10_000 },
   retries: 0,
+  reporter: [['list']],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173',
     trace: 'on-first-retry',
