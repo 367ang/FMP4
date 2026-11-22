@@ -30,12 +30,38 @@
 | [data-rule.json](data-rule.json) | 数据规则配置（`{"configVersion":1,"rule":{...},"contentHash"}`） |
 | [interface-cancel.json](interface-cancel.json) | 取消接口配置模板（P3-07 模板格式，`PAY_ORDER_CANCEL`） |
 | [data-rule-cancel.json](data-rule-cancel.json) | 取消数据规则配置（`PAY_ORDER_CANCEL_DEFAULT`） |
+| [accounting-config.json](accounting-config.json) | **P4 会计侧配置包**（`{"configVersion":1,"voucherTemplate":{...},"eventSource":{...},"reverseEventSource":{...},"positiveEvent":{...},"reverseEvent":{...},"contentHash"}`）：凭证表 `VT_PAY_P4` + 事件来源 `ES-PAY-ORDER-P4`（A 表 `v_tgt_pay_order`）+ 冲销事件来源 `ES-PAY-ORDER-CANCEL-P4`（B 表 `v_tgt_pay_order_cancel`）+ **E成交** `EV-PAY-ORDER-P4`（子事件/分类 `CLS-PAY-P4`/一借一贷分录规则/事件级冻结）+ **E取消** `EV-PAY-ORDER-CANCEL-P4`（冲销事件三属性/冻结） |
+| [golden-expectations.json](golden-expectations.json) | **黄金期望凭证集**（`{"expectationVersion":1,"cases":[...],"contentHash"}`）：ATS-1 正常 1,000 借贷 / ATS-2 金额缺失失败 / ATS-3 跨月取消 V' 落取消月 / 错误回滚后重生成——供包 06 执行链与包 13 ATS 自动化消费 |
 | [samples/pay-order-normal.json](samples/pay-order-normal.json) | 正常样本（正常金额/日期，2 行） |
 | [samples/pay-order-invalid.json](samples/pay-order-invalid.json) | 异常样本（金额非法/缺必输/日期非法，3 行全无效） |
 | [samples/pay-order-historical.json](samples/pay-order-historical.json) | 历史日期样本（transDate=2026-01-15，归期验证） |
 | [samples/pay-order-cancel-cross-month.json](samples/pay-order-cancel-cross-month.json) | 跨月取消样本（对 11 月正单 `PAY-DEMO-0001` 于 12 月取消，归期=cancel_date） |
 | [samples/pay-order-cancel-before-forward.json](samples/pay-order-cancel-before-forward.json) | 取消先于正向样本（原单尚未推送，B 表独立写入） |
 | [samples/pay-order-cancel-duplicate.json](samples/pay-order-cancel-duplicate.json) | 同一原单重复取消样本（两笔取消单同 `orderNo`，会计域先到先得防重） |
+
+## 导入（P4 会计侧配置包）
+
+```bash
+POST /api/v1/accounting-config-packages/import   # body = accounting-config.json 全文
+```
+
+- **contentHash 校验**：除 `contentHash` 外整包内容按 CanonicalJson 规范序列化（Map 键升序单源）
+  复算 SHA-256，不一致按篡改拒绝（422，复算值入 `details.errors`）。
+- **凭证表编码**：`VT_PAY_P4` 对齐凭证表编码平台约定（`^[A-Z][A-Z0-9_]{0,63}$`，产品端点可创建同款配置）；
+  凭证表生效期取包内 `effectiveFrom`（`2026-01-01`），导入不含 `now()`（红线 8 确定性）。
+- **导入可重复**：以正向事件编码（`EV-PAY-ORDER-P4`）为整包幂等锚点——已导入时全部对象
+  `SKIPPED` 不覆盖（含已冻结版本）；未导入时整包一个事务创建，任一步骤失败整体回滚。
+- **导入即冻结**：凭证表 → 事件来源×2（正向 A 表 / 冲销 B 表，ADR-0006 双表双事件）→ 正向事件
+  （子事件/分类/分录取值）→ 事件级冻结（必输覆盖/分类/分录全链校验）→ 冲销事件（三属性校验：
+  正向引用已冻结；classes 须空）→ 冻结冲销事件。
+- **一期演示包不支持场景筛选组**（`filterGroupCode` 须空）：`CLS-PAY-P4` 无条件命中唯一分类，
+  场景扩展经会计分类多行承载（零命中/多命中执行时记失败）。
+- **配置与代码版本对应**：本包对应 P4-01～P4-03BE 交付的配置能力（事件来源两模式/会计事件/
+  分类/分录取值/事件级冻结快照，分支 `p4/rule`，迁移 V23～V27；冲销 B 表视图 V28 归包 04）；
+  `configVersion=1` 随结构变更递增。
+- **黄金期望凭证集哈希口径**：[golden-expectations.json](golden-expectations.json) 的 `contentHash`
+  与整包同口径（除 `contentHash` 外 CanonicalJson 序列化 SHA-256）；该文件为交付物不导入，
+  供包 06 执行链与包 13 ATS 自动化消费（`purpose` 字段标注仅演示/验收用途）。
 
 ## 配置版本对应关系
 
@@ -45,6 +71,12 @@
 | 数据规则 | `PAY_ORDER_DEFAULT` | `rule_release`（config_type=`data_rule`）v1 | 对 `rule` 节点整体 CanonicalJson 规范序列化 SHA-256 |
 | 接口（取消） | `PAY_ORDER_CANCEL` | `interface_version` v1 + `rule_release`（config_type=`interface_def`） | 对归一后 interface 内容同上复算 |
 | 数据规则（取消） | `PAY_ORDER_CANCEL_DEFAULT` | `rule_release`（config_type=`data_rule`）v1 | 对 `rule` 节点整体 CanonicalJson 规范序列化 SHA-256 |
+| 事件来源（正向 A 表） | `ES-PAY-ORDER-P4` | `rule_release`（config_type=`event_source`） | 对 content_json（身份+模式语义）CanonicalJson 规范序列化 SHA-256 |
+| 事件来源（冲销 B 表） | `ES-PAY-ORDER-CANCEL-P4` | `rule_release`（config_type=`event_source`） | 同上 |
+| 会计事件（E成交） | `EV-PAY-ORDER-P4` | `rule_release`（config_type=`accounting_event`） | 对 content_json（分类/规则/取值行内联）CanonicalJson 规范序列化 SHA-256；凭证表结构内联 dependency_json |
+| 会计事件（E取消） | `EV-PAY-ORDER-CANCEL-P4` | `rule_release`（config_type=`accounting_event`） | 对 content_json（子事件+冲销三属性内联）CanonicalJson 规范序列化 SHA-256 |
+| 会计侧配置包整包 | [accounting-config.json](accounting-config.json) | 导入幂等锚点=正向事件编码 `EV-PAY-ORDER-P4`（无独立版本行，对象版本由 rule_release 承载） | 对整包（除 `contentHash` 外）CanonicalJson 规范序列化 SHA-256，导入端点复算不一致 422 |
+| 黄金期望凭证集 | [golden-expectations.json](golden-expectations.json) | 交付物文件（不导入，供包 06/13 消费） | 同整包口径复算 |
 
 contentHash 均可复算校验：导入端点复算不一致即 422 拒绝（篡改防护）；接口模板哈希对
 导入内容按发布同一归一规则（布尔缺省 false、非唯一键序号置空）复算，数据规则哈希对

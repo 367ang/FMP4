@@ -1,0 +1,170 @@
+{
+  "expectationVersion": 1,
+  "purpose": "仅演示/验收用途：ATS-1～4 与错误回滚重生成的黄金期望凭证集（与 accounting-config.json 的分录取值配置一一对应，供包 06 执行链与包 13 ATS 自动化消费）",
+  "configRef": {
+    "accountingConfig": "accounting-config.json",
+    "voucherTemplateCode": "VT_PAY_P4",
+    "positiveEventCode": "EV-PAY-ORDER-P4",
+    "reverseEventCode": "EV-PAY-ORDER-CANCEL-P4"
+  },
+  "conventions": {
+    "amount": "凭证表字段 AMOUNT 值（十进制字符串，贷方行经符号 -1 取相反数；借贷平衡 = SUM(AMOUNT) 为 0，红线 1/7）",
+    "voucherDate": "凭证会计日期（正向=trans_date 所在月；数据驱动红冲=cancel_date 所在月，概要设计 §6.5-2）",
+    "entryKind": "NORMAL 正向凭证 / REVERSAL 冲销凭证（红冲行允许为负）"
+  },
+  "cases": [
+    {
+      "caseId": "ATS-1-NORMAL",
+      "description": "正常入账：金额 1,000.00 一借一贷（借 1002 / 贷 2202），借贷平衡",
+      "input": {
+        "source": "samples/pay-order-normal.json 口径",
+        "bizNo": "PAY-GOLD-0001",
+        "amount": "1000.00",
+        "direction": "PAY",
+        "transDate": "2026-11-10"
+      },
+      "expect": {
+        "targetStatus": "GENERATED",
+        "voucherCount": 1,
+        "voucher": {
+          "accountingDate": "2026-11-10",
+          "entryKind": "NORMAL",
+          "entryLines": [
+            {
+              "fieldCode": "AMOUNT",
+              "value": "1000.00",
+              "directionField": "DR",
+              "subjectField": "1002"
+            },
+            {
+              "fieldCode": "AMOUNT",
+              "value": "-1000.00",
+              "directionField": "CR",
+              "subjectField": "2202"
+            }
+          ],
+          "balanced": true,
+          "bizNo": "PAY-GOLD-0001"
+        }
+      }
+    },
+    {
+      "caseId": "ATS-2-AMOUNT-MISSING",
+      "description": "金额缺失失败：amount 为空 → 分录取值行 SOURCE_FIELD 为空 → 该记录 GENERATED_ERROR（remark 含来源列值为空明细），不写有效凭证与投影",
+      "input": {
+        "source": "samples/pay-order-invalid.json 口径（金额缺失行）",
+        "bizNo": "PAY-GOLD-0002",
+        "amount": null,
+        "transDate": "2026-11-10"
+      },
+      "expect": {
+        "targetStatus": "GENERATED_ERROR",
+        "voucherCount": 0,
+        "remarkContains": "来源列值为空"
+      }
+    },
+    {
+      "caseId": "ATS-3-CROSS-MONTH-CANCEL",
+      "description": "跨月取消红冲：11 月正单 V1 入账后于 12 月取消，冲销凭证 V' 会计日期=cancel_date 所在月（取消账务落取消发生期间），A 状态 REV_GENERATED、11 月事实零改写；凭证表定义取 V1 生成时快照（V1.rule_release_id），不按当前凭证表重算",
+      "input": {
+        "forward": {
+          "bizNo": "PAY-GOLD-0003",
+          "amount": "600.00",
+          "transDate": "2026-11-12"
+        },
+        "cancel": {
+          "source": "samples/pay-order-cancel-cross-month.json 口径",
+          "cancelBizNo": "PAY-GOLD-0003-CXL",
+          "orderNo": "PAY-GOLD-0003",
+          "cancelDate": "2026-12-15"
+        }
+      },
+      "expect": {
+        "forwardVoucher": {
+          "accountingDate": "2026-11-12",
+          "entryKind": "NORMAL",
+          "entryLines": [
+            {
+              "fieldCode": "AMOUNT",
+              "value": "600.00",
+              "directionField": "DR",
+              "subjectField": "1002"
+            },
+            {
+              "fieldCode": "AMOUNT",
+              "value": "-600.00",
+              "directionField": "CR",
+              "subjectField": "2202"
+            }
+          ]
+        },
+        "reversalVoucher": {
+          "accountingDate": "2026-12-15",
+          "entryKind": "REVERSAL",
+          "entryLines": [
+            {
+              "fieldCode": "AMOUNT",
+              "value": "-600.00",
+              "directionField": "DR",
+              "subjectField": "1002"
+            },
+            {
+              "fieldCode": "AMOUNT",
+              "value": "600.00",
+              "directionField": "CR",
+              "subjectField": "2202"
+            }
+          ],
+          "reversalOfVoucher": "V1",
+          "targetRecordId": "B（取消记录）"
+        },
+        "stateTransition": {
+          "A": "GENERATED -> REV_GENERATED（reversal_date=2026-12-15）",
+          "B": "NEW -> GENERATED",
+          "novemberFactUntouched": true
+        }
+      }
+    },
+    {
+      "caseId": "ROLLBACK-REGENERATE",
+      "description": "错误回滚后重生成：GENERATED_ERROR 记录经错误回滚（清 remark/batch_id 回 NEW）后按原配置重新执行成功（同输入同版本结果可复现，红线 8）",
+      "input": {
+        "bizNo": "PAY-GOLD-0004",
+        "amount": "800.00",
+        "transDate": "2026-11-18",
+        "regenerateAfterRollback": true
+      },
+      "expect": {
+        "firstRun": {
+          "targetStatus": "GENERATED_ERROR",
+          "voucherCount": 0
+        },
+        "afterRollback": {
+          "targetStatus": "NEW",
+          "historyPreserved": true
+        },
+        "secondRun": {
+          "targetStatus": "GENERATED",
+          "voucher": {
+            "accountingDate": "2026-11-18",
+            "entryLines": [
+              {
+                "fieldCode": "AMOUNT",
+                "value": "800.00",
+                "directionField": "DR",
+                "subjectField": "1002"
+              },
+              {
+                "fieldCode": "AMOUNT",
+                "value": "-800.00",
+                "directionField": "CR",
+                "subjectField": "2202"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "contentHash": "648e3a32e5fff5d5549cbe0322786600dc95cf76544e367f75d22a854afa7582"
+}
