@@ -1,0 +1,243 @@
+{
+  "configVersion": 1,
+  "voucherTemplate": {
+    "code": "VT_PAY_P4",
+    "name": "付款单凭证表（P4 演示）",
+    "description": "P4 会计侧配置包：付款单演示凭证表（金额/借贷方向/科目/摘要，一借一贷）",
+    "fields": [
+      {
+        "fieldCode": "AMOUNT",
+        "fieldName": "金额",
+        "fieldType": "DECIMAL",
+        "required": true,
+        "length": null,
+        "precision": 2,
+        "summaryMethod": "SUM",
+        "reversalFlag": false,
+        "displayOrder": 10
+      },
+      {
+        "fieldCode": "DIRECTION",
+        "fieldName": "借贷方向",
+        "fieldType": "CHAR",
+        "required": true,
+        "length": 4,
+        "precision": null,
+        "summaryMethod": "NONE",
+        "reversalFlag": false,
+        "displayOrder": 20
+      },
+      {
+        "fieldCode": "SUBJECT",
+        "fieldName": "科目",
+        "fieldType": "CHAR",
+        "required": true,
+        "length": 32,
+        "precision": null,
+        "summaryMethod": "NONE",
+        "reversalFlag": false,
+        "displayOrder": 30
+      },
+      {
+        "fieldCode": "SUMMARY",
+        "fieldName": "摘要",
+        "fieldType": "CHAR",
+        "required": false,
+        "length": 150,
+        "precision": null,
+        "summaryMethod": "NONE",
+        "reversalFlag": false,
+        "displayOrder": 40
+      },
+      {
+        "fieldCode": "BIZ_NO",
+        "fieldName": "单据号",
+        "fieldType": "CHAR",
+        "required": false,
+        "length": 128,
+        "precision": null,
+        "summaryMethod": "NONE",
+        "reversalFlag": false,
+        "displayOrder": 50
+      }
+    ]
+  },
+  "eventSource": {
+    "code": "ES-PAY-ORDER-P4",
+    "name": "付款单成交来源（P4）",
+    "description": "P4 会计侧配置包：模式一目标表来源，绑定 v_tgt_pay_order",
+    "sourceMode": "TARGET_TABLE",
+    "targetType": "PAY_ORDER",
+    "baseView": "v_tgt_pay_order"
+  },
+  "reverseEventSource": {
+    "code": "ES-PAY-ORDER-CANCEL-P4",
+    "name": "付款单取消来源（P4）",
+    "description": "P4 会计侧配置包：模式一目标表来源，绑定 v_tgt_pay_order_cancel（逆向 v2 B 表）",
+    "sourceMode": "TARGET_TABLE",
+    "targetType": "PAY_ORDER_CANCEL",
+    "baseView": "v_tgt_pay_order_cancel"
+  },
+  "positiveEvent": {
+    "code": "EV-PAY-ORDER-P4",
+    "name": "付款单成交入账（P4）",
+    "description": "P4 会计侧配置包：付款单成交正向入账（一借一贷），事件级冻结",
+    "accountingDateField": "trans_date",
+    "accountingStatusField": "accounting_status",
+    "remarkField": "remark",
+    "bizNoField": "biz_no",
+    "reverseBaseOriginal": false,
+    "forwardEventCode": null,
+    "reverseKeyBField": null,
+    "reverseKeyAField": null,
+    "subEvents": [
+      {
+        "name": "成交子事件",
+        "description": null,
+        "primaryKeyField": "target_id",
+        "companyField": null,
+        "bizNoField": "biz_no",
+        "dateField": "trans_date",
+        "displayOrder": 10
+      }
+    ],
+    "classes": [
+      {
+        "code": "CLS-PAY-P4",
+        "name": "付款单标准场景",
+        "description": "一借一贷标准场景（无条件命中唯一分类）",
+        "filterGroupCode": null,
+        "rules": [
+          {
+            "code": "R-PAY-P4-DR",
+            "name": "借方行（库存现金/银行存款侧）",
+            "description": "借：金额取原值",
+            "filterGroupCode": null,
+            "displayOrder": 10,
+            "fields": [
+              {
+                "voucherFieldCode": "AMOUNT",
+                "valueMethod": "SOURCE_FIELD",
+                "sourceField": "amount",
+                "constantValue": null,
+                "symbol": "+1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "DIRECTION",
+                "valueMethod": "CONSTANT",
+                "sourceField": null,
+                "constantValue": "DR",
+                "symbol": "+1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "SUBJECT",
+                "valueMethod": "CONSTANT",
+                "sourceField": null,
+                "constantValue": "1002",
+                "symbol": "+1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "SUMMARY",
+                "valueMethod": "SOURCE_FIELD",
+                "sourceField": "biz_no",
+                "constantValue": null,
+                "symbol": "+1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "BIZ_NO",
+                "valueMethod": "SOURCE_FIELD",
+                "sourceField": "biz_no",
+                "constantValue": null,
+                "symbol": "+1",
+                "concatOrder": 0
+              }
+            ]
+          },
+          {
+            "code": "R-PAY-P4-CR",
+            "name": "贷方行（应付/银行侧）",
+            "description": "贷：金额取相反数（凭证表 reversal_flag 承载取反范围的配置侧表达）",
+            "filterGroupCode": null,
+            "displayOrder": 20,
+            "fields": [
+              {
+                "voucherFieldCode": "AMOUNT",
+                "valueMethod": "SOURCE_FIELD",
+                "sourceField": "amount",
+                "constantValue": null,
+                "symbol": "-1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "DIRECTION",
+                "valueMethod": "CONSTANT",
+                "sourceField": null,
+                "constantValue": "CR",
+                "symbol": "+1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "SUBJECT",
+                "valueMethod": "CONSTANT",
+                "sourceField": null,
+                "constantValue": "2202",
+                "symbol": "+1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "SUMMARY",
+                "valueMethod": "SOURCE_FIELD",
+                "sourceField": "biz_no",
+                "constantValue": null,
+                "symbol": "+1",
+                "concatOrder": 0
+              },
+              {
+                "voucherFieldCode": "BIZ_NO",
+                "valueMethod": "SOURCE_FIELD",
+                "sourceField": "biz_no",
+                "constantValue": null,
+                "symbol": "+1",
+                "concatOrder": 0
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "effectiveFrom": "2026-01-01",
+    "effectiveTo": null
+  },
+  "reverseEvent": {
+    "code": "EV-PAY-ORDER-CANCEL-P4",
+    "name": "付款单取消冲销（P4）",
+    "description": "P4 会计侧配置包：冲销事件三属性（基于原单冲销/正向事件引用=E成交/关联键 B.order_no=A.biz_no），会计日期取 cancel_date",
+    "accountingDateField": "cancel_date",
+    "accountingStatusField": "accounting_status",
+    "remarkField": "remark",
+    "bizNoField": "cancel_biz_no",
+    "reverseBaseOriginal": true,
+    "forwardEventCode": "EV-PAY-ORDER-P4",
+    "reverseKeyBField": "order_no",
+    "reverseKeyAField": "biz_no",
+    "subEvents": [
+      {
+        "name": "取消子事件",
+        "description": null,
+        "primaryKeyField": "target_id",
+        "companyField": null,
+        "bizNoField": "cancel_biz_no",
+        "dateField": "cancel_date",
+        "displayOrder": 10
+      }
+    ],
+    "classes": null,
+    "effectiveFrom": "2026-01-01",
+    "effectiveTo": null
+  },
+  "contentHash": "88d981e6240dde046385e11ca551b406ed4cff5e833c8f45a4417e9585880b7c"
+}
