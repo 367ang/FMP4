@@ -13,7 +13,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 **双引擎定位**（产品能力域，非后端模块）：数据引擎与会计引擎以**目标表**为界——数据引擎止于目标表（上游接入 → 条件组/数据映射 → 目标层），会计引擎始于目标表（事件来源 → 会计事件 → 会计分类 → 会计规则 → 凭证生成）且止于凭证生成；凭证落库/投影/回滚/红冲/手工/关账归「账务处理」独立域。
 
-**当前仓库状态**：P1 平台骨架、P2 配置基础与 P3 数据引擎已交付（M1/M2/M3 验收通过）——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit` 六模块已实现，`accounting`/`posting`/`reporting` 仍为占位。**P4 会计闭环拆分与口径决议已就绪**：任务包见 `docs/plan/p4-accounting-loop/issues/`，逆向账务 v2 设计见 [docs/design/逆向账务设计方案.md](docs/design/逆向账务设计方案.md)，关键 ADR 见 0005/0006。占位包与占位目录是刻意的预留约定（模块包用 `package-info.java` 与 README，`mapper/`、`test/` 子目录用 `.gitkeep`），**不要清理它们**；开发到对应模块时以实际文件替换。
+**当前仓库状态**：P1 平台骨架、P2 配置基础、P3 数据引擎与 **P4 会计闭环已交付（M1～M4 验收证据齐备，[M4 验收报告](docs/plan/p4-accounting-loop/M4-验收报告.md)）**——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit`/`accounting`/`posting` 八模块已实现，`reporting` 仍为占位（P5 范围）。**P4 交付内容**：事件来源（两模式+安全 8 项）、会计事件（冲销事件三属性）、分类/分录/映射与事件级冻结快照、取消链路（双表双事件）、执行批双路径、凭证/编号/借贷平衡、投影三表、统一冲销（人工+数据驱动同路径）、两类回滚（REVERSAL 联动）、手工凭证（复核+附件确认流）、基础查询、Playwright ATS-1～4、5,000 条基准。任务包与验收见 `docs/plan/p4-accounting-loop/`。占位包与占位目录是刻意的预留约定（模块包用 `package-info.java` 与 README，`mapper/`、`test/` 子目录用 `.gitkeep`），**不要清理它们**；开发到对应模块时以实际文件替换。
 
 ## 权威文档与决策顺序
 
@@ -140,7 +140,7 @@ cd web && pnpm lint && pnpm typecheck && pnpm test        # ESLint / 类型检�
 cd web && pnpm audit                                      # 前端依赖漏洞扫描；后端 OWASP 与 CI job 见 README「依赖安全审计」
 ```
 
-`pnpm e2e` 目前是 Playwright 骨架，ATS-1～ATS-5 随 P4/P5 补齐；CI 另跑 `pnpm build`。其余脚本见 `web/package.json`。
+`pnpm e2e` 已承载 ATS-1～ATS-4 用户旅程（环境探活门：后端不可达时显式 skip 退出 0；完整运行需 compose 栈或本地 PG/Redis/Kafka/MinIO）；ATS-5 与导出/报表旅程随 P5 补齐；CI 另跑 `pnpm build`。其余脚本见 `web/package.json`。
 
 测试要求（DoD 摘要）：
 
