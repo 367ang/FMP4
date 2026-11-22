@@ -23,4 +23,10 @@ public interface EntryLineMapper {
      * 按凭证查询全部分录（行号升序）。
      */
     List<EntryLine> selectByVoucherId(@Param("voucherId") Long voucherId);
+
+    /**
+     * 删除凭证全部分录（P4-11 手工凭证编辑重提：同事务删旧插新；
+     * 延迟平衡触发器以事务提交时状态校验，删除中间态不误报）。
+     */
+    int deleteByVoucherId(@Param("voucherId") Long voucherId);
 }

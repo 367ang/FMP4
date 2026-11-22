@@ -57,4 +57,34 @@ public interface VoucherMapper {
      * @return 影响行数（0 表示前置状态不匹配或版本冲突，调用方停止）
      */
     int casMarkRolledBack(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
+
+    /**
+     * 手工凭证登记凭证表引用（保存时写入，动态表单/复核维度提取依据）。
+     */
+    int updateVoucherTemplateId(@Param("id") Long id, @Param("voucherTemplateId") Long voucherTemplateId);
+
+    /**
+     * 查询凭证的凭证表引用（复核投影维度提取依据；未登记返回 null）。
+     */
+    Long selectVoucherTemplateId(@Param("id") Long id);
+
+    /**
+     * 复核通过 CAS：PENDING+INACTIVE → APPROVED+EFFECTIVE（红线 2/5：凭证版本 + 前置状态；
+     * 并发复核只有一方成功，ATS-4 通过只应用一次投影的 Java 层防线）。
+     */
+    int casReviewApprove(@Param("id") Long id, @Param("rowVersion") Long rowVersion,
+                         @Param("operator") String operator);
+
+    /**
+     * 驳回 CAS：PENDING → REJECTED + 驳回原因（仅改复核状态，不产生投影）。
+     */
+    int casReviewReject(@Param("id") Long id, @Param("rowVersion") Long rowVersion,
+                        @Param("reason") String reason, @Param("operator") String operator);
+
+    /**
+     * 编辑重提 CAS：仅 PENDING/REJECTED 的未生效手工凭证可编辑（已生效只能红冲/回滚）；
+     * 更新摘要并复位 PENDING、清驳回原因（分录行由调用方同事务替换）。
+     */
+    int casEditResubmit(@Param("id") Long id, @Param("summary") String summary,
+                        @Param("rowVersion") Long rowVersion);
 }

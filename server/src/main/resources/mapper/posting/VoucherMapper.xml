@@ -101,6 +101,61 @@
           AND row_version = #{rowVersion}
     </update>
 
+    <!-- P4-11 手工凭证凭证表引用登记 -->
+    <update id="updateVoucherTemplateId">
+        UPDATE voucher SET voucher_template_id = #{voucherTemplateId}, updated_at = now()
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectVoucherTemplateId" resultType="java.lang.Long">
+        SELECT voucher_template_id FROM voucher WHERE id = #{id}
+    </select>
+
+    <!-- P4-11 复核通过 CAS：PENDING+INACTIVE → APPROVED+EFFECTIVE（红线 2/5；并发复核仅一方成功） -->
+    <update id="casReviewApprove">
+        UPDATE voucher
+        SET review_status    = 'APPROVED',
+            effective_status = 'EFFECTIVE',
+            reviewed_by      = #{operator},
+            reviewed_at      = now(),
+            row_version      = row_version + 1,
+            updated_at       = now()
+        WHERE id = #{id}
+          AND review_status = 'PENDING'
+          AND effective_status = 'INACTIVE'
+          AND row_version = #{rowVersion}
+    </update>
+
+    <!-- P4-11 驳回 CAS：仅改复核状态（不产生投影），记录驳回原因 -->
+    <update id="casReviewReject">
+        UPDATE voucher
+        SET review_status = 'REJECTED',
+            reject_reason = #{reason},
+            reviewed_by   = #{operator},
+            reviewed_at   = now(),
+            row_version   = row_version + 1,
+            updated_at    = now()
+        WHERE id = #{id}
+          AND review_status = 'PENDING'
+          AND row_version = #{rowVersion}
+    </update>
+
+    <!-- P4-11 编辑重提 CAS：仅 PENDING/REJECTED 未生效手工凭证；复位 PENDING、清驳回原因 -->
+    <update id="casEditResubmit">
+        UPDATE voucher
+        SET summary        = #{summary},
+            review_status  = 'PENDING',
+            reject_reason  = NULL,
+            row_version    = row_version + 1,
+            updated_at     = now()
+        WHERE id = #{id}
+          AND review_status IN ('PENDING', 'REJECTED')
+          AND effective_status = 'INACTIVE'
+          AND source_type = 'MANUAL'
+          AND entry_kind = 'NORMAL'
+          AND row_version = #{rowVersion}
+    </update>
+
     <!-- 主键由序列生成，插入后由 service 按全局唯一凭证号重查，不回填；
          tenant/org/book 三列取数据库默认 'default'（一期单组织单账套）；
          三态初始值由 service 按 sourceType 派生后传入（红线 2 三态分离，组合由 CHECK 固化） -->
