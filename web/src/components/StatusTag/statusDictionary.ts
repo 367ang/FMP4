@@ -40,4 +40,20 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   REJECTED: { label: '已拒绝', color: 'error' },
   SYNCED: { label: '已同步', color: 'success' },
   SYNC_FAILED: { label: '同步失败', color: 'error' },
+  // —— 复核态（review_status，仅手工凭证走复核流）——
+  'review:NOT_REQUIRED': { label: '无需复核' },
+  'review:PENDING': { label: '待复核', color: 'warning' },
+  'review:APPROVED': { label: '已复核', color: 'success' },
+  'review:REJECTED': { label: '已驳回', color: 'error' },
+  // —— 生效态（effective_status）——
+  INACTIVE: { label: '未生效' },
+  EFFECTIVE: { label: '已生效', color: 'success' },
+  // —— 冲销状态（reversal_status）：红冲/回滚用中性灰（§7 非错误态不着红）——
+  'reversal:NONE': { label: '—' },
+  'reversal:REVERSED': { label: '已红冲' },
+  // —— 凭证种类 / 来源 ——
+  NORMAL: { label: '普通' },
+  REVERSAL: { label: '红冲凭证' },
+  SYSTEM: { label: '系统凭证' },
+  MANUAL: { label: '手工凭证' },
 };
