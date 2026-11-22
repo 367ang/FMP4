@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.rule.infra.AccountingClassMapper">
+
+    <!-- AccountingClass 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="accountingClassMap" type="com.fmp.accounting.rule.domain.AccountingClass">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="description" javaType="java.lang.String"/>
+            <arg column="accounting_event_id" javaType="java.lang.Long"/>
+            <arg column="sub_event_id" javaType="java.lang.Long"/>
+            <arg column="voucher_template_id" javaType="java.lang.Long"/>
+            <arg column="filter_group_id" javaType="java.lang.Long"/>
+            <arg column="effective_from" javaType="java.time.LocalDate"/>
+            <arg column="effective_to" javaType="java.time.LocalDate"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="row_version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="baseColumns">
+        id, code, name, description, accounting_event_id, sub_event_id, voucher_template_id,
+        filter_group_id, effective_from, effective_to, status, request_id, row_version,
+        created_at, updated_at
+    </sql>
+
+    <select id="selectPage" resultMap="accountingClassMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_class
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                AND POSITION(#{codeLike} IN code) > 0
+            </if>
+            <if test="nameLike != null and nameLike != ''">
+                AND POSITION(#{nameLike} IN name) > 0
+            </if>
+        </where>
+        ORDER BY code
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM accounting_class
+        <where>
+            <if test="codeLike != null and codeLike != ''">
+                AND POSITION(#{codeLike} IN code) > 0
+            </if>
+            <if test="nameLike != null and nameLike != ''">
+                AND POSITION(#{nameLike} IN name) > 0
+            </if>
+        </where>
+    </select>
+
+    <!-- 主键由序列生成，插入后由 service 按 code 重查，不回填 -->
+    <insert id="insert" parameterType="com.fmp.accounting.rule.domain.AccountingClass">
+        INSERT INTO accounting_class (
+            code, name, description, accounting_event_id, sub_event_id, voucher_template_id,
+            filter_group_id, effective_from, effective_to, status, request_id
+        ) VALUES (
+            #{code},
+            #{name},
+            #{description},
+            #{accountingEventId},
+            #{subEventId},
+            #{voucherTemplateId},
+            #{filterGroupId,jdbcType=BIGINT},
+            #{effectiveFrom},
+            #{effectiveTo,jdbcType=DATE},
+            #{status},
+            #{requestId}
+        )
+    </insert>
+
+    <select id="selectById" resultMap="accountingClassMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_class
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByCode" resultMap="accountingClassMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_class
+        WHERE code = #{code}
+    </select>
+
+    <select id="selectByRequestId" resultMap="accountingClassMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_class
+        WHERE request_id = #{requestId}
+    </select>
+
+    <select id="selectByEventId" resultMap="accountingClassMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_class
+        WHERE accounting_event_id = #{eventId}
+        ORDER BY code
+    </select>
+
+    <select id="selectBySubEventId" resultMap="accountingClassMap">
+        SELECT <include refid="baseColumns"/>
+        FROM accounting_class
+        WHERE sub_event_id = #{subEventId}
+        ORDER BY code
+    </select>
+
+    <!-- 乐观锁 CAS：row_version 前置匹配，成功则 row_version + 1。
+         accounting_event_id/sub_event_id/voucher_template_id 为绑定身份不在 SET 中。 -->
+    <update id="update" parameterType="com.fmp.accounting.rule.domain.AccountingClass">
+        UPDATE accounting_class
+        SET name           = #{name},
+            description    = #{description},
+            filter_group_id = #{filterGroupId,jdbcType=BIGINT},
+            effective_from = #{effectiveFrom},
+            effective_to   = #{effectiveTo,jdbcType=DATE},
+            row_version    = row_version + 1,
+            updated_at     = now()
+        WHERE id = #{id}
+          AND row_version = #{rowVersion}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM accounting_class
+        WHERE id = #{id}
+    </delete>
+
+    <update id="updateStatus">
+        UPDATE accounting_class
+        SET status      = #{toStatus},
+            row_version = row_version + 1,
+            updated_at  = now()
+        WHERE id = #{id}
+          AND status = #{fromStatus}
+          AND row_version = #{rowVersion}
+    </update>
+
+</mapper>
