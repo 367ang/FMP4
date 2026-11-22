@@ -12,6 +12,7 @@ import com.fmp.accounting.rule.api.AccountingClassUpdateRequest;
 import com.fmp.accounting.rule.api.AccountingEventCreateRequest;
 import com.fmp.accounting.rule.api.AccountingEventResponse;
 import com.fmp.accounting.rule.api.AccountingRuleFieldRequest;
+import com.fmp.accounting.rule.api.AccountingRuleFieldResponse;
 import com.fmp.accounting.rule.api.AccountingRuleRequest;
 import com.fmp.accounting.rule.api.AccountingRuleResponse;
 import com.fmp.accounting.rule.api.EventSourceCreateRequest;
@@ -353,6 +354,51 @@ class AccountingClassServiceIT {
                 "SELECT count(*) FROM accounting_rule_field WHERE accounting_rule_id = ?",
                 Long.class, rule.id());
         assertThat(fieldsLeft).isZero();
+    }
+
+    // ===== 分类规则与取值行只读查询（P4-03FE 联调契约补充） =====
+
+    @Test
+    void 分类规则与取值行只读查询() {
+        Long sourceId = createSource("v_tgt_pay_order");
+        Long eventId = createPositiveEvent(sourceId, "规则行查询事件");
+        Long subEventId = firstSubEvent(eventId);
+        Long templateId = createTemplate();
+        AccountingClassResponse cls = accountingClassService.create(new AccountingClassCreateRequest(
+                clsCode(), "查询分类", null, eventId, subEventId, templateId, null,
+                LocalDate.of(2026, 1, 1), null, requestId()));
+
+        // 无数据：空列表（分类存在、无规则/取值行）
+        assertThat(accountingClassService.getClassRules(cls.id())).isEmpty();
+
+        AccountingRuleResponse rule = accountingClassService.addRule(cls.id(), new AccountingRuleRequest(
+                ruleCode(), "查询分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
+        AccountingRuleFieldResponse fieldA = accountingClassService.addFieldLine(cls.id(), rule.id(),
+                new AccountingRuleFieldRequest("VALUE1", "SOURCE_FIELD", "amount", null, null, "+1", 0));
+        AccountingRuleFieldResponse fieldB = accountingClassService.addFieldLine(cls.id(), rule.id(),
+                new AccountingRuleFieldRequest("VALUE2", "CONSTANT", null, null, "PAY", "+1", 1));
+
+        // 有数据：规则列表 1 条；取值行按 concat_order 升序
+        var rules = accountingClassService.getClassRules(cls.id());
+        assertThat(rules).hasSize(1);
+        assertThat(rules.get(0).id()).isEqualTo(rule.id());
+        var fields = accountingClassService.getRuleFields(cls.id(), rule.id());
+        assertThat(fields).extracting(AccountingRuleFieldResponse::id)
+                .containsExactly(fieldA.id(), fieldB.id());
+
+        // 跨分类 ruleId → 404（与编辑路径 requireRule 语义一致）；分类不存在 → 404
+        Long otherEventId = createPositiveEvent(createSource("v_tgt_pay_order"), "其他查询事件");
+        AccountingClassResponse otherCls = accountingClassService.create(new AccountingClassCreateRequest(
+                clsCode(), "其他分类", null, otherEventId, firstSubEvent(otherEventId), templateId, null,
+                LocalDate.of(2026, 1, 1), null, requestId()));
+        assertThatThrownBy(() -> accountingClassService.getRuleFields(otherCls.id(), rule.id()))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_ACCOUNTING_RULE_NOT_FOUND");
+        assertThatThrownBy(() -> accountingClassService.getRuleFields(999999999L, rule.id()))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_ACCOUNTING_CLASS_NOT_FOUND");
     }
 
     // ===== 私有辅助 =====
