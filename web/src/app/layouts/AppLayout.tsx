@@ -42,6 +42,7 @@ const MENU_ITEMS: MenuProps['items'] = [
       { key: '/rules', label: '概览' },
       { key: '/rules/event-sources', label: '事件来源' },
       { key: '/rules/accounting-events', label: '会计事件' },
+      { key: '/rules/accounting-classes', label: '会计分类与规则' },
       { key: '/rules/filter-groups', label: '条件组' },
       { key: '/rules/mappings', label: '映射定义' },
     ],

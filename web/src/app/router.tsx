@@ -20,6 +20,7 @@ const IngestionImportViewPage = lazy(() => import('@/modules/ingestion/pages/Ing
 const RulesPage = lazy(() => import('@/modules/rules/pages/RulesPage'));
 const EventSourceListPage = lazy(() => import('@/modules/rules/pages/EventSourceListPage'));
 const AccountingEventListPage = lazy(() => import('@/modules/rules/pages/AccountingEventListPage'));
+const AccountingClassListPage = lazy(() => import('@/modules/rules/pages/AccountingClassListPage'));
 const MappingDefListPage = lazy(() => import('@/modules/rules/pages/MappingDefListPage'));
 const FilterGroupListPage = lazy(() => import('@/modules/rules/pages/FilterGroupListPage'));
 const AccountingPage = lazy(() => import('@/modules/accounting/pages/AccountingPage'));
@@ -66,6 +67,7 @@ export const router = createBrowserRouter([
           { path: 'rules', element: <RulesPage /> },
           { path: 'rules/event-sources', element: <EventSourceListPage /> },
           { path: 'rules/accounting-events', element: <AccountingEventListPage /> },
+          { path: 'rules/accounting-classes', element: <AccountingClassListPage /> },
           { path: 'rules/mappings', element: <MappingDefListPage /> },
           { path: 'rules/filter-groups', element: <FilterGroupListPage /> },
           { path: 'accounting', element: <AccountingPage /> },
