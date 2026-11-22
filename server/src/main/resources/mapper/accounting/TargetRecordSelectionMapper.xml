@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.accounting.infra.TargetRecordSelectionMapper">
+
+    <!-- 模式一选数：NEW + 日期范围 + keyset（target_id > lastId 递增分页，§6.2）；
+         视图名来自冻结快照且经服务层 v_tgt_* 白名单校验（红线 9：非运行期外部输入） -->
+    <select id="selectForBatch" resultType="map">
+        SELECT *
+        FROM ${view}
+        WHERE accounting_status = 'NEW'
+          AND accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+          <if test="lastId != null">
+              AND target_id &gt; #{lastId}
+          </if>
+        ORDER BY target_id
+        LIMIT #{limit}
+    </select>
+
+    <!-- 冲销路径：B 侧关联键字段值（动态视图/列来自快照关联键映射，服务层双重校验） -->
+    <select id="selectRelationValue" resultType="object">
+        SELECT ${field}
+        FROM ${view}
+        WHERE target_id = #{targetId}
+    </select>
+
+    <!-- 冲销路径：按 A 侧字段值反查原单 id（LIMIT 2 供「命中多条」失败分支判别；
+         主键列 = 逻辑视图 target_id，同 selectForBatch/selectRelationValue） -->
+    <select id="selectTargetIdsByRelation" resultType="long">
+        SELECT target_id
+        FROM ${view}
+        WHERE ${field} = #{value}
+        ORDER BY target_id
+        LIMIT 2
+    </select>
+
+    <!-- CAS 前置状态读取（红线 5：前置状态 + row_version） -->
+    <select id="selectRecordStatus" resultType="map">
+        SELECT id, accounting_status, row_version, biz_no, accounting_date
+        FROM target_record
+        WHERE id = #{targetRecordId}
+    </select>
+
+    <!-- 正向路径取数：逻辑视图整行（SOURCE_FIELD 来源列取值依据；视图名来自冻结快照且服务层校验） -->
+    <select id="selectRecordRow" resultType="map">
+        SELECT *
+        FROM ${view}
+        WHERE target_id = #{targetId}
+    </select>
+
+    <!-- 账务状态 CAS：NEW → GENERATED + batch_id（§6.2 正向成功 / §6.5 B 联动，红线 5） -->
+    <update id="markGenerated">
+        UPDATE target_record
+        SET accounting_status = 'GENERATED',
+            batch_id          = #{batchId},
+            remark            = NULL,
+            row_version       = row_version + 1,
+            updated_at        = now()
+        WHERE id = #{targetRecordId}
+          AND accounting_status = 'NEW'
+          AND row_version = #{rowVersion}
+    </update>
+
+    <!-- 账务状态 CAS：NEW → GENERATED_ERROR + 完整 remark（六失败分支/校验失败，可重试自愈） -->
+    <update id="markGeneratedError">
+        UPDATE target_record
+        SET accounting_status = 'GENERATED_ERROR',
+            batch_id          = #{batchId},
+            remark            = #{remark},
+            row_version       = row_version + 1,
+            updated_at        = now()
+        WHERE id = #{targetRecordId}
+          AND accounting_status = 'NEW'
+          AND row_version = #{rowVersion}
+    </update>
+
+</mapper>

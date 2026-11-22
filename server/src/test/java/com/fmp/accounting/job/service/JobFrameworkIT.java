@@ -176,7 +176,7 @@ class JobFrameworkIT {
     @Test
     void worker认领处理_item落库与状态_运行日志承载结果消息() {
         String jobType = handler.jobType();
-        long batchId = batchRuntime.launch(jobType, null, null).getId();
+        long batchId = batchRuntime.launch(jobType, null, null);
 
         awaitOrThrow(Duration.ofSeconds(30), () ->
                         Optional.ofNullable(queryString(
@@ -206,7 +206,7 @@ class JobFrameworkIT {
     void 未预期异常置INTERRUPTED_rerun安全重跑成功() {
         String jobType = handler.jobType();
         handler.failSelect.set(true);
-        long batchId = batchRuntime.launch(jobType, null, null).getId();
+        long batchId = batchRuntime.launch(jobType, null, null);
 
         awaitOrThrow(Duration.ofSeconds(30), () ->
                         Optional.ofNullable(queryString(

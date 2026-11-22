@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.accounting.infra.AccountingBatchMapper">
+
+    <!-- AccountingBatch 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="accountingBatchMap" type="com.fmp.accounting.accounting.domain.AccountingBatch">
+        <constructor>
+            <idArg column="batch_id" javaType="java.lang.Long"/>
+            <arg column="release_id" javaType="java.lang.Long"/>
+            <arg column="accounting_event_id" javaType="java.lang.Long"/>
+            <arg column="accounting_date_from" javaType="java.time.LocalDate"/>
+            <arg column="accounting_date_to" javaType="java.time.LocalDate"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="created_by" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectByRequestId" resultMap="accountingBatchMap">
+        SELECT batch_id, release_id, accounting_event_id, accounting_date_from, accounting_date_to,
+               request_id, created_by, created_at
+        FROM accounting_batch
+        WHERE request_id = #{requestId}
+    </select>
+
+    <insert id="insert" parameterType="com.fmp.accounting.accounting.domain.AccountingBatch">
+        INSERT INTO accounting_batch (
+            batch_id, release_id, accounting_event_id, accounting_date_from, accounting_date_to,
+            request_id, created_by
+        ) VALUES (
+            #{batchId}, #{releaseId}, #{accountingEventId}, #{accountingDateFrom}, #{accountingDateTo},
+            #{requestId}, #{createdBy}
+        )
+    </insert>
+
+</mapper>

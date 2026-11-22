@@ -4,6 +4,7 @@ import com.fmp.accounting.posting.domain.Voucher;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -36,4 +37,11 @@ public interface VoucherMapper {
      * @return 影响行数（0 表示已被并发红冲或前置状态不匹配，调用方停止）
      */
     int casReversalStatus(@Param("id") Long id, @Param("rowVersion") Long rowVersion);
+
+    /**
+     * 按目标记录与事件查询正向凭证（不限生效状态，含 ROLLED_BACK）：
+     * 冲销事件路径定位原凭证 V1 并区分「未生成 / 已回滚失效」（六失败分支判别，P4-06）。
+     */
+    List<Voucher> selectNormalByRecordEvent(@Param("targetRecordId") Long targetRecordId,
+                                            @Param("eventId") Long eventId);
 }

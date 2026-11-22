@@ -13,7 +13,7 @@
         "length": null,
         "precision": 2,
         "summaryMethod": "SUM",
-        "reversalFlag": false,
+        "reversalFlag": true,
         "displayOrder": 10
       },
       {
@@ -239,5 +239,5 @@
     "effectiveFrom": "2026-01-01",
     "effectiveTo": null
   },
-  "contentHash": "88d981e6240dde046385e11ca551b406ed4cff5e833c8f45a4417e9585880b7c"
+  "contentHash": "27d17b2627ecd66307df3ee77a543276850cd09232cf1e1f355f3511f644943e"
 }
