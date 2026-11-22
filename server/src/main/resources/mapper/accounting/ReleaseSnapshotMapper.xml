@@ -16,4 +16,14 @@
         WHERE release_id = #{releaseId}
     </select>
 
+    <!-- 回滚命令解析：事件 → 最新冻结快照（创建时固定进批次参数，红线 4） -->
+    <select id="selectLatestReleaseId" resultType="java.lang.Long">
+        SELECT release_id
+        FROM rule_release
+        WHERE config_type = #{configType}
+          AND config_id = #{configId}
+        ORDER BY version_no DESC
+        LIMIT 1
+    </select>
+
 </mapper>

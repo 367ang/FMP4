@@ -64,6 +64,36 @@ public interface TargetRecordSelectionMapper {
                                         @Param("targetId") Long targetId);
 
     /**
+     * 回滚选数（P4-09）：按前置状态集合 + 会计日期范围 + 可选 bizNo（确定性 target_id 升序）。
+     *
+     * @param view     逻辑视图名（事件最新冻结快照 baseView，服务层格式校验）
+     * @param statuses 前置状态集合（ERROR=GENERATED_ERROR；FINANCIAL 正向=GENERATED/REV_GENERATED）
+     */
+    List<Long> selectForRollback(@Param("view") String view,
+                                 @Param("statuses") List<String> statuses,
+                                 @Param("dateFrom") LocalDate dateFrom,
+                                 @Param("dateTo") LocalDate dateTo,
+                                 @Param("bizNo") String bizNo);
+
+    /**
+     * 错误回滚 CAS：GENERATED_ERROR → NEW（清 remark/batch_id，处理历史保留，红线 5）。
+     */
+    int markErrorRolledBack(@Param("targetRecordId") Long targetRecordId,
+                            @Param("rowVersion") Integer rowVersion);
+
+    /**
+     * 财务回滚 CAS：GENERATED → NEW（目标还原，凭证逻辑失效由 posting 承担）。
+     */
+    int markFinancialRolledBack(@Param("targetRecordId") Long targetRecordId,
+                                @Param("rowVersion") Integer rowVersion);
+
+    /**
+     * REVERSAL 联动恢复 CAS：REV_GENERATED → GENERATED + 清空 reversal_date（§6.4 联动分支）。
+     */
+    int markOriginalRestored(@Param("targetRecordId") Long targetRecordId,
+                             @Param("rowVersion") Integer rowVersion);
+
+    /**
      * 账务状态 CAS：NEW → GENERATED + batch_id（正向成功 / 冲销 B 联动，红线 5）。
      */
     int markGenerated(@Param("targetRecordId") Long targetRecordId,

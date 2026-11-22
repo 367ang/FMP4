@@ -81,7 +81,7 @@ public abstract class AbstractPostingIT {
         jdbc.update("DELETE FROM voucher_sequence");
         // 本夹具自建的执行批与红冲批次（残留 PENDING/RUNNING 会被 worker 先认领，阻塞新批次）；
         // job 模块其他 job_type 的数据不动
-        jdbc.update("DELETE FROM batch_job WHERE job_type IN ('ACCOUNTING_REVERSAL', 'ACCOUNTING_GENERATION')");
+        jdbc.update("DELETE FROM batch_job WHERE job_type IN ('ACCOUNTING_REVERSAL', 'ACCOUNTING_GENERATION', 'ACCOUNTING_ROLLBACK')");
         ensureFixtureInterfaceLine();
     }
 

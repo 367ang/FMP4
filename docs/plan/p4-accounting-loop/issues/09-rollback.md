@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] 错误回滚（前置 `GENERATED_ERROR`）：校验不存在有效凭证 → 清 `remark`/`batch_id` → 状态回 `NEW`；处理历史保留
-- [ ] 财务回滚（前置未红冲 `GENERATED`）：原凭证标 `ROLLED_BACK`（**逻辑失效，不物理删除**，血缘/审计完整）→ `projection_ledger (voucher_id, REVERSE)` 幂等反向冲减 → 目标回 `NEW`、批次字段清空
-- [ ] REVERSAL 联动分支：回滚 `entry_kind=REVERSAL` 冲销凭证时，同事务联动恢复原单 A `REV_GENERATED→GENERATED`（CAS）并清空 `reversal_date`；B 回 `NEW`
-- [ ] `requestId` 幂等（重复返回原批次）；`REV_GENERATED` 记录不可直接财务回滚（提示先回滚冲销凭证）
-- [ ] 前端：回滚发起页（事件必选 + 日期范围 + 类型选择）、危险动作二次确认展示影响范围、批次进度轮询与逐条结果
-- [ ] 测试（Testcontainers）：重复回滚不重复冲减（幂等）、并发回滚与冲销竞争只有一方成功、REVERSAL 联动原子性（无中间态）、跳过记录留痕、历史凭证与处理轨迹保留
+- [x] 错误回滚（前置 `GENERATED_ERROR`）：校验不存在有效凭证 → 清 `remark`/`batch_id` → 状态回 `NEW`；处理历史保留
+- [x] 财务回滚（前置未红冲 `GENERATED`）：原凭证标 `ROLLED_BACK`（**逻辑失效，不物理删除**，血缘/审计完整）→ `projection_ledger (voucher_id, REVERSE)` 幂等反向冲减 → 目标回 `NEW`、批次字段清空
+- [x] REVERSAL 联动分支：回滚 `entry_kind=REVERSAL` 冲销凭证时，同事务联动恢复原单 A `REV_GENERATED→GENERATED`（CAS）并清空 `reversal_date`；B 回 `NEW`
+- [x] `requestId` 幂等（重复返回原批次）；`REV_GENERATED` 记录不可直接财务回滚（提示先回滚冲销凭证）
+- [ ] 前端：回滚发起页（事件必选 + 日期范围 + 类型选择）、危险动作二次确认展示影响范围、批次进度轮询与逐条结果（后端契约已就绪（openapi accounting-rollbacks）——本条归 12FE 前端任务随 P4-12 页面交付）
+- [x] 测试（Testcontainers）：重复回滚不重复冲减（幂等）、并发回滚与冲销竞争只有一方成功、REVERSAL 联动原子性（无中间态）、跳过记录留痕、历史凭证与处理轨迹保留

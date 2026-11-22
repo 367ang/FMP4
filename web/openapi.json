@@ -11724,6 +11724,140 @@
           }
         }
       }
+    },
+    "/api/v1/accounting-batches": {
+      "post": {
+        "tags": [
+          "accounting-batches"
+        ],
+        "summary": "创建执行批",
+        "description": "异步创建账务生成批次（202 + batchId）：requestId 幂等（重复返回原批次）；批次固定 release_id（红线 4），执行由 job worker 认领，逐条独立事务失败隔离。批次状态/统计经 GET /api/v1/batch-jobs/{id} 轮询。",
+        "operationId": "createAccountingBatch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingBatchCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已受理（批次异步执行）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingBatchCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-rollbacks": {
+      "post": {
+        "tags": [
+          "accounting-rollbacks"
+        ],
+        "summary": "创建回滚批次",
+        "description": "错误回滚（GENERATED_ERROR→NEW）/ 财务回滚（GENERATED→凭证 ROLLED_BACK 逻辑失效+投影反向冲减）均为命令参数显式二选一；异步批次执行（202 + batchId），requestId 幂等（重复返回原批次）；逐条前置状态不匹配记跳过并说明原因；REVERSAL 冲销凭证回滚联动恢复原单（REV_GENERATED→GENERATED + 清 reversal_date）。",
+        "operationId": "createAccountingRollback",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已受理（批次异步执行）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollbackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "会计事件无冻结快照，无法回滚",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17588,6 +17722,133 @@
             "items": {
               "$ref": "#/components/schemas/AccountingClassResponse"
             }
+          }
+        }
+      },
+      "AccountingBatchCreateRequest": {
+        "type": "object",
+        "required": [
+          "accountingEventReleaseId",
+          "eventId",
+          "accountingDateFrom",
+          "accountingDateTo",
+          "requestId",
+          "createdBy"
+        ],
+        "properties": {
+          "accountingEventReleaseId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "会计事件级发布快照（批次固定主快照，红线 4）"
+          },
+          "eventSourceReleaseId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "事件来源发布快照（选数筛选条件）",
+            "nullable": true
+          },
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "会计事件"
+          },
+          "accountingDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期范围起（含）"
+          },
+          "accountingDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期范围止（含）"
+          },
+          "reversal": {
+            "type": "boolean",
+            "description": "冲销事件路径（事件快照三属性判定）",
+            "nullable": true
+          },
+          "requestId": {
+            "type": "string",
+            "description": "幂等键（重复请求返回原批次）"
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "创建人"
+          }
+        }
+      },
+      "AccountingBatchCreateResponse": {
+        "type": "object",
+        "required": [
+          "batchId"
+        ],
+        "properties": {
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "执行批次号（batch_job 主键）"
+          }
+        }
+      },
+      "RollbackRequest": {
+        "type": "object",
+        "required": [
+          "rollbackType",
+          "eventId",
+          "accountingDateFrom",
+          "accountingDateTo",
+          "requestId",
+          "operator"
+        ],
+        "properties": {
+          "rollbackType": {
+            "type": "string",
+            "enum": [
+              "ERROR",
+              "FINANCIAL"
+            ],
+            "description": "回滚类型（操作员显式二选一）"
+          },
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "会计事件"
+          },
+          "accountingDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期范围起（含）"
+          },
+          "accountingDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期范围止（含）"
+          },
+          "bizNo": {
+            "type": "string",
+            "description": "业务单号（可选，精确过滤）",
+            "nullable": true
+          },
+          "requestId": {
+            "type": "string",
+            "description": "幂等键（重复请求返回原批次）"
+          },
+          "operator": {
+            "type": "string",
+            "description": "操作员"
+          }
+        }
+      },
+      "RollbackResponse": {
+        "type": "object",
+        "required": [
+          "batchId"
+        ],
+        "properties": {
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "回滚批次号（batch_job 主键）"
           }
         }
       }
