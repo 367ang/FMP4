@@ -62,7 +62,12 @@ const MENU_ITEMS: MenuProps['items'] = [
     key: 'accounting-group',
     icon: <AccountBookOutlined />,
     label: '账务处理',
-    children: [{ key: '/accounting', label: '概览' }, { key: '/accounting/manual-vouchers', label: '手工凭证' }],
+    children: [
+      { key: '/accounting', label: '概览' },
+      { key: '/accounting/manual-vouchers', label: '手工凭证' },
+      { key: '/accounting/vouchers', label: '凭证查询' },
+      { key: '/accounting/event-accounting', label: '事件账务' },
+    ],
   },
   { key: '/reports', icon: <FileSearchOutlined />, label: '查询报表' },
   { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
