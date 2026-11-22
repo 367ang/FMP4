@@ -62,6 +62,13 @@
         UPDATE attachment SET status = #{status} WHERE id = #{id}
     </update>
 
+    <!-- P4-12 详情回显：按业务对象列附件（上传时间倒序） -->
+    <select id="selectByObject" resultMap="attachmentMap">
+        SELECT * FROM attachment
+        WHERE object_type = #{objectType} AND object_id = #{objectId}
+        ORDER BY uploaded_at DESC, id DESC
+    </select>
+
     <delete id="deleteById">
         DELETE FROM attachment WHERE id = #{id}
     </delete>

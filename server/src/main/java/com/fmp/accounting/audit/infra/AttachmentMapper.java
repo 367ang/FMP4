@@ -38,6 +38,12 @@ public interface AttachmentMapper {
     int updateStatus(@Param("id") Long id, @Param("status") String status);
 
     /**
+     * 按业务对象查询附件列表（P4-12 手工凭证详情回显：id/文件名/大小足够）。
+     */
+    List<Attachment> selectByObject(@Param("objectType") String objectType,
+                                    @Param("objectId") String objectId);
+
+    /**
      * 删除临时附件元数据（对象存储内容由服务层先行删除）。
      */
     int deleteById(@Param("id") Long id);
