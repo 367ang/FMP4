@@ -56,6 +56,12 @@ export interface Environment {
   reverseSourceReleaseId: number;
   voucherTemplateId: number;
   voucherTemplateFrozen: boolean;
+  /** UI 表单用凭证表：前 200 窗口内首个含 SUM 汇总维度（投影必需）的 FROZEN 模板
+   *  （共享库模板超窗时 VT_PAY_P4 不可见，取窗口内结构等价模板驱动全 UI 旅程） */
+  uiTemplateId: number;
+  uiTemplateCode: string;
+  /** 所选模板的必输动态字段（fieldName 列表，UI 逐行填写） */
+  uiRequiredExtras: string[];
 }
 
 /** 后端健康探活（不可达时各 spec beforeAll 显式 skip）。 */
@@ -213,7 +219,31 @@ async function ensureSubject(
 }
 
 /**
- * 凭证表冻结兜底：后端未交付冻结端点（P2-04），与 IT 夹具同口径经 psql 置 FROZEN。
+ * 凭证表冻结（P2-04 补交付端点）：PUT /api/v1/voucher-templates/{id}/freeze（CAS，rowVersion 冲突 409）。
+ * 端点缺失（404/405，旧后端）时降级 psql 兜底；已冻结直接成功。失败返回 false（ATS-4 skip）。
+ */
+async function freezeVoucherTemplate(
+  api: ApiLike,
+  id: number,
+  code: string,
+  rowVersion: number,
+): Promise<boolean> {
+  const res = await api('PUT', '/api/v1/voucher-templates/' + id + '/freeze', { rowVersion });
+  if (res.status === 200) return true;
+  if (res.status === 409) {
+    // 并发冲突：重查当前状态，已冻结视为成功
+    const page = await api('GET', '/api/v1/voucher-templates?code=' + encodeURIComponent(code));
+    const rows = (listBody(page.text).list ?? []) as unknown as Array<{ code: string; status: string }>;
+    return rows.some((row) => row.code === code && row.status === 'FROZEN');
+  }
+  if (res.status === 404 || res.status === 405) {
+    return freezeVoucherTemplateViaSql(code); // 旧后端无冻结端点：降级路径
+  }
+  return false;
+}
+
+/**
+ * psql 冻结兜底（仅端点缺失降级路径）：与 IT 夹具同口径直接 SQL 置 FROZEN。
  * 失败返回 false（ATS-4 skip，不阻塞其余 journey）。
  */
 function freezeVoucherTemplateViaSql(code: string): boolean {
@@ -283,18 +313,56 @@ export async function ensureEnvironment(api: ApiLike): Promise<Environment> {
   await ensureSubject(api, SUBJECT_DR, '银行存款（P4 ATS e2e）', 'ASSET', 'DEBIT');
   await ensureSubject(api, SUBJECT_CR, '应付款项（P4 ATS e2e）', 'LIABILITY', 'CREDIT');
 
-  // 4) 凭证表（须 FROZEN 才可手工录入）
+  // 4) 凭证表（须 FROZEN 才可手工录入）：新冻结端点优先，psql 仅作端点缺失降级
   const templates = await api('GET', '/api/v1/voucher-templates?code=' + VOUCHER_TEMPLATE_CODE);
   const templateList = (listBody(templates.text).list ?? []) as unknown as Array<{
     id: number;
     code: string;
     status: string;
+    rowVersion: number;
   }>;
   const template = templateList.find((t) => t.code === VOUCHER_TEMPLATE_CODE);
   if (!template) throw new Error('凭证表缺失：' + VOUCHER_TEMPLATE_CODE);
   let voucherTemplateFrozen = template.status === 'FROZEN';
   if (!voucherTemplateFrozen) {
-    voucherTemplateFrozen = freezeVoucherTemplateViaSql(VOUCHER_TEMPLATE_CODE);
+    voucherTemplateFrozen = await freezeVoucherTemplate(api, template.id, VOUCHER_TEMPLATE_CODE, template.rowVersion);
+  }
+
+  // 5) UI 表单用凭证表：下拉仅加载前 200 条（pageSize=200），共享 dev 库模板总数超窗时
+  //    VT_PAY_P4 可能不在选项窗口（环境数据量问题，非产品缺陷）——取窗口内首个
+  //    「含 SUM 汇总维度（复核投影必需）」的 FROZEN 模板驱动全 UI 旅程；其必输动态
+  //    字段由 UI 逐行填写（动态字段为凭证表定义渲染，属表单正常交互）
+  const uiCandidates = await api('GET', '/api/v1/voucher-templates?page=1&pageSize=200');
+  const uiList = (listBody(uiCandidates.text).list ?? []) as unknown as Array<{
+    id: number;
+    code: string;
+    name: string;
+    status: string;
+  }>;
+  let uiTemplateId = 0;
+  let uiTemplateCode = '';
+  let uiRequiredExtras: string[] = [];
+  for (const candidate of uiList.filter((t) => t.status === 'FROZEN')) {
+    const fields = await api('GET', '/api/v1/voucher-templates/' + candidate.id + '/fields');
+    const fieldRows = (JSON.parse(fields.text) as Array<{
+      fieldCode?: string;
+      fieldName?: string;
+      required?: boolean;
+      summaryMethod?: string;
+      fieldType?: string;
+    }>) ?? [];
+    const hasSumDimension = fieldRows.some(
+      (f) =>
+        f.summaryMethod === 'SUM' && (f.fieldType === 'DECIMAL' || f.fieldType === 'NUMBER'),
+    );
+    if (!hasSumDimension) continue;
+    const requiredExtras = fieldRows.filter(
+      (f) => f.required && !['AMOUNT', 'DIRECTION', 'SUBJECT', 'SUMMARY'].includes(f.fieldCode ?? ''),
+    );
+    uiTemplateId = candidate.id;
+    uiTemplateCode = candidate.code;
+    uiRequiredExtras = requiredExtras.map((f) => f.fieldName ?? f.fieldCode ?? '');
+    break;
   }
 
   return {
@@ -306,5 +374,8 @@ export async function ensureEnvironment(api: ApiLike): Promise<Environment> {
     reverseSourceReleaseId,
     voucherTemplateId: template.id,
     voucherTemplateFrozen,
+    uiTemplateId,
+    uiTemplateCode,
+    uiRequiredExtras,
   };
 }
