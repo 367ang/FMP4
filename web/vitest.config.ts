@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 // CI runner 仅 2 vCPU：threads 池多 worker 并行 antd 组件测试会大面积超时，
-// 改用单 forks 顺序执行 + 放宽超时；本地多核保持 threads 池 + 4 workers 快跑。
+// 改用单 forks 顺序执行 + 放宽超时；本地多核保持 forks 池 + 2 workers 快跑。
 const isCI = !!process.env.CI;
 
 export default defineConfig({
@@ -18,14 +18,18 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/tests/setup.ts',
     css: false,
-    // 本地：forks 进程池在 macOS 上并发运行 antd 组件测试易出现偶发超时/竞态，
-    // threads 池复用线程、调度更稳；antd 组件测试单用例可达 7~17s（vitest 4 较 v3
-    // 略慢，最慢的 SubjectListPage 冻结用例单独跑即 ~17s），4 workers 并发争抢下
-    // 按 ~1.3x 放大，故本地预算统一 60s；CI forks 单 worker 顺序执行用例 ≤15s。
-    pool: isCI ? 'forks' : 'threads',
-    maxWorkers: isCI ? 1 : 4,
-    testTimeout: isCI ? 120000 : 60000,
-    hookTimeout: isCI ? 60000 : 30000,
+    // 池与并发（跨文件互扰对策，P4-13 收口前实测）：
+    // 1) threads 池 4 workers 并发渲染 antd 重组件时，CPU 争抢会把 findBy*/waitFor
+    //    的异步等待拖过预算，表现为「单独跑绿、全量偶发红」的伪隔离问题（如
+    //    FilterGroupListPage 渲染标题 / VoucherListPage 复核确认 / EventAccountingPage
+    //    未选事件提示）；2) vitest 默认 isolate 每文件独立模块图与 jsdom 环境，
+    //    不存在模块级状态跨文件泄漏——互扰源是并发资源竞争，不是共享状态。
+    // 故本地改 forks 池 + 2 workers（进程隔离且并发减半，实测全量稳定），CI 维持
+    // forks 单 worker 顺序执行；antd 组件测试单用例可达 7~17s，预算按此放宽。
+    pool: 'forks',
+    maxWorkers: isCI ? 1 : 2,
+    testTimeout: isCI ? 120000 : 120000,
+    hookTimeout: isCI ? 60000 : 60000,
     // e2e/ 为 Playwright 用例（pnpm e2e 运行），不纳入 Vitest 收集范围
     exclude: ['**/node_modules/**', '**/e2e/**'],
   },
