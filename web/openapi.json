@@ -59,6 +59,10 @@
     {
       "name": "accounting-events",
       "description": "会计配置 · 会计事件"
+    },
+    {
+      "name": "accounting-classes",
+      "description": "会计配置 · 会计分类与分录规则"
     }
   ],
   "paths": {
@@ -10034,6 +10038,1529 @@
           }
         }
       }
+    },
+    "/api/v1/accounting-classes": {
+      "get": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "分页查询会计分类",
+        "description": "分页参数 page/pageSize；code/name 可选模糊过滤。",
+        "operationId": "listAccountingClasses_1",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "description": "编码模糊过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CLS-PAY"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "名称模糊过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "标准"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "页码，从 1 开始",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "每页条数",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseAccountingClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "创建会计分类",
+        "description": "事件须存在且非冲销事件（冲销事件不配置分类/分录规则，后端约束，ADR-0006）；子事件须属于该事件；绑定身份一经创建不可变；code 全局唯一冲突 409；requestId 幂等。",
+        "operationId": "createAccountingClass_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingClassCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}": {
+      "get": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "查询会计分类详情",
+        "operationId": "getAccountingClass_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "更新会计分类",
+        "description": "绑定身份（子事件/凭证表）保存后不可更改（BR-C3）；rowVersion 乐观锁冲突 409。",
+        "operationId": "updateAccountingClass_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingClassUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "删除会计分类",
+        "description": "级联删规则与取值行（聚合根语义）；历史事件快照自包含不受影响。",
+        "operationId": "deleteAccountingClass_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/status": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "停用/恢复会计分类",
+        "description": "CAS DRAFT→DISABLED（disable=true）或反向；停用后不被事件级快照内联，历史快照仍可读取。",
+        "operationId": "setAccountingClassStatus_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "disable",
+            "in": "query",
+            "description": "true=停用，false=恢复",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/copy": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "复制会计分类",
+        "description": "名称=原名称+_复制；规则与取值行全复制，复制后默认可修改状态（PRD §6.4）。",
+        "operationId": "copyAccountingClass_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/validate": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "冻结前校验（无副作用）",
+        "description": "至少一条非停用规则；凭证表全部必输字段均有取值逻辑（分类规则取值行并集覆盖，概要设计 §5.3）；映射引用有效。",
+        "operationId": "validateAccountingClass_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingEventValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/preview": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "分类样本预览（不写正式账）",
+        "description": "从事件来源基准视图取样，按规则筛选命中生成凭证草稿值（SOURCE_FIELD/MAPPING/CONSTANT + 拼接 + 符号）。",
+        "operationId": "previewAccountingClass_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{eventId}/preview": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "事件级样本预览（不写正式账）",
+        "description": "模拟执行：场景分类命中（FilterEvaluator，零命中/多命中在 errors 明细标注，概要设计 §5.3 执行时记失败不取第一条）→ 命中分类规则取值生成凭证草稿。",
+        "operationId": "previewEventClasses_1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "description": "会计事件 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventClassPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventClassPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/rules": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "新增会计规则（一行分录）",
+        "description": "分类存在且非停用；编码分类内唯一；筛选组存在（可空）；requestId 幂等。",
+        "operationId": "addAccountingRule_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}": {
+      "put": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "更新会计规则",
+        "description": "rowVersion 乐观锁冲突 409。",
+        "operationId": "updateAccountingRule_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "规则 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "删除会计规则",
+        "description": "级联删取值行。",
+        "operationId": "deleteAccountingRule_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "规则 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/copy": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "复制会计规则",
+        "description": "名称=原名称+_复制；取值行全复制（PRD §6.4）。",
+        "operationId": "copyAccountingRule_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "规则 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/status": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "停用/恢复会计规则",
+        "description": "CAS DRAFT→DISABLED 或反向。",
+        "operationId": "setAccountingRuleStatus_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "规则 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "disable",
+            "in": "query",
+            "description": "true=停用，false=恢复",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/fields": {
+      "post": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "新增取值行",
+        "description": "凭证表字段须存在（不手输）；取值方式与必填项相容（SOURCE_FIELD/MAPPING/CONSTANT）。",
+        "operationId": "addAccountingRuleField_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "规则 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingRuleFieldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingRuleFieldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-classes/{id}/rules/{ruleId}/fields/{fieldId}": {
+      "put": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "更新取值行",
+        "description": "rowVersion 乐观锁冲突 409。",
+        "operationId": "updateAccountingRuleField_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "规则 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "fieldId",
+            "in": "path",
+            "description": "取值行 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingRuleFieldRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingRuleFieldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "accounting-classes"
+        ],
+        "summary": "删除取值行",
+        "operationId": "deleteAccountingRuleField_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "分类 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "规则 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "fieldId",
+            "in": "path",
+            "description": "取值行 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15326,6 +16853,577 @@
             "description": "当前页数据",
             "items": {
               "$ref": "#/components/schemas/AccountingEventResponse"
+            }
+          }
+        }
+      },
+      "AccountingClassCreateRequest": {
+        "type": "object",
+        "description": "会计分类创建命令",
+        "required": [
+          "code",
+          "name",
+          "accountingEventId",
+          "subEventId",
+          "voucherTemplateId",
+          "effectiveFrom",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "分类编码，全局唯一",
+            "example": "CLS-PAY-STANDARD"
+          },
+          "name": {
+            "type": "string",
+            "description": "分类名称",
+            "example": "付款单标准场景"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "accountingEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "所属会计事件 ID（绑定身份）",
+            "example": 1
+          },
+          "subEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "绑定子事件 ID（保存后不可更改）",
+            "example": 1
+          },
+          "voucherTemplateId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "绑定凭证表 ID（保存后不可更改）",
+            "example": 1
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "场景筛选条件组（空=无条件命中）",
+            "example": 1
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）",
+            "example": "2026-01-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "创建幂等 ID",
+            "example": "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+          }
+        }
+      },
+      "AccountingClassUpdateRequest": {
+        "type": "object",
+        "description": "会计分类更新命令",
+        "required": [
+          "name",
+          "effectiveFrom",
+          "rowVersion"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "分类名称",
+            "example": "付款单标准场景"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "场景筛选条件组（空=无条件命中）"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）",
+            "example": "2026-01-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          }
+        }
+      },
+      "AccountingClassResponse": {
+        "type": "object",
+        "description": "会计分类",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "主键",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "description": "编码，全局唯一",
+            "example": "CLS-PAY-STANDARD"
+          },
+          "name": {
+            "type": "string",
+            "description": "名称",
+            "example": "付款单标准场景"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "accountingEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "所属会计事件 ID（绑定身份）",
+            "example": 1
+          },
+          "subEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "绑定子事件 ID（不可更改）",
+            "example": 1
+          },
+          "voucherTemplateId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "绑定凭证表 ID（不可更改）",
+            "example": 1
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "场景筛选条件组",
+            "example": 1
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：DRAFT/DISABLED（无独立 FROZEN——事件级冻结产品抓手）",
+            "example": "DRAFT"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间（ISO 8601）"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间（ISO 8601）"
+          }
+        }
+      },
+      "AccountingRuleRequest": {
+        "type": "object",
+        "description": "会计规则命令（一行分录）",
+        "required": [
+          "code",
+          "name",
+          "displayOrder",
+          "effectiveFrom"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "规则编码（分类内唯一）",
+            "example": "RULE-STANDARD-01"
+          },
+          "name": {
+            "type": "string",
+            "description": "规则名称",
+            "example": "标准分录-主表行"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "规则级筛选组（可选收窄）"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32",
+            "description": "分录顺序",
+            "example": 10
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）",
+            "example": "2026-01-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "创建幂等 ID（创建命令必填）"
+          }
+        }
+      },
+      "AccountingRuleResponse": {
+        "type": "object",
+        "description": "会计规则（一行分录）",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "主键",
+            "example": 1
+          },
+          "accountingClassId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "所属分类 ID",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "description": "规则编码（分类内唯一）",
+            "example": "RULE-STANDARD-01"
+          },
+          "name": {
+            "type": "string",
+            "description": "规则名称",
+            "example": "标准分录-主表行"
+          },
+          "description": {
+            "type": "string",
+            "description": "描述"
+          },
+          "filterGroupId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "规则级筛选组"
+          },
+          "displayOrder": {
+            "type": "integer",
+            "format": "int32",
+            "description": "分录顺序",
+            "example": 10
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "生效日期（含当日）"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "description": "失效日期（不含当日，空=长期有效）"
+          },
+          "status": {
+            "type": "string",
+            "description": "状态：DRAFT/DISABLED",
+            "example": "DRAFT"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间（ISO 8601）"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间（ISO 8601）"
+          }
+        }
+      },
+      "AccountingRuleFieldRequest": {
+        "type": "object",
+        "description": "分录取值行命令",
+        "required": [
+          "voucherFieldCode",
+          "valueMethod",
+          "concatOrder"
+        ],
+        "properties": {
+          "voucherFieldCode": {
+            "type": "string",
+            "description": "凭证表字段编码（须从凭证表字段元数据选择）",
+            "example": "VALUE1"
+          },
+          "valueMethod": {
+            "type": "string",
+            "description": "取值方式：SOURCE_FIELD/MAPPING/CONSTANT",
+            "example": "SOURCE_FIELD"
+          },
+          "sourceField": {
+            "type": "string",
+            "description": "来源视图列（SOURCE_FIELD 必填）",
+            "example": "biz_no"
+          },
+          "mappingDefId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "映射定义 ID（MAPPING 必填）",
+            "example": 1
+          },
+          "constantValue": {
+            "type": "string",
+            "description": "常数值（CONSTANT 必填）"
+          },
+          "symbol": {
+            "type": "string",
+            "description": "符号：+1/-1（数值/金额字段取反）",
+            "example": "+1"
+          },
+          "concatOrder": {
+            "type": "integer",
+            "format": "int32",
+            "description": "拼接顺序",
+            "example": 0
+          }
+        }
+      },
+      "AccountingRuleFieldResponse": {
+        "type": "object",
+        "description": "分录取值行",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "主键",
+            "example": 1
+          },
+          "accountingRuleId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "所属规则 ID",
+            "example": 1
+          },
+          "voucherFieldCode": {
+            "type": "string",
+            "description": "凭证表字段编码",
+            "example": "VALUE1"
+          },
+          "valueMethod": {
+            "type": "string",
+            "description": "取值方式：SOURCE_FIELD/MAPPING/CONSTANT",
+            "example": "SOURCE_FIELD"
+          },
+          "sourceField": {
+            "type": "string",
+            "description": "来源视图列",
+            "example": "biz_no"
+          },
+          "mappingDefId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "映射定义 ID",
+            "example": 1
+          },
+          "constantValue": {
+            "type": "string",
+            "description": "常数值"
+          },
+          "symbol": {
+            "type": "string",
+            "description": "符号",
+            "example": "+1"
+          },
+          "concatOrder": {
+            "type": "integer",
+            "format": "int32",
+            "description": "拼接顺序",
+            "example": 0
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间（ISO 8601）"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间（ISO 8601）"
+          }
+        }
+      },
+      "EventClassPreviewResponse_RowPreview": {
+        "type": "object",
+        "description": "单行预览",
+        "properties": {
+          "rowKey": {
+            "type": "string",
+            "description": "行标识（基准表主键或序号）",
+            "example": "1"
+          },
+          "voucher": {
+            "type": "object",
+            "description": "凭证草稿值（fieldCode → 字符串值）",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "description": "错误明细（零命中/多命中/取值/映射错误）",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "EventClassPreviewResponse": {
+        "type": "object",
+        "description": "事件级样本预览响应",
+        "properties": {
+          "totalRows": {
+            "type": "integer",
+            "description": "样本行数",
+            "example": 10
+          },
+          "rows": {
+            "type": "array",
+            "description": "逐行预览",
+            "items": {
+              "$ref": "#/components/schemas/EventClassPreviewResponse_RowPreview"
+            }
+          }
+        }
+      },
+      "EventClassPreviewRequest": {
+        "type": "object",
+        "description": "事件级样本预览命令",
+        "properties": {
+          "sampleRows": {
+            "type": "array",
+            "description": "样本行（可选；缺省从基准视图取样）",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ClassPreviewRequest": {
+        "type": "object",
+        "description": "分类级样本预览命令",
+        "properties": {
+          "maxRows": {
+            "type": "integer",
+            "description": "返回行数上限（默认 20，最大 200）",
+            "example": 20
+          }
+        }
+      },
+      "ClassPreviewResponse": {
+        "type": "object",
+        "description": "分类级样本预览响应",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "description": "样本列名",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sampleCount": {
+            "type": "integer",
+            "description": "样本行数",
+            "example": 10
+          },
+          "vouchers": {
+            "type": "array",
+            "description": "凭证草稿值（逐规则一行分录）",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "errors": {
+            "type": "array",
+            "description": "错误明细",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PageResponseAccountingClassResponse": {
+        "type": "object",
+        "description": "分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 1
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据",
+            "items": {
+              "$ref": "#/components/schemas/AccountingClassResponse"
             }
           }
         }

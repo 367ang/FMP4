@@ -7,13 +7,21 @@ import com.fmp.accounting.rule.api.ReleaseResponse;
 import com.fmp.accounting.rule.api.SubEventCreateRequest;
 import com.fmp.accounting.rule.api.SubEventResponse;
 import com.fmp.accounting.rule.api.SubEventUpdateRequest;
+import com.fmp.accounting.masterdata.service.VoucherTemplateService;
+import com.fmp.accounting.rule.domain.AccountingClass;
 import com.fmp.accounting.rule.domain.AccountingEvent;
+import com.fmp.accounting.rule.domain.AccountingRule;
+import com.fmp.accounting.rule.domain.AccountingRuleField;
 import com.fmp.accounting.rule.domain.EventSource;
 import com.fmp.accounting.rule.domain.Release;
 import com.fmp.accounting.rule.domain.SubEvent;
 import com.fmp.accounting.rule.domain.ViewColumn;
+import com.fmp.accounting.rule.infra.AccountingClassMapper;
 import com.fmp.accounting.rule.infra.AccountingEventMapper;
+import com.fmp.accounting.rule.infra.AccountingRuleFieldMapper;
+import com.fmp.accounting.rule.infra.AccountingRuleMapper;
 import com.fmp.accounting.rule.infra.EventSourceMapper;
+import com.fmp.accounting.rule.infra.MappingItemMapper;
 import com.fmp.accounting.rule.infra.SubEventMapper;
 import com.fmp.accounting.rule.infra.TargetViewWhitelistMapper;
 import com.fmp.accounting.shared.api.BizException;
@@ -76,17 +84,38 @@ public class AccountingEventService {
     private final EventSourceMapper eventSourceMapper;
     private final TargetViewWhitelistMapper targetViewWhitelistMapper;
     private final ReleaseSnapshotService releaseSnapshotService;
+    private final AccountingClassMapper accountingClassMapper;
+    private final AccountingRuleMapper accountingRuleMapper;
+    private final AccountingRuleFieldMapper accountingRuleFieldMapper;
+    private final AccountingClassService accountingClassService;
+    private final VoucherTemplateService voucherTemplateService;
+    private final MappingItemMapper mappingItemMapper;
+    private final RuleDependencySnapshotService ruleDependencySnapshotService;
 
     public AccountingEventService(AccountingEventMapper accountingEventMapper,
                                   SubEventMapper subEventMapper,
                                   EventSourceMapper eventSourceMapper,
                                   TargetViewWhitelistMapper targetViewWhitelistMapper,
-                                  ReleaseSnapshotService releaseSnapshotService) {
+                                  ReleaseSnapshotService releaseSnapshotService,
+                                  AccountingClassMapper accountingClassMapper,
+                                  AccountingRuleMapper accountingRuleMapper,
+                                  AccountingRuleFieldMapper accountingRuleFieldMapper,
+                                  AccountingClassService accountingClassService,
+                                  VoucherTemplateService voucherTemplateService,
+                                  MappingItemMapper mappingItemMapper,
+                                  RuleDependencySnapshotService ruleDependencySnapshotService) {
         this.accountingEventMapper = accountingEventMapper;
         this.subEventMapper = subEventMapper;
         this.eventSourceMapper = eventSourceMapper;
         this.targetViewWhitelistMapper = targetViewWhitelistMapper;
         this.releaseSnapshotService = releaseSnapshotService;
+        this.accountingClassMapper = accountingClassMapper;
+        this.accountingRuleMapper = accountingRuleMapper;
+        this.accountingRuleFieldMapper = accountingRuleFieldMapper;
+        this.accountingClassService = accountingClassService;
+        this.voucherTemplateService = voucherTemplateService;
+        this.mappingItemMapper = mappingItemMapper;
+        this.ruleDependencySnapshotService = ruleDependencySnapshotService;
     }
 
     // ===== 查询 =====
@@ -331,8 +360,33 @@ public class AccountingEventService {
         } else if (event.forwardEventId() != null || event.reverseKeyBField() != null
                 || event.reverseKeyAField() != null) {
             errors.add("正向事件不允许配置冲销三属性（基于原单冲销=是 时才生效）");
+        } else {
+            // 正向事件：事件级冻结校验分类与分录完整性（03BE：至少一组完整凭证，概要设计 §5.3）
+            validateClassesForFreeze(event, errors);
         }
         return errors;
+    }
+
+    /**
+     * 正向事件冻结的分类/分录完整性校验（P4-03BE，概要设计 §5.3「至少能形成一组完整凭证」）：
+     * 至少一个非停用分类，且每个分类通过其自身冻结前校验（规则非空、凭证表必输字段取值覆盖、
+     * 映射引用有效，见 {@link AccountingClassService#validateForFreeze}）。
+     * 冲销事件跳过（不配置分类与分录规则，凭三属性执行复制取反）。
+     */
+    private void validateClassesForFreeze(AccountingEvent event, List<String> errors) {
+        List<AccountingClass> classes = accountingClassMapper.selectByEventId(event.id()).stream()
+                .filter(c -> AccountingClass.STATUS_DRAFT.equals(c.status()))
+                .toList();
+        if (classes.isEmpty()) {
+            errors.add("会计事件至少需要一个非停用会计分类（事件冻结即整体固化，§5.2）");
+            return;
+        }
+        for (AccountingClass accountingClass : classes) {
+            List<String> classErrors = accountingClassService.validateForFreeze(accountingClass);
+            for (String classError : classErrors) {
+                errors.add("分类[" + accountingClass.code() + "] " + classError);
+            }
+        }
     }
 
     /** 校验端点：无副作用，不写库 */
@@ -508,7 +562,66 @@ public class AccountingEventService {
             subEvents.add(sub);
         }
         content.put("subEvents", subEvents);
+        // 正向事件：全部非停用分类连同比录取值内联（事件级冻结产品抓手，§5.2；冲销事件无分类）
+        if (!Boolean.TRUE.equals(event.reverseBaseOriginal())) {
+            List<Map<String, Object>> classes = new ArrayList<>();
+            for (AccountingClass accountingClass : accountingClassMapper.selectByEventId(event.id()).stream()
+                    .filter(c -> AccountingClass.STATUS_DRAFT.equals(c.status()))
+                    .toList()) {
+                classes.add(buildClassSnapshot(accountingClass));
+            }
+            content.put("classes", classes);
+        }
         return content;
+    }
+
+    /**
+     * 分类快照节点（含场景筛选树与全部规则取值行，AST 全量内联）：
+     * 结构与 {@code RuleDependencySnapshotService.buildGroupNode} 的筛选树同源。
+     */
+    private Map<String, Object> buildClassSnapshot(AccountingClass accountingClass) {
+        Map<String, Object> node = new LinkedHashMap<>();
+        node.put("id", accountingClass.id());
+        node.put("code", accountingClass.code());
+        node.put("name", accountingClass.name());
+        node.put("subEventId", accountingClass.subEventId());
+        node.put("voucherTemplateId", accountingClass.voucherTemplateId());
+        node.put("filterGroup", accountingClass.filterGroupId() == null ? null
+                : ruleDependencySnapshotService.snapshotFilterGroupTree(accountingClass.filterGroupId()));
+        node.put("effectiveFrom", accountingClass.effectiveFrom() == null ? null
+                : accountingClass.effectiveFrom().toString());
+        node.put("effectiveTo", accountingClass.effectiveTo() == null ? null
+                : accountingClass.effectiveTo().toString());
+        List<Map<String, Object>> rules = new ArrayList<>();
+        for (AccountingRule rule : accountingRuleMapper.selectByClassId(accountingClass.id()).stream()
+                .filter(r -> AccountingRule.STATUS_DRAFT.equals(r.status()))
+                .toList()) {
+            Map<String, Object> ruleNode = new LinkedHashMap<>();
+            ruleNode.put("id", rule.id());
+            ruleNode.put("code", rule.code());
+            ruleNode.put("name", rule.name());
+            ruleNode.put("filterGroup", rule.filterGroupId() == null ? null
+                    : ruleDependencySnapshotService.snapshotFilterGroupTree(rule.filterGroupId()));
+            ruleNode.put("displayOrder", rule.displayOrder());
+            ruleNode.put("effectiveFrom", rule.effectiveFrom() == null ? null : rule.effectiveFrom().toString());
+            ruleNode.put("effectiveTo", rule.effectiveTo() == null ? null : rule.effectiveTo().toString());
+            List<Map<String, Object>> fields = new ArrayList<>();
+            for (AccountingRuleField field : accountingRuleFieldMapper.selectByRuleId(rule.id())) {
+                Map<String, Object> fieldNode = new LinkedHashMap<>();
+                fieldNode.put("voucherFieldCode", field.voucherFieldCode());
+                fieldNode.put("valueMethod", field.valueMethod());
+                fieldNode.put("sourceField", field.sourceField());
+                fieldNode.put("mappingDefId", field.mappingDefId());
+                fieldNode.put("constantValue", field.constantValue());
+                fieldNode.put("symbol", field.symbol());
+                fieldNode.put("concatOrder", field.concatOrder());
+                fields.add(fieldNode);
+            }
+            ruleNode.put("fields", fields);
+            rules.add(ruleNode);
+        }
+        node.put("rules", rules);
+        return node;
     }
 
     /** 冻结依赖：来源视图列元数据内联（执行期字段访问依据）；冲销事件内联正向事件关键属性 */
@@ -548,7 +661,82 @@ public class AccountingEventService {
                 dependency.put("forwardEvent", forwardEvent);
             }
         }
+        // 正向事件：内联分录取值引用的映射定义（头行）与值集、分类绑定的凭证表结构
+        // （发布快照必须内联可执行依赖，概要设计 §5.2；运行时不回查当前最新，红线第 4 条）
+        if (!Boolean.TRUE.equals(event.reverseBaseOriginal())) {
+            List<Long> mappingDefIds = new ArrayList<>();
+            List<Long> voucherTemplateIds = new ArrayList<>();
+            for (AccountingClass accountingClass : accountingClassMapper.selectByEventId(event.id()).stream()
+                    .filter(c -> AccountingClass.STATUS_DRAFT.equals(c.status()))
+                    .toList()) {
+                if (!voucherTemplateIds.contains(accountingClass.voucherTemplateId())) {
+                    voucherTemplateIds.add(accountingClass.voucherTemplateId());
+                }
+                for (AccountingRule rule : accountingRuleMapper.selectByClassId(accountingClass.id())) {
+                    for (AccountingRuleField field : accountingRuleFieldMapper.selectByRuleId(rule.id())) {
+                        if (field.mappingDefId() != null && !mappingDefIds.contains(field.mappingDefId())) {
+                            mappingDefIds.add(field.mappingDefId());
+                        }
+                    }
+                }
+            }
+            if (!mappingDefIds.isEmpty()) {
+                dependency.put("mappingDefs",
+                        ruleDependencySnapshotService.snapshotMappingDefs(mappingDefIds));
+                // 映射行引用的值集快照（valueSetId 去重升序）
+                java.util.TreeSet<Long> valueSetIds = new java.util.TreeSet<>();
+                for (Long mappingDefId : mappingDefIds) {
+                    for (var item : mappingItemMapper.selectByMappingId(mappingDefId)) {
+                        if (item.valueSetId() != null) {
+                            valueSetIds.add(item.valueSetId());
+                        }
+                    }
+                }
+                if (!valueSetIds.isEmpty()) {
+                    dependency.put("valueSets",
+                            ruleDependencySnapshotService.snapshotValueSets(new ArrayList<>(valueSetIds)));
+                }
+            }
+            List<Map<String, Object>> templates = new ArrayList<>();
+            for (Long templateId : voucherTemplateIds) {
+                templates.add(buildVoucherTemplateSnapshot(templateId));
+            }
+            if (!templates.isEmpty()) {
+                dependency.put("voucherTemplates", templates);
+            }
+        }
         return dependency;
+    }
+
+    /**
+     * 凭证表结构快照节点（lead 对齐格式，core-chain 包 07/10 落库与红冲共用）：
+     * fields 按 display_order 升序，字段清单 field_code/field_name/field_type/required/length/
+     * precision/summary_method/reversal_flag/display_order（与 V10 voucher_template_field 列对齐）。
+     */
+    private Map<String, Object> buildVoucherTemplateSnapshot(Long templateId) {
+        var template = voucherTemplateService.get(templateId);
+        Map<String, Object> node = new LinkedHashMap<>();
+        node.put("id", template.id());
+        node.put("code", template.code());
+        node.put("name", template.name());
+        List<Map<String, Object>> fields = new ArrayList<>();
+        for (var field : voucherTemplateService.listFields(templateId).stream()
+                .sorted(java.util.Comparator.comparingInt(f -> f.displayOrder() == null ? 0 : f.displayOrder()))
+                .toList()) {
+            Map<String, Object> fieldNode = new LinkedHashMap<>();
+            fieldNode.put("field_code", field.fieldCode());
+            fieldNode.put("field_name", field.fieldName());
+            fieldNode.put("field_type", field.fieldType());
+            fieldNode.put("required", field.required());
+            fieldNode.put("length", field.length());
+            fieldNode.put("precision", field.precision());
+            fieldNode.put("summary_method", field.summaryMethod());
+            fieldNode.put("reversal_flag", field.reversalFlag());
+            fieldNode.put("display_order", field.displayOrder());
+            fields.add(fieldNode);
+        }
+        node.put("fields", fields);
+        return node;
     }
 
     /** 列存在性（缺失即抛，保存路径 fail-fast） */
