@@ -69,7 +69,14 @@ const MENU_ITEMS: MenuProps['items'] = [
       { key: '/accounting/event-accounting', label: '事件账务' },
     ],
   },
-  { key: '/reports', icon: <FileSearchOutlined />, label: '查询报表' },
+  {
+    key: 'reports-group',
+    icon: <FileSearchOutlined />,
+    label: '查询报表',
+    children: [
+      { key: '/reports/subject-balances', label: '科目余额表' },
+    ],
+  },
   { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
 ];
 
