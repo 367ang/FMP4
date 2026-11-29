@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:8080",
+      "url": "http://localhost:18009",
       "description": "Generated server url"
     }
   ],
@@ -15,6 +15,10 @@
     {
       "name": "config-packages",
       "description": "数据配置 · PAY_ORDER 演示配置包"
+    },
+    {
+      "name": "job-runs",
+      "description": "任务中心 · 运行日志（每次实际运行的历史）"
     },
     {
       "name": "filter-groups",
@@ -35,6 +39,10 @@
     {
       "name": "value-sets",
       "description": "主数据 · 值集"
+    },
+    {
+      "name": "scheduled-jobs",
+      "description": "任务中心 · 计划任务（Cron、任务类型、参数、启停、立即执行）"
     },
     {
       "name": "accounting-batches",
@@ -63,6 +71,10 @@
     {
       "name": "subjects",
       "description": "主数据 · 科目"
+    },
+    {
+      "name": "batch-jobs",
+      "description": "任务中心 · 批次（创建、列表统计、详情、重跑）"
     },
     {
       "name": "vouchers",
@@ -1394,13 +1406,249 @@
         }
       }
     },
+    "/api/v1/scheduled-jobs/{id}": {
+      "get": {
+        "tags": [
+          "scheduled-jobs"
+        ],
+        "summary": "计划任务详情",
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "scheduled-jobs"
+        ],
+        "summary": "更新计划任务",
+        "description": "携带 rowVersion 做乐观锁，冲突返回 409；Cron 非法 / jobType 未注册 / params 非法 JSON 返回 400；job_code 与其他任务重复返回 409。",
+        "operationId": "update_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduledJobUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scheduled-jobs/{id}/enabled": {
+      "put": {
+        "tags": [
+          "scheduled-jobs"
+        ],
+        "summary": "启用/停用计划任务",
+        "description": "CAS 更新：携带 rowVersion，冲突返回 409；停用后调度器不再创建批次。",
+        "operationId": "setEnabled",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduledJobEnableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mappings/{id}": {
       "get": {
         "tags": [
           "mappings"
         ],
         "summary": "查询映射定义详情",
-        "operationId": "get_1",
+        "operationId": "get_2",
         "parameters": [
           {
             "name": "id",
@@ -1473,7 +1721,7 @@
         ],
         "summary": "更新映射定义",
         "description": "命令携带 rowVersion 乐观锁：前置版本不匹配返回 409。",
-        "operationId": "update_2",
+        "operationId": "update_3",
         "parameters": [
           {
             "name": "id",
@@ -1795,7 +2043,7 @@
           "interfaces"
         ],
         "summary": "查询接口详情",
-        "operationId": "get_2",
+        "operationId": "get_3",
         "parameters": [
           {
             "name": "id",
@@ -1868,7 +2116,7 @@
         ],
         "summary": "更新接口",
         "description": "命令携带 rowVersion 乐观锁：前置版本不匹配返回 409；仅 DRAFT 可编辑。",
-        "operationId": "update_3",
+        "operationId": "update_4",
         "parameters": [
           {
             "name": "id",
@@ -2191,7 +2439,7 @@
           "filter-groups"
         ],
         "summary": "查询条件组详情",
-        "operationId": "get_3",
+        "operationId": "get_4",
         "parameters": [
           {
             "name": "id",
@@ -2264,7 +2512,7 @@
         ],
         "summary": "更新条件组",
         "description": "命令携带 rowVersion 乐观锁：前置版本不匹配返回 409。",
-        "operationId": "update_4",
+        "operationId": "update_5",
         "parameters": [
           {
             "name": "id",
@@ -2586,7 +2834,7 @@
           "event-sources"
         ],
         "summary": "查询事件来源详情",
-        "operationId": "get_4",
+        "operationId": "get_5",
         "parameters": [
           {
             "name": "id",
@@ -2659,7 +2907,7 @@
         ],
         "summary": "更新事件来源",
         "description": "仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；绑定身份不在更新范围；模式二改 SQL 时重新静态校验。",
-        "operationId": "update_5",
+        "operationId": "update_6",
         "parameters": [
           {
             "name": "id",
@@ -2809,7 +3057,7 @@
           "data-rules"
         ],
         "summary": "查询数据规则详情",
-        "operationId": "get_5",
+        "operationId": "get_6",
         "parameters": [
           {
             "name": "id",
@@ -2882,7 +3130,7 @@
         ],
         "summary": "更新数据规则",
         "description": "命令携带 rowVersion 乐观锁：前置版本不匹配返回 409；仅 DRAFT 可编辑。绑定身份（interfaceId/targetType）不可变：更新请求不含二者；筛选门控/更新方式等其余内容经发布新版本调整。",
-        "operationId": "update_6",
+        "operationId": "update_7",
         "parameters": [
           {
             "name": "id",
@@ -3205,7 +3453,7 @@
           "accounting-events"
         ],
         "summary": "查询会计事件详情（含子事件）",
-        "operationId": "get_6",
+        "operationId": "get_7",
         "parameters": [
           {
             "name": "id",
@@ -3278,7 +3526,7 @@
         ],
         "summary": "更新会计事件",
         "description": "仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；eventSourceId 为绑定身份不在更新范围。",
-        "operationId": "update_7",
+        "operationId": "update_8",
         "parameters": [
           {
             "name": "id",
@@ -3601,7 +3849,7 @@
           "accounting-classes"
         ],
         "summary": "查询会计分类详情",
-        "operationId": "get_7",
+        "operationId": "get_8",
         "parameters": [
           {
             "name": "id",
@@ -3674,7 +3922,7 @@
         ],
         "summary": "更新会计分类",
         "description": "绑定身份（子事件/凭证表）保存后不可更改（BR-C3）；rowVersion 乐观锁冲突 409。",
-        "operationId": "update_8",
+        "operationId": "update_9",
         "parameters": [
           {
             "name": "id",
@@ -5599,6 +5847,251 @@
         }
       }
     },
+    "/api/v1/scheduled-jobs": {
+      "get": {
+        "tags": [
+          "scheduled-jobs"
+        ],
+        "summary": "计划任务列表",
+        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；dateFrom/dateTo 缺省时默认当月（按 updated_at 过滤）；日期跨度最多 31 天，超限返回 400。",
+        "operationId": "page_4",
+        "parameters": [
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseScheduledJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "scheduled-jobs"
+        ],
+        "summary": "创建计划任务",
+        "description": "Cron 非法 / jobType 未注册 BatchHandler / params 非法 JSON 返回 400；job_code 重复返回 409。创建后调度器按 cron 到期自动建批。",
+        "operationId": "create_3",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduledJobCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scheduled-jobs/{id}/run-now": {
+      "post": {
+        "tags": [
+          "scheduled-jobs"
+        ],
+        "summary": "立即执行",
+        "description": "立即创建一个 PENDING 批次并返回 202 + batchId（前端轮询批次状态）；不影响 cron 调度排期。任务停用仍可立即执行。",
+        "operationId": "runNow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunNowResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/releases/validate": {
       "post": {
         "tags": [
@@ -5887,7 +6380,7 @@
         ],
         "summary": "分页查询映射定义",
         "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
-        "operationId": "page_4",
+        "operationId": "page_5",
         "parameters": [
           {
             "name": "code",
@@ -6000,7 +6493,7 @@
         ],
         "summary": "创建映射定义",
         "description": "status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。",
-        "operationId": "create_3",
+        "operationId": "create_4",
         "requestBody": {
           "content": {
             "application/json": {
@@ -6308,7 +6801,7 @@
         ],
         "summary": "分页查询接口",
         "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
-        "operationId": "page_5",
+        "operationId": "page_6",
         "parameters": [
           {
             "name": "code",
@@ -6421,7 +6914,7 @@
         ],
         "summary": "创建接口",
         "description": "status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；code 全局唯一，冲突返回 409。",
-        "operationId": "create_4",
+        "operationId": "create_5",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7198,7 +7691,7 @@
         ],
         "summary": "分页查询条件组",
         "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
-        "operationId": "page_6",
+        "operationId": "page_7",
         "parameters": [
           {
             "name": "code",
@@ -7311,7 +7804,7 @@
         ],
         "summary": "创建条件组",
         "description": "logic 缺省 AND（AND/OR）；status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。",
-        "operationId": "create_5",
+        "operationId": "create_6",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7544,7 +8037,7 @@
         ],
         "summary": "分页查询事件来源",
         "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
-        "operationId": "page_7",
+        "operationId": "page_8",
         "parameters": [
           {
             "name": "code",
@@ -7657,7 +8150,7 @@
         ],
         "summary": "创建事件来源",
         "description": "一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验与 EXPLAIN（安全框架 8 项）；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。",
-        "operationId": "create_6",
+        "operationId": "create_7",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8050,7 +8543,7 @@
         ],
         "summary": "分页查询数据规则",
         "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
-        "operationId": "page_8",
+        "operationId": "page_9",
         "parameters": [
           {
             "name": "code",
@@ -8163,7 +8656,7 @@
         ],
         "summary": "创建数据规则",
         "description": "status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；绑定接口与目标类型为绑定身份，创建后不可变；code 全局唯一冲突返回 409；绑定接口不存在返回 404、筛选门控条件组不存在返回 422。",
-        "operationId": "create_7",
+        "operationId": "create_8",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8685,11 +9178,136 @@
       }
     },
     "/api/v1/batch-jobs": {
+      "get": {
+        "tags": [
+          "batch-jobs"
+        ],
+        "summary": "批次列表",
+        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限 400）；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。",
+        "operationId": "page_10",
+        "parameters": [
+          {
+            "name": "jobType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "RUNNING",
+                "SUCCEEDED",
+                "FAILED",
+                "INTERRUPTED"
+              ]
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseBatchJobListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
-          "batch-job-controller"
+          "batch-jobs"
         ],
-        "operationId": "create_8",
+        "summary": "创建批次",
+        "description": "只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。",
+        "operationId": "create_9",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8757,8 +9375,10 @@
     "/api/v1/batch-jobs/{id}/rerun": {
       "post": {
         "tags": [
-          "batch-job-controller"
+          "batch-jobs"
         ],
+        "summary": "触发重跑",
+        "description": "INTERRUPTED 与 FAILED 批次可重置回 PENDING（202 返回重置后的批次）——FAILED 批次的失败明细与批次重置同事务回置为 PENDING，重跑只补做仍需处理项，已完成明细靠 item_key 幂等跳过；其他状态返回 409（统一错误体）。",
         "operationId": "rerun",
         "parameters": [
           {
@@ -9149,7 +9769,7 @@
         ],
         "summary": "创建回滚批次",
         "description": "错误回滚（GENERATED_ERROR→NEW）/ 财务回滚（GENERATED→ROLLED_BACK 逻辑失效）均为命令参数显式二选一；异步批次执行（202 + batchId），requestId 幂等（重复返回原批次）；逐条前置状态不匹配记跳过并说明原因；REVERSAL 冲销凭证回滚联动恢复原单。",
-        "operationId": "create_9",
+        "operationId": "create_10",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9221,7 +9841,7 @@
         ],
         "summary": "分页查询会计事件",
         "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
-        "operationId": "page_9",
+        "operationId": "page_11",
         "parameters": [
           {
             "name": "code",
@@ -9334,7 +9954,7 @@
         ],
         "summary": "创建会计事件",
         "description": "一律 DRAFT；事件与来源一对一（同一来源仅一个事件）；绑定身份一经创建不可变；字段映射须存在于来源视图列；冲销事件须提供正向事件引用与关联键映射；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。",
-        "operationId": "create_10",
+        "operationId": "create_11",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9894,7 +10514,7 @@
         ],
         "summary": "分页查询会计分类",
         "description": "分页参数 page/pageSize；code/name 可选模糊过滤。",
-        "operationId": "page_10",
+        "operationId": "page_12",
         "parameters": [
           {
             "name": "code",
@@ -10005,7 +10625,7 @@
         ],
         "summary": "创建会计分类",
         "description": "事件须存在且非冲销事件（冲销事件不配置分类/分录规则，后端约束）；子事件须属于该事件；绑定身份一经创建不可变；code 全局唯一冲突 409；requestId 幂等。",
-        "operationId": "create_11",
+        "operationId": "create_12",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10906,7 +11526,7 @@
         ],
         "summary": "创建执行批",
         "description": "异步创建账务生成批次（202 + batchId）：requestId 幂等（重复返回原批次）；批次固定 release_id（红线 4），执行由 job worker 认领，逐条独立事务失败隔离。批次状态/统计经 GET /api/v1/batch-jobs/{id} 轮询。",
-        "operationId": "create_12",
+        "operationId": "create_13",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11290,6 +11910,125 @@
                   "items": {
                     "$ref": "#/components/schemas/ReleaseResponse"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/job-runs": {
+      "get": {
+        "tags": [
+          "job-runs"
+        ],
+        "summary": "运行日志列表",
+        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限返回 400）。",
+        "operationId": "page_13",
+        "parameters": [
+          {
+            "name": "batchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseJobRunResponse"
                 }
               }
             }
@@ -12329,9 +13068,11 @@
     "/api/v1/batch-jobs/{id}": {
       "get": {
         "tags": [
-          "batch-job-controller"
+          "batch-jobs"
         ],
-        "operationId": "get_8",
+        "summary": "批次详情",
+        "description": "批次头全量（params、错误信息、开始/完成时间）+ item 四态统计 + 最近一次运行记录。",
+        "operationId": "get_9",
         "parameters": [
           {
             "name": "id",
@@ -12349,7 +13090,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BatchResponse"
+                  "$ref": "#/components/schemas/BatchJobDetailResponse"
                 }
               }
             }
@@ -12621,7 +13362,7 @@
         ],
         "summary": "事件账务列表",
         "description": "按事件 + 日期范围（跨度最多 31 天）+ 可选状态/bizNo 过滤；remark 完整展示；服务端分页。批次统计经 batch_id 组合 GET /api/v1/batch-jobs/{id}。",
-        "operationId": "page_11",
+        "operationId": "page_14",
         "parameters": [
           {
             "name": "eventId",
@@ -13974,6 +14715,157 @@
           }
         },
         "required": [
+          "rowVersion"
+        ]
+      },
+      "ScheduledJobUpdateRequest": {
+        "type": "object",
+        "description": "计划任务更新命令",
+        "properties": {
+          "jobCode": {
+            "type": "string",
+            "description": "任务编码（全局唯一）",
+            "example": "ACCOUNTING_DAILY",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "jobType": {
+            "type": "string",
+            "description": "任务类型（须有已注册 BatchHandler）",
+            "example": "ACCOUNTING_GENERATION",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "cron": {
+            "type": "string",
+            "description": "Cron 表达式（Spring 6 字段格式）",
+            "example": "0 0 1 * * *",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "批次参数（JSON 文本，透传 handler）",
+            "example": {
+              "dateFrom": "TODAY"
+            },
+            "maxLength": 4096,
+            "minLength": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "是否启用（缺省 true）",
+            "example": true
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "乐观锁版本号：原样携带当前值，冲突返回 409",
+            "example": 0
+          }
+        },
+        "required": [
+          "cron",
+          "jobCode",
+          "jobType",
+          "rowVersion"
+        ]
+      },
+      "ScheduledJobResponse": {
+        "type": "object",
+        "description": "计划任务",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "计划任务 ID",
+            "example": 1
+          },
+          "jobCode": {
+            "type": "string",
+            "description": "任务编码（全局唯一）",
+            "example": "ACCOUNTING_DAILY"
+          },
+          "jobType": {
+            "type": "string",
+            "description": "任务类型（须有已注册 BatchHandler）",
+            "example": "ACCOUNTING_GENERATION"
+          },
+          "cron": {
+            "type": "string",
+            "description": "Cron 表达式（Spring 6 字段格式）",
+            "example": "0 0 1 * * *"
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "批次参数（JSON 文本，透传 handler）",
+            "example": {
+              "dateFrom": "TODAY"
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "是否启用",
+            "example": true
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "下次调度时间（null 表示从未排期）"
+          },
+          "lastRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "最近一次触发时间"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间"
+          }
+        }
+      },
+      "ScheduledJobEnableRequest": {
+        "type": "object",
+        "description": "计划任务启停命令",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "目标状态",
+            "example": false
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "乐观锁版本号：原样携带当前值，冲突返回 409",
+            "example": 0
+          }
+        },
+        "required": [
+          "enabled",
           "rowVersion"
         ]
       },
@@ -16561,6 +17453,67 @@
           }
         }
       },
+      "ScheduledJobCreateRequest": {
+        "type": "object",
+        "description": "计划任务创建命令",
+        "properties": {
+          "jobCode": {
+            "type": "string",
+            "description": "任务编码（全局唯一）",
+            "example": "ACCOUNTING_DAILY",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "jobType": {
+            "type": "string",
+            "description": "任务类型（须有已注册 BatchHandler）",
+            "example": "ACCOUNTING_GENERATION",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "cron": {
+            "type": "string",
+            "description": "Cron 表达式（Spring 6 字段格式）",
+            "example": "0 0 1 * * *",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "批次参数（JSON 文本，透传 handler；可为相对窗口 TODAY/YESTERDAY，解析归会计模块）",
+            "example": {
+              "dateFrom": "TODAY"
+            },
+            "maxLength": 4096,
+            "minLength": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "是否启用（缺省 true）",
+            "example": true
+          }
+        },
+        "required": [
+          "cron",
+          "jobCode",
+          "jobType"
+        ]
+      },
+      "RunNowResponse": {
+        "type": "object",
+        "description": "立即执行响应",
+        "properties": {
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "新建批次 ID（batch_job 主键）",
+            "example": 101
+          }
+        }
+      },
       "ReleaseActionRequest": {
         "type": "object",
         "description": "规则发布动作命令（冻结/解冻）",
@@ -18159,42 +19112,69 @@
       },
       "CreateBatchRequest": {
         "type": "object",
+        "description": "批次创建命令",
         "properties": {
           "jobType": {
-            "type": "string"
+            "type": "string",
+            "description": "任务类型（须有已注册 BatchHandler）",
+            "example": "ACCOUNTING_GENERATION",
+            "maxLength": 64,
+            "minLength": 0
           },
           "params": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "批次参数（JSON 文本）",
+            "maxLength": 4096,
+            "minLength": 0
           },
           "scheduledJobId": {
-            "type": "integer",
-            "format": "int64"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "来源计划任务 ID（手工发起为空）"
           }
-        }
+        },
+        "required": [
+          "jobType"
+        ]
       },
       "BatchResponse": {
         "type": "object",
+        "description": "批次创建/重跑响应（202 + 批次号，前端轮询状态）",
         "properties": {
           "id": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "批次 ID",
+            "example": 101
           },
           "jobType": {
-            "type": "string"
+            "type": "string",
+            "description": "任务类型",
+            "example": "ACCOUNTING_GENERATION"
           },
           "status": {
             "type": "string",
+            "description": "批次状态",
             "enum": [
               "PENDING",
               "RUNNING",
               "SUCCEEDED",
               "FAILED",
               "INTERRUPTED"
-            ]
+            ],
+            "example": "PENDING"
           },
           "retryCount": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "description": "重跑次数",
+            "example": 0
           }
         }
       },
@@ -19481,6 +20461,37 @@
           }
         }
       },
+      "PageResponseScheduledJobResponse": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledJobResponse"
+            }
+          }
+        }
+      },
       "PageResponseMappingDefResponse": {
         "type": "object",
         "description": "通用分页响应",
@@ -19508,6 +20519,93 @@
             "description": "当前页数据列表",
             "items": {
               "$ref": "#/components/schemas/MappingDefResponse"
+            }
+          }
+        }
+      },
+      "JobRunResponse": {
+        "type": "object",
+        "description": "运行记录",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "运行记录 ID",
+            "example": 55
+          },
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID",
+            "example": 101
+          },
+          "workerId": {
+            "type": "string",
+            "description": "worker 标识",
+            "example": "worker-9f2c…"
+          },
+          "status": {
+            "type": "string",
+            "description": "运行状态：RUNNING/SUCCEEDED/FAILED/INTERRUPTED",
+            "example": "SUCCEEDED"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "开始时间"
+          },
+          "heartbeatAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "最近心跳时间"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "结束时间"
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "错误信息"
+          }
+        }
+      },
+      "PageResponseJobRunResponse": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/JobRunResponse"
             }
           }
         }
@@ -20251,6 +21349,228 @@
             "items": {
               "$ref": "#/components/schemas/DataRuleResponse"
             }
+          }
+        }
+      },
+      "BatchJobListResponse": {
+        "type": "object",
+        "description": "批次列表行",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID",
+            "example": 101
+          },
+          "jobType": {
+            "type": "string",
+            "description": "任务类型",
+            "example": "ACCOUNTING_GENERATION"
+          },
+          "status": {
+            "type": "string",
+            "description": "批次状态：PENDING/RUNNING/SUCCEEDED/FAILED/INTERRUPTED",
+            "enum": [
+              "PENDING",
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "INTERRUPTED"
+            ],
+            "example": "SUCCEEDED"
+          },
+          "retryCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "重跑次数",
+            "example": 0
+          },
+          "scheduledJobId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "来源计划任务 ID（手工发起为空）",
+            "example": 1
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "开始时间"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "完成时间"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间"
+          },
+          "itemStatistics": {
+            "$ref": "#/components/schemas/ItemStatistics",
+            "description": "item 四态统计"
+          }
+        }
+      },
+      "ItemStatistics": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PageResponseBatchJobListResponse": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/BatchJobListResponse"
+            }
+          }
+        }
+      },
+      "BatchJobDetailResponse": {
+        "type": "object",
+        "description": "批次详情",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID",
+            "example": 101
+          },
+          "jobType": {
+            "type": "string",
+            "description": "任务类型",
+            "example": "ACCOUNTING_GENERATION"
+          },
+          "status": {
+            "type": "string",
+            "description": "批次状态：PENDING/RUNNING/SUCCEEDED/FAILED/INTERRUPTED",
+            "enum": [
+              "PENDING",
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "INTERRUPTED"
+            ],
+            "example": "FAILED"
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "批次参数（JSON 文本）",
+            "example": {
+              "dateFrom": "2026-11-01"
+            }
+          },
+          "retryCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "重跑次数",
+            "example": 1
+          },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "错误信息（失败/中断原因）"
+          },
+          "scheduledJobId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "来源计划任务 ID（手工发起为空）",
+            "example": 1
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "开始时间"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "完成时间"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间"
+          },
+          "itemStatistics": {
+            "$ref": "#/components/schemas/ItemStatistics",
+            "description": "item 四态统计"
+          },
+          "latestRun": {
+            "type": "null",
+            "$ref": "#/components/schemas/JobRunResponse",
+            "description": "最近一次运行记录（无运行记录为空）"
           }
         }
       },
