@@ -9,8 +9,8 @@ import java.util.Objects;
  * @param code                 列编码（仅作调用方标识，不写入表头）
  * @param title                表头标题
  * @param type                 值类型
- * @param escapeFormulaPrefix  该列是否转义公式前缀（默认 {@code true}；全局开关见
- *                             {@link XlsxStreamer#XlsxStreamer(int, boolean)}，两者同时开启才生效）
+ * @param escapeFormulaPrefix  该列是否转义公式前缀（默认 {@code true}；可经
+ *                             {@link #withoutEscape()} 关闭，文本列确有以 {@code -} 开头的合法内容）
  */
 public record XlsxColumn(String code, String title, XlsxValueType type, boolean escapeFormulaPrefix) {
 

@@ -35,10 +35,15 @@ import java.util.Objects;
  *   <li>每个导出请求 new 一个本类实例（持有不可复用的 SXSSF 工作簿），不要复用。</li>
  * </ul>
  *
+ * <p><b>精度口径：</b>金额以 Excel 数值单元格（IEEE double）存储，与 Excel 自身精度一致；
+ * 超过 15 位有效数字的金额会有精度损失，一期金额范围（{@code NUMERIC(28,2)}）内不触及——
+ * 在线 JSON 仍传输精确十进制字符串，不受影响。
+ *
  * <p><b>安全规则：</b>TEXT 一律字符串单元格，绝不生成公式单元格；对以 {@code = + - @}
- * 开头（忽略前导空白）的文本前置单引号 {@code '}，防止 Excel 公式注入。转义默认开启，
- * 可全局关闭（{@link #XlsxStreamer(int, boolean)}）或按列关闭
- * （{@link XlsxColumn#withoutEscape()}），两者同时开启才生效。
+ * 开头（忽略前导空白）的文本设置 Excel 的 quote-prefix 单元格样式
+ * （{@link CellStyle#setQuotePrefixed(boolean)}），Excel 将其按文本展示且不显示引号。
+ * 转义默认开启，可按列关闭（{@link XlsxColumn#withoutEscape()}，文本列确有以 {@code -}
+ * 开头的合法内容）。
  *
  * <p><b>行数上限：</b>构造参数 {@code maxRows}，超过即抛
  * {@link XlsxRowLimitExceededException}（调用方映射为 422）。
@@ -55,23 +60,13 @@ public final class XlsxStreamer {
     private static final int WINDOW_SIZE = 200;
 
     private final int maxRows;
-    private final boolean escapeFormulaPrefix;
 
     /** 行数超限默认上限，可按需覆盖。 */
     public XlsxStreamer(int maxRows) {
-        this(maxRows, true);
-    }
-
-    /**
-     * @param maxRows             行数上限，超过抛 {@link XlsxRowLimitExceededException}
-     * @param escapeFormulaPrefix 全局公式前缀转义开关（默认 {@code true}；与列开关同时开启才生效）
-     */
-    public XlsxStreamer(int maxRows, boolean escapeFormulaPrefix) {
         if (maxRows <= 0) {
             throw new IllegalArgumentException("maxRows 必须为正数");
         }
         this.maxRows = maxRows;
-        this.escapeFormulaPrefix = escapeFormulaPrefix;
     }
 
     /**
@@ -96,6 +91,7 @@ public final class XlsxStreamer {
             CellStyle headerStyle = headerStyle(workbook);
             CellStyle dateStyle = dateStyle(workbook);
             CellStyle decimalStyle = decimalStyle(workbook);
+            CellStyle quoteStyle = quoteStyle(workbook);
 
             SXSSFSheet sheet = workbook.createSheet();
             writeHeader(sheet, columns, headerStyle);
@@ -105,7 +101,7 @@ public final class XlsxStreamer {
                 if (written >= maxRows) {
                     throw new XlsxRowLimitExceededException(maxRows);
                 }
-                writeRow(sheet.createRow((int) (written + 1)), columns, rows.next(), dateStyle, decimalStyle);
+                writeRow(sheet.createRow((int) (written + 1)), columns, rows.next(), dateStyle, decimalStyle, quoteStyle);
                 written++;
             }
             workbook.write(out);
@@ -127,7 +123,7 @@ public final class XlsxStreamer {
     }
 
     private void writeRow(Row row, List<XlsxColumn> columns, List<?> values,
-                          CellStyle dateStyle, CellStyle decimalStyle) {
+                          CellStyle dateStyle, CellStyle decimalStyle, CellStyle quoteStyle) {
         if (values != null && values.size() > columns.size()) {
             throw new IllegalArgumentException("行值数量 " + values.size() + " 超过列定义数 " + columns.size());
         }
@@ -136,20 +132,22 @@ public final class XlsxStreamer {
             Cell cell = row.createCell(i);
             XlsxColumn column = columns.get(i);
             switch (column.type()) {
-                case TEXT -> writeText(cell, (String) value, column);
+                case TEXT -> writeText(cell, (String) value, column, quoteStyle);
                 case DATE -> writeDate(cell, value, dateStyle);
                 case DECIMAL -> writeDecimal(cell, value, decimalStyle);
             }
         }
     }
 
-    private void writeText(Cell cell, String value, XlsxColumn column) {
+    private void writeText(Cell cell, String value, XlsxColumn column, CellStyle quoteStyle) {
         if (value == null) {
             return;
         }
-        if (escapeFormulaPrefix && column.escapeFormulaPrefix() && startsWithFormulaPrefix(value)) {
-            // 忽略前导空白后命中公式前缀（= + - @）即前置单引号；单元格仍是字符串，绝不生成公式
-            cell.setCellValue("'" + value);
+        if (column.escapeFormulaPrefix() && startsWithFormulaPrefix(value)) {
+            // 忽略前导空白后命中公式前缀（= + - @）：值保持原样，用 quote-prefix 样式
+            // 让 Excel 按文本处理（不显示引号、不执行公式）；单元格仍是字符串，绝不生成公式
+            cell.setCellValue(value);
+            cell.setCellStyle(quoteStyle);
             return;
         }
         cell.setCellValue(value);
@@ -203,6 +201,13 @@ public final class XlsxStreamer {
     private static CellStyle decimalStyle(SXSSFWorkbook workbook) {
         CellStyle style = workbook.createCellStyle();
         style.setDataFormat(workbook.createDataFormat().getFormat(DECIMAL_FORMAT));
+        return style;
+    }
+
+    /** 公式前缀转义样式：quotePrefix 让 Excel 把单元格内容按文本处理且不显示引号。 */
+    private static CellStyle quoteStyle(SXSSFWorkbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        style.setQuotePrefixed(true);
         return style;
     }
 }

@@ -81,7 +81,7 @@ class XlsxStreamerTest {
     }
 
     @Test
-    void 公式前缀文本前置单引号_忽略前导空白_普通文本不转义() throws IOException {
+    void 公式前缀文本用quotePrefix样式_忽略前导空白_普通文本不转义() throws IOException {
         List<XlsxColumn> columns = List.of(XlsxColumn.text("note", "备注"));
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         new XlsxStreamer(100).write(out, columns, List.of(
@@ -93,16 +93,22 @@ class XlsxStreamerTest {
                 List.of("2026-11-01 正常摘要")).iterator());
 
         try (XSSFWorkbook workbook = readBack(out)) {
-            Row row = workbook.getSheetAt(0).getRow(1);
-            assertThat(row.getCell(0).getStringCellValue()).isEqualTo("'=SUM(A1:A9)");
-            assertThat(workbook.getSheetAt(0).getRow(2).getCell(0).getStringCellValue()).isEqualTo("' +cmd");
-            assertThat(workbook.getSheetAt(0).getRow(3).getCell(0).getStringCellValue()).isEqualTo("'-负数文本");
-            assertThat(workbook.getSheetAt(0).getRow(4).getCell(0).getStringCellValue()).isEqualTo("'@risk");
-            // 普通文本（含前导空白）原样写出
+            // 值保持原样（不拼接单引号），以 quote-prefix 样式让 Excel 按文本处理且不显示引号
+            assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo("=SUM(A1:A9)");
+            assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getCellStyle().getQuotePrefixed()).isTrue();
+            assertThat(workbook.getSheetAt(0).getRow(2).getCell(0).getStringCellValue()).isEqualTo(" +cmd");
+            assertThat(workbook.getSheetAt(0).getRow(2).getCell(0).getCellStyle().getQuotePrefixed()).isTrue();
+            assertThat(workbook.getSheetAt(0).getRow(3).getCell(0).getStringCellValue()).isEqualTo("-负数文本");
+            assertThat(workbook.getSheetAt(0).getRow(3).getCell(0).getCellStyle().getQuotePrefixed()).isTrue();
+            assertThat(workbook.getSheetAt(0).getRow(4).getCell(0).getStringCellValue()).isEqualTo("@risk");
+            assertThat(workbook.getSheetAt(0).getRow(4).getCell(0).getCellStyle().getQuotePrefixed()).isTrue();
+            // 普通文本（含前导空白）原样写出且无 quote-prefix 样式
             assertThat(workbook.getSheetAt(0).getRow(5).getCell(0).getStringCellValue())
                     .isEqualTo("  前导空白的普通文本");
+            assertThat(workbook.getSheetAt(0).getRow(5).getCell(0).getCellStyle().getQuotePrefixed()).isFalse();
             assertThat(workbook.getSheetAt(0).getRow(6).getCell(0).getStringCellValue())
                     .isEqualTo("2026-11-01 正常摘要");
+            assertThat(workbook.getSheetAt(0).getRow(6).getCell(0).getCellStyle().getQuotePrefixed()).isFalse();
             // 所有文本单元格均为字符串类型，绝不生成公式单元格
             for (int r = 1; r <= 6; r++) {
                 assertThat(workbook.getSheetAt(0).getRow(r).getCell(0).getCellType()).isEqualTo(CellType.STRING);
@@ -111,7 +117,7 @@ class XlsxStreamerTest {
     }
 
     @Test
-    void 按列或全局关闭转义后公式前缀原样写出() throws IOException {
+    void 按列关闭转义后公式前缀原样写出() throws IOException {
         List<XlsxColumn> columns = List.of(
                 XlsxColumn.text("a", "列A"),
                 XlsxColumn.text("b", "列B").withoutEscape());
@@ -120,17 +126,11 @@ class XlsxStreamerTest {
                 List.<List<?>>of(List.of("=A", "=B")).iterator());
 
         try (XSSFWorkbook workbook = readBack(out)) {
-            // 列开关关闭的列不再转义
-            assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo("'=A");
+            // 列开关关闭的列不再转义（无 quote-prefix 样式）
+            assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo("=A");
+            assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getCellStyle().getQuotePrefixed()).isTrue();
             assertThat(workbook.getSheetAt(0).getRow(1).getCell(1).getStringCellValue()).isEqualTo("=B");
-        }
-
-        ByteArrayOutputStream out2 = new ByteArrayOutputStream();
-        // 全局开关关闭后所有列均不转义
-        new XlsxStreamer(100, false).write(out2, COLUMNS,
-                List.<List<?>>of(List.of("=SUM(A1)", new BigDecimal("1.00"), LocalDate.of(2026, 1, 1))).iterator());
-        try (XSSFWorkbook workbook = readBack(out2)) {
-            assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo("=SUM(A1)");
+            assertThat(workbook.getSheetAt(0).getRow(1).getCell(1).getCellStyle().getQuotePrefixed()).isFalse();
         }
     }
 
