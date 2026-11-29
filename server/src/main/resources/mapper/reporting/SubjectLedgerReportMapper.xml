@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.reporting.infra.SubjectLedgerReportMapper">
+
+    <!-- 科目明细账分录只读 SQL（工单 05，概要设计 §9.1「凭证 ↔ 原始单据连续穿透」）：
+         entry_line JOIN voucher 只取有效凭证（effective_status = EFFECTIVE，红线 2——
+         未复核手工凭证 INACTIVE、已回滚 ROLLED_BACK 均不出现）；科目编码精确匹配；
+         摘要 = 凭证头 summary（NOT NULL）兜底分录 attrs 的 SUMMARY；
+         排序 = 会计日期、凭证号、行号（§9.1 可穿透明细口径）。语句超时 60s（与报表 SQL 一致） -->
+
+    <!-- 分录行公共片段：计数与分页共用同一 WHERE，保证 total 与行集口径一致 -->
+    <sql id="entryWhere">
+        FROM entry_line e
+        JOIN voucher v ON v.id = e.voucher_id
+        JOIN subject s ON s.id = e.subject_id
+        WHERE v.effective_status = 'EFFECTIVE'
+          AND s.code = #{subjectCode}
+          AND v.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+        <if test="currency != null and currency != ''">AND e.currency = #{currency}</if>
+    </sql>
+
+    <select id="countEntries" resultType="long" timeout="60">
+        SELECT COUNT(*)
+        <include refid="entryWhere"/>
+    </select>
+
+    <select id="selectEntries"
+            resultType="com.fmp.accounting.reporting.infra.SubjectEntryLineRow" timeout="60">
+        SELECT v.id             AS voucher_id,
+               v.voucher_no     AS voucher_no,
+               v.accounting_date AS accounting_date,
+               COALESCE(v.summary, e.attrs ->&gt; 'SUMMARY') AS summary,
+               e.direction,
+               e.amount,
+               e.currency
+        <include refid="entryWhere"/>
+        ORDER BY v.accounting_date, v.voucher_no, e.line_no
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+</mapper>

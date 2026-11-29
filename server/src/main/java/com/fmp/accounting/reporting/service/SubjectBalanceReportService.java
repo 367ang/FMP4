@@ -179,8 +179,8 @@ public class SubjectBalanceReportService {
                 new BigDecimal(r.closingAmount()));
     }
 
-    /** 科目单元格：「编码 名称」（与页面 subjectCell 展示一致；无编码为空单元格） */
-    private static String subjectCell(String code, String name) {
+    /** 科目单元格：「编码 名称」（与页面 subjectCell 展示一致；无编码为空单元格；科目明细账导出复用） */
+    static String subjectCell(String code, String name) {
         if (code == null || code.isBlank()) {
             return null;
         }
