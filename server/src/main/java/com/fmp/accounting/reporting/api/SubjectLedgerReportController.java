@@ -38,7 +38,8 @@ public class SubjectLedgerReportController {
             description = "行 = 三级科目 × 会计月 × 币种（三级科目为最小维度），列含所属一级/二级科目、"
                     + "期初余额（方向 + 绝对金额）、借方发生、贷方发生、期末余额；口径与科目余额表三级行一致"
                     + "（只取 subject_daily_activity 有效凭证投影，期初 = 期间开始前净额累计）；"
-                    + "按科目编码、期间排序。月范围 ≤12 个连续月，缺省当月；越界或颠倒返回 400。")
+                    + "按科目编码、期间排序。月范围 ≤12 个连续月，缺省当月；越界或颠倒返回 400；"
+                    + "分页聚合行超过 fmp.export.max-rows（与导出同一行数口径）返回 422（REPORT_RESULT_TOO_LARGE）。")
     @GetMapping
     public PageResponse<SubjectLedgerRow> subjectLedger(
             @Parameter(description = "期间起点 yyyy-MM，缺省当月", example = "2026-01")

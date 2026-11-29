@@ -22,6 +22,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 科目明细账查询服务（工单 05，概要设计 §9.1）：行 = 三级科目 × 会计月 × 币种，
@@ -36,6 +37,10 @@ import java.util.List;
 public class SubjectLedgerReportService {
 
     private static final int MAX_PAGE_SIZE = 200;
+
+    /** 明细账 = 余额表聚合的 MONTH 维度、三级科目行（勾稽口径复用同一实现） */
+    private static final String BALANCE_DIMENSION_MONTH = "MONTH";
+    private static final int BALANCE_REPORT_LEVEL_SUBJECT = 3;
 
     /** 科目明细账导出列 = 页面列（科目列输出「编码 名称」；期初/期末与余额表导出一致拆「方向 + 金额」两列） */
     private static final List<XlsxColumn> EXPORT_COLUMNS = List.of(
@@ -85,6 +90,7 @@ public class SubjectLedgerReportService {
         }
 
         List<SubjectLedgerRow> rows = exportRows(monthFrom, monthTo, subjectCode, currency).rows();
+        ensureResultLimit(rows.size());
         int fromIndex = Math.min((p - 1) * size, rows.size());
         int toIndex = Math.min(fromIndex + size, rows.size());
         return new PageResponse<>(rows.size(), p, size, rows.subList(fromIndex, toIndex));
@@ -97,10 +103,22 @@ public class SubjectLedgerReportService {
      */
     @Transactional(readOnly = true)
     public SubjectLedgerExport exportRows(String monthFrom, String monthTo, String subjectCode, String currency) {
-        SubjectBalanceExport base =
-                balanceReportService.exportRows("MONTH", monthFrom, monthTo, 3, subjectCode, currency);
+        SubjectBalanceExport base = balanceReportService.exportRows(
+                BALANCE_DIMENSION_MONTH, monthFrom, monthTo, BALANCE_REPORT_LEVEL_SUBJECT, subjectCode, currency);
         List<SubjectLedgerRow> rows = base.rows().stream().map(SubjectLedgerReportService::toLedgerRow).toList();
         return new SubjectLedgerExport(rows, base.periodFrom(), base.periodTo());
+    }
+
+    /**
+     * 分页行数上限：聚合行超 {@code fmp.export.max-rows} 返回 422（与导出同一行数口径，
+     * 防止 12 个月大范围全量聚合失控），语义为在线查询结果超限（REPORT_RESULT_TOO_LARGE）。
+     */
+    private void ensureResultLimit(long total) {
+        if (total > exportSupport.maxRows()) {
+            throw BizException.unprocessable("REPORT_RESULT_TOO_LARGE",
+                    "查询结果超过上限 " + exportSupport.maxRows() + " 行，请缩小查询范围",
+                    Map.of("total", total, "maxRows", exportSupport.maxRows()));
+        }
     }
 
     /**
