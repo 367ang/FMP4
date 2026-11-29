@@ -40,7 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 凭证导出端点集成测试（P5-06；§10.3 统一导出，S1 HTTP 边界）：
  * 列表/分录导出与同条件在线 JSON 行集逐行相等、超限 422 统一错误体、
  * Content-Disposition（RFC 5987 filename*）、空结果只有表头、公式前缀转义。
- * 行数上限经 @DynamicPropertySource 调低为 3 以覆盖 422。
+ * 行数上限经 @DynamicPropertySource 调低为 5 以覆盖 422；批大小调低为 2 以覆盖
+ * keyset 跨批迭代（导出行集仍与在线 JSON 逐行相等）。
+ * 枚举列断言为 StatusTag 字典中文文案（后端经领域枚举 label() 输出）。
  */
 @AutoConfigureMockMvc(addFilters = false)
 class VoucherExportIT extends AbstractPostingIT {
@@ -57,7 +59,27 @@ class VoucherExportIT extends AbstractPostingIT {
 
     @DynamicPropertySource
     static void exportProps(DynamicPropertyRegistry r) {
-        r.add("fmp.export.max-rows", () -> "3");
+        r.add("fmp.export.max-rows", () -> "5");
+        r.add("fmp.export.batch-size", () -> "2");
+    }
+
+    /** 状态字典中文文案（与 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    private static String label(String kind, String code) {
+        return switch (kind + ":" + code) {
+            case "source:SYSTEM" -> "系统凭证";
+            case "source:MANUAL" -> "手工凭证";
+            case "kind:NORMAL" -> "普通";
+            case "kind:REVERSAL" -> "红冲凭证";
+            case "review:NOT_REQUIRED" -> "无需复核";
+            case "review:PENDING" -> "待复核";
+            case "review:APPROVED" -> "已复核";
+            case "review:REJECTED" -> "已驳回";
+            case "effective:INACTIVE" -> "未生效";
+            case "effective:EFFECTIVE" -> "已生效";
+            case "reversal:NONE" -> "—";
+            case "reversal:REVERSED" -> "已红冲";
+            default -> code;
+        };
     }
 
     private LocalDate date(int day) {
@@ -116,8 +138,10 @@ class VoucherExportIT extends AbstractPostingIT {
 
     @Test
     void 列表导出行集与在线JSON一致() throws Exception {
-        postVoucher(5);
-        postVoucher(10);
+        // 批大小=2：种 5 张凭证迫使 keyset 循环跨 3 批执行
+        for (int day : new int[]{3, 5, 7, 9, 11}) {
+            postVoucher(day);
+        }
         String query = "?dateFrom=2099-01-01&dateTo=2099-01-20";
 
         byte[] bytes = exportFile("/api/v1/vouchers/export" + query);
@@ -127,19 +151,19 @@ class VoucherExportIT extends AbstractPostingIT {
         // 表头 = 页面列
         assertThat(sheet.get(0)).containsExactly("凭证号", "会计日期", "来源", "种类",
                 "复核状态", "生效状态", "冲销状态", "摘要");
-        // 行集逐行相等（JSON 行键 → 列顺序：voucher_no/accounting_date/source_type/entry_kind/
-        // review_status/effective_status/reversal_status/summary）
+        // 行集逐行相等（JSON 行键 → 列顺序：voucher_no/accounting_date/来源/种类/复核状态/
+        // 生效状态/冲销状态/summary；枚举列为字典中文文案）
         assertThat(sheet).hasSize(rows.size() + 1);
         for (int i = 0; i < rows.size(); i++) {
             JsonNode row = rows.get(i);
             assertThat(sheet.get(i + 1)).containsExactly(
                     row.get("voucher_no").asText(),
                     row.get("accounting_date").asText(),
-                    row.get("source_type").asText(),
-                    row.get("entry_kind").asText(),
-                    row.get("review_status").asText(),
-                    row.get("effective_status").asText(),
-                    row.get("reversal_status").asText(),
+                    label("source", row.get("source_type").asText()),
+                    label("kind", row.get("entry_kind").asText()),
+                    label("review", row.get("review_status").asText()),
+                    label("effective", row.get("effective_status").asText()),
+                    label("reversal", row.get("reversal_status").asText()),
                     row.get("summary").asText());
         }
     }
@@ -182,16 +206,15 @@ class VoucherExportIT extends AbstractPostingIT {
 
     @Test
     void 列表导出超限返回422统一错误体() throws Exception {
-        // 上限调低为 3：种 4 张凭证触发 422
-        postVoucher(3);
-        postVoucher(4);
-        postVoucher(6);
-        postVoucher(8);
+        // 上限调低为 5：种 6 张凭证触发 422
+        for (int day : new int[]{3, 4, 5, 6, 8, 9}) {
+            postVoucher(day);
+        }
         mockMvc.perform(get("/api/v1/vouchers/export?dateFrom=2099-01-01&dateTo=2099-01-20"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("POST_EXPORT_TOO_LARGE"))
-                .andExpect(jsonPath("$.details.total").value(4))
-                .andExpect(jsonPath("$.details.maxRows").value(3));
+                .andExpect(jsonPath("$.details.total").value(6))
+                .andExpect(jsonPath("$.details.maxRows").value(5));
     }
 
     @Test
@@ -228,7 +251,8 @@ class VoucherExportIT extends AbstractPostingIT {
             assertThat(row.get(0)).isEqualTo(String.valueOf(entry.get("lineNo").asInt()));
             assertThat(row.get(1)).isEqualTo(entry.get("subjectCode").asText());
             assertThat(row.get(2)).isEqualTo(entry.get("subjectName").asText());
-            assertThat(row.get(3)).isEqualTo(entry.get("direction").asText());
+            // 方向列输出字典中文文案（借/贷）
+            assertThat(row.get(3)).isEqualTo("DEBIT".equals(entry.get("direction").asText()) ? "借" : "贷");
             // 金额按两位小数比较（xlsx 数值单元格与十进制字符串）
             assertThat(new BigDecimal(row.get(4))).isEqualByComparingTo(
                     new BigDecimal(entry.get("amount").asText()).setScale(2));

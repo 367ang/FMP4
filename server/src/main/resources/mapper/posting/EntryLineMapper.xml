@@ -27,6 +27,11 @@
         currency, target_record_id, rule_release_id, attrs, created_at
     </sql>
 
+    <!-- 单张凭证分录计数（导出上限校验用，SQL 计数不拉全量行） -->
+    <select id="countByVoucherId" resultType="long">
+        SELECT count(*) FROM entry_line WHERE voucher_id = #{voucherId}
+    </select>
+
     <select id="selectByVoucherId" resultMap="entryLineMap">
         SELECT <include refid="baseColumns"/>
         FROM entry_line

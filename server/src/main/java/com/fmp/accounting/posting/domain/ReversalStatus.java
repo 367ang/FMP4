@@ -12,5 +12,13 @@ public enum ReversalStatus {
     NONE,
 
     /** 已被有效红冲凭证占用 */
-    REVERSED
+    REVERSED;
+
+    /** 展示文案（与前端 StatusTag 字典 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    public String label() {
+        return switch (this) {
+            case NONE -> "—";
+            case REVERSED -> "已红冲";
+        };
+    }
 }

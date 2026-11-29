@@ -13,5 +13,15 @@ public enum EffectiveStatus {
     EFFECTIVE,
 
     /** 已回滚失效：历史凭证号码不复用，账表不再计入 */
-    ROLLED_BACK
+    ROLLED_BACK;
+
+    /** 展示文案（与前端 StatusTag 字典 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    public String label() {
+        return switch (this) {
+            case INACTIVE -> "未生效";
+            case EFFECTIVE -> "已生效";
+            // 字典未收录（StatusTag 沿用原码回显），工单 07 字典补齐后此处同步
+            case ROLLED_BACK -> "ROLLED_BACK";
+        };
+    }
 }

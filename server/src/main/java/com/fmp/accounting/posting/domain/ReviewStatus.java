@@ -15,5 +15,15 @@ public enum ReviewStatus {
     APPROVED,
 
     /** 复核驳回：仅改复核状态，不产生投影，可编辑重提 */
-    REJECTED
+    REJECTED;
+
+    /** 展示文案（与前端 StatusTag 字典 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    public String label() {
+        return switch (this) {
+            case NOT_REQUIRED -> "无需复核";
+            case PENDING -> "待复核";
+            case APPROVED -> "已复核";
+            case REJECTED -> "已驳回";
+        };
+    }
 }

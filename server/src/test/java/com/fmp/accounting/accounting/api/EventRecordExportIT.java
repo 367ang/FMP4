@@ -35,7 +35,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 导出与同条件在线 JSON 行集逐行相等（含状态/bizNo 筛选与跨度守卫一致）、
  * 超限 422 统一错误体、Content-Disposition（RFC 5987 filename*）、
  * 空结果只有表头、remark 文本列公式前缀转义。
- * 行数上限经 @DynamicPropertySource 调低为 3 以覆盖 422。
+ * 行数上限经 @DynamicPropertySource 调低为 5 以覆盖 422；批大小调低为 2 以覆盖
+ * keyset 跨批迭代（导出行集仍与在线 JSON 逐行相等）。
+ * 状态列断言为 StatusTag 字典中文文案（后端经模块内状态标签映射输出）。
  */
 @AutoConfigureMockMvc(addFilters = false)
 class EventRecordExportIT extends AbstractPostingIT {
@@ -52,7 +54,22 @@ class EventRecordExportIT extends AbstractPostingIT {
 
     @DynamicPropertySource
     static void exportProps(DynamicPropertyRegistry r) {
-        r.add("fmp.export.max-rows", () -> "3");
+        r.add("fmp.export.max-rows", () -> "5");
+        r.add("fmp.export.batch-size", () -> "2");
+    }
+
+    /** 状态字典中文文案（与 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    private static String statusLabel(String code) {
+        return switch (code) {
+            case "NEW" -> "待生成";
+            case "NO_POSTING" -> "无需记账";
+            case "GENERATED" -> "已记账";
+            case "GENERATED_ERROR" -> "生成失败";
+            case "REV_GENERATED" -> "已红冲";
+            case "NONE" -> "—";
+            case "REVERSED" -> "已红冲";
+            default -> code;
+        };
     }
 
     @BeforeEach
@@ -119,6 +136,11 @@ class EventRecordExportIT extends AbstractPostingIT {
         return node == null || node.isNull() ? "" : node.asText();
     }
 
+    /** 冲销状态单元格：null 写空单元格，非空输出字典中文文案 */
+    private static String reversalStatusLabel(JsonNode node) {
+        return node == null || node.isNull() ? "" : statusLabel(node.asText());
+    }
+
     private JsonNode onlineRows(String query) throws Exception {
         String body = mockMvc.perform(get("/api/v1/accounting-events/" + EVENT_ID + "/records" + query))
                 .andExpect(status().isOk())
@@ -129,7 +151,11 @@ class EventRecordExportIT extends AbstractPostingIT {
     @Test
     void 导出行集与在线JSON一致() throws Exception {
         String remark1 = "失败原因示例 " + bizNo();
+        // 批大小=2：种 5 条记录迫使 keyset 循环跨 3 批执行
+        createOrder(3, bizNo(), "备注 " + bizNo());
         createOrder(5, bizNo(), remark1);
+        createOrder(7, bizNo(), "备注 " + bizNo());
+        createOrder(9, bizNo(), "备注 " + bizNo());
         createOrder(10, bizNo(), "处理说明 " + bizNo());
         String query = "?dateFrom=2099-01-01&dateTo=2099-01-20";
 
@@ -146,8 +172,8 @@ class EventRecordExportIT extends AbstractPostingIT {
             assertThat(sheet.get(i + 1)).containsExactly(
                     row.get("biz_no").asText(),
                     row.get("accounting_date").asText(),
-                    row.get("accounting_status").asText(),
-                    textOf(row.get("reversal_status")),
+                    statusLabel(row.get("accounting_status").asText()),
+                    reversalStatusLabel(row.get("reversal_status")),
                     textOf(row.get("remark")));
         }
         // remark 完整随行（含失败定位文案）
@@ -196,16 +222,16 @@ class EventRecordExportIT extends AbstractPostingIT {
 
     @Test
     void 导出超限返回422统一错误体() throws Exception {
-        // 上限调低为 3：种 4 条记录触发 422
-        for (int day : new int[]{3, 4, 6, 8}) {
+        // 上限调低为 5：种 6 条记录触发 422
+        for (int day : new int[]{3, 4, 5, 6, 8, 9}) {
             createOrder(day, bizNo(), "备注 " + day);
         }
         mockMvc.perform(get("/api/v1/accounting-events/" + EVENT_ID + "/records/export"
                         + "?dateFrom=2099-01-01&dateTo=2099-01-20"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("ACC_EXPORT_TOO_LARGE"))
-                .andExpect(jsonPath("$.details.total").value(4))
-                .andExpect(jsonPath("$.details.maxRows").value(3));
+                .andExpect(jsonPath("$.details.total").value(6))
+                .andExpect(jsonPath("$.details.maxRows").value(5));
     }
 
     @Test

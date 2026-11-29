@@ -10,5 +10,13 @@ public enum Direction {
     DEBIT,
 
     /** 贷方 */
-    CREDIT
+    CREDIT;
+
+    /** 展示文案（与前端 StatusTag 字典 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    public String label() {
+        return switch (this) {
+            case DEBIT -> "借";
+            case CREDIT -> "贷";
+        };
+    }
 }
