@@ -81,7 +81,8 @@ public class BatchJobController {
 
     @Operation(summary = "创建批次",
             description = "只创建 PENDING 批次并返回 202（执行由 worker 认领）；"
-                    + "jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。",
+                    + "jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）；"
+                    + "params 经对应 handler 业务校验，非法返回 400（工单 11）。",
             responses = @ApiResponse(responseCode = "202", description = "批次已受理（PENDING，前端轮询批次状态）",
                     content = @Content(schema = @Schema(implementation = BatchResponse.class))))
     @PostMapping
@@ -90,6 +91,7 @@ public class BatchJobController {
             throw BizException.badRequest("JOB_TYPE_NOT_REGISTERED",
                     "jobType 未注册 BatchHandler：" + req.jobType());
         }
+        handlerRegistry.validateParams(req.jobType(), req.params());
         BatchJob job = batchJobService.createBatch(req.jobType(), req.params(), req.scheduledJobId());
         return ResponseEntity.accepted().body(BatchResponse.from(job));
     }

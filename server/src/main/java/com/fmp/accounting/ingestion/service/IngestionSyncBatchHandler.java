@@ -1,6 +1,7 @@
 package com.fmp.accounting.ingestion.service;
 
 import com.fmp.accounting.ingestion.infra.IngestRequestMapper;
+import com.fmp.accounting.shared.batch.BatchContext;
 import com.fmp.accounting.shared.batch.BatchHandler;
 import com.fmp.accounting.shared.batch.BatchItemResult;
 import org.springframework.stereotype.Service;
@@ -53,7 +54,7 @@ public class IngestionSyncBatchHandler implements BatchHandler {
      * 批次准备：ingestion 无业务扩展批次表，空实现（批次壳信息由 batch_job 承载）。
      */
     @Override
-    public void prepare(long batchId, String params) {
+    public void prepare(BatchContext context, String params) {
         // 空实现：接口同步批次无额外业务扩展表
     }
 

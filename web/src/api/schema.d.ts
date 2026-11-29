@@ -1499,7 +1499,7 @@ export interface paths {
         put?: never;
         /**
          * 创建批次
-         * @description 只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。
+         * @description 只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）；params 经对应 handler 业务校验，非法返回 400（工单 11）。
          */
         post: operations["create_9"];
         delete?: never;
@@ -2556,6 +2556,26 @@ export interface paths {
          * @description 字段选择走元数据（不手输列名）：返回视图列名与数据类型；视图须在 v_tgt_* 白名单内。
          */
         get: operations["viewColumns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 执行批业务详情
+         * @description 返回 accounting_batch 自身字段（accounting 事件/日期范围/release_id/request_id/created_by/创建时间与日期窗口，工单 11）；只读，不存在 404（统一错误体）。批次状态、item 统计与来源计划任务（scheduledJobId → 版本来源计划/手动）经 GET /api/v1/batch-jobs/{id} 获取，前端组合两者。
+         */
+        get: operations["get_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8442,6 +8462,65 @@ export interface components {
             pageSize?: number;
             /** @description 当前页数据列表 */
             list?: components["schemas"]["AccountingClassResponse"][];
+        };
+        /** @description 执行批业务详情（accounting_batch 自身字段；状态/统计经 GET /api/v1/batch-jobs/{id}） */
+        AccountingBatchDetailResponse: {
+            /**
+             * Format: int64
+             * @description 批次 ID（batch_job 主键，1:1）
+             * @example 101
+             */
+            batchId?: number;
+            /**
+             * @description 任务类型（据实返回：本表承载账务生成与执行回滚两类批次）
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType?: string;
+            /**
+             * Format: int64
+             * @description 会计事件
+             * @example 1
+             */
+            accountingEventId?: number;
+            /**
+             * Format: date
+             * @description 会计日期范围起（含；窗口批为批次创建时解析的绝对日期）
+             * @example 2026-11-29
+             */
+            accountingDateFrom?: string;
+            /**
+             * Format: date
+             * @description 会计日期范围止（含）
+             * @example 2026-11-29
+             */
+            accountingDateTo?: string;
+            /**
+             * Format: int64
+             * @description 批次固定的会计事件级发布快照（红线 4）
+             * @example 2
+             */
+            releaseId?: number;
+            /**
+             * @description 创建幂等键（计划批由 handler 生成 sched-{batchId}）
+             * @example acc-batch-20261101-001
+             */
+            requestId?: string;
+            /**
+             * @description 创建人（计划批为 system）
+             * @example fin-user-01
+             */
+            createdBy?: string;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             * @example 2026-11-29T10:00:00+08:00
+             */
+            createdAt?: string;
+            /**
+             * @description 相对日期窗口（TODAY/YESTERDAY；手动批为空）
+             * @example TODAY
+             */
+            dateWindow?: string | null;
         };
         /** @description 统一错误体 */
         ErrorResponse: {
@@ -19410,6 +19489,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewColumn"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_10: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingBatchDetailResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */

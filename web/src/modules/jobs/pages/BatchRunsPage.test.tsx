@@ -157,6 +157,47 @@ function renderPage(initialEntry = '/jobs/batches') {
   };
 }
 
+/** 批次 102 的账务生成业务扩展（GET /api/v1/accounting-batches/102，P5-11） */
+const accountingDetail102 = {
+  batchId: 102,
+  jobType: 'ACCOUNTING_GENERATION',
+  accountingEventId: 5,
+  accountingDateFrom: '2026-11-29',
+  accountingDateTo: '2026-11-29',
+  releaseId: 9,
+  requestId: 'sched-102',
+  createdBy: 'system',
+  createdAt: '2026-11-29T02:00:00+08:00',
+  dateWindow: 'TODAY',
+};
+
+/** 手动发起的账务生成批（#101，绝对日期 + 显式版本，无日期窗口） */
+const detailSucceededManual = {
+  id: 101,
+  jobType: 'ACCOUNTING_GENERATION',
+  status: 'SUCCEEDED',
+  params: '{"eventId":5,"releaseId":8,"dateFrom":"2026-11-01","dateTo":"2026-11-01"}',
+  retryCount: 0,
+  errorMessage: null,
+  scheduledJobId: null,
+  startedAt: '2026-11-29T01:00:00+08:00',
+  finishedAt: '2026-11-29T01:05:00+08:00',
+  createdAt: '2026-11-29T01:00:00+08:00',
+  updatedAt: '2026-11-29T01:05:00+08:00',
+  itemStatistics: { pending: 0, succeeded: 10, failed: 0, skipped: 0 },
+  latestRun: null,
+};
+
+/** 手动发起的账务生成批 #101 的业务扩展 */
+const accountingDetail101 = {
+  ...accountingDetail102,
+  batchId: 101,
+  requestId: 'manual-101',
+  createdBy: 'fin-user-01',
+  releaseId: 8,
+  dateWindow: null,
+};
+
 function mockBatches(
   rows = [rowSucceeded, rowFailed, rowInterrupted, rowPending],
   total = rows.length,
@@ -169,6 +210,7 @@ function mockBatches(
         pageSize: options?.query?.pageSize,
         list: rows,
       });
+    if (path === '/api/v1/batch-jobs/101') return Promise.resolve(detailSucceededManual);
     if (path === '/api/v1/batch-jobs/102') return Promise.resolve(detailFailed);
     if (path === '/api/v1/batch-jobs/102/items')
       return Promise.resolve({
@@ -177,6 +219,8 @@ function mockBatches(
         pageSize: options?.query?.pageSize ?? 10,
         list: itemRows,
       });
+    if (path === '/api/v1/accounting-batches/101') return Promise.resolve(accountingDetail101);
+    if (path === '/api/v1/accounting-batches/102') return Promise.resolve(accountingDetail102);
     if (path === '/api/v1/job-runs')
       return Promise.resolve({ total: runRows.length, page: 1, pageSize: 20, list: runRows });
     return Promise.reject(new Error(`未预期的请求 ${path}`));
@@ -274,6 +318,34 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     expect(within(drawer).getByText('最近一次运行')).toBeInTheDocument();
     expect(within(drawer).getByText('worker-9f2c')).toBeInTheDocument();
     expect(within(drawer).getByText(/租约超期前处理失败：第 3 条借贷不平/)).toBeInTheDocument();
+    // 账务生成批业务块（P5-11）：日期窗口、解析后的会计日期范围、release_id、版本来源（计划）
+    expect(within(drawer).getByText('账务生成批次')).toBeInTheDocument();
+    expect(within(drawer).getByText('TODAY')).toBeInTheDocument();
+    expect(within(drawer).getByText('2026-11-29 ~ 2026-11-29')).toBeInTheDocument();
+    expect(within(drawer).getByText('#9')).toBeInTheDocument();
+    expect(within(drawer).getByText('计划')).toBeInTheDocument();
+  });
+
+  it('批次详情抽屉：手动批版本来源展示「手动」且无日期窗口；非会计类型不请求 accounting-batches 端点', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText('#102');
+
+    // 手动账务生成批（#101，scheduledJobId 为空）：版本来源「手动」，日期窗口 —
+    await user.click(screen.getAllByRole('button', { name: '详情' })[0]);
+    let drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
+    expect(await within(drawer).findByText('账务生成批次')).toBeInTheDocument();
+    expect(within(drawer).getByText('手动')).toBeInTheDocument();
+    expect(within(drawer).getByText('#8')).toBeInTheDocument();
+
+    await user.click(document.querySelector('.ant-drawer-close') as HTMLElement);
+
+    // 打开 INGESTION_SYNC 批次（#103）的抽屉：不应请求 /api/v1/accounting-batches/*
+    await user.click(screen.getAllByRole('button', { name: '详情' })[2]);
+    drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
+    expect(await within(drawer).findByText('批次详情 #103')).toBeInTheDocument();
+    expect(mockedGet.mock.calls.some((call) => String(call[0]).startsWith('/api/v1/accounting-batches/103'))).toBe(false);
+    expect(within(drawer).queryByText('账务生成批次')).not.toBeInTheDocument();
   });
 
   it('批次详情抽屉：逐条结果表渲染明细键/状态/失败原因（服务端分页默认首页）', async () => {

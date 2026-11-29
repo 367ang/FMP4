@@ -38,4 +38,15 @@ public class BatchHandlerRegistry {
     public BatchHandler get(String jobType) {
         return handlers.get(jobType);
     }
+
+    /**
+     * 按已注册 handler 校验批次参数（工单 11：计划任务创建/更新与批次创建入口共用；
+     * 未注册类型由调用方先经 {@link #isRegistered} 校验，此处对未注册类型保持不校验）。
+     */
+    public void validateParams(String jobType, String params) {
+        BatchHandler handler = handlers.get(jobType);
+        if (handler != null) {
+            handler.validateParams(params);
+        }
+    }
 }

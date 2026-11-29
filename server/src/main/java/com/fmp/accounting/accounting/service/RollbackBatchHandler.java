@@ -4,6 +4,7 @@ import com.fmp.accounting.accounting.domain.ReversalAttributes;
 import com.fmp.accounting.accounting.domain.RollbackParams;
 import com.fmp.accounting.accounting.infra.ReleaseSnapshotMapper;
 import com.fmp.accounting.accounting.infra.TargetRecordSelectionMapper;
+import com.fmp.accounting.shared.batch.BatchContext;
 import com.fmp.accounting.shared.batch.BatchHandler;
 import com.fmp.accounting.shared.batch.BatchItemResult;
 import org.springframework.stereotype.Service;
@@ -48,7 +49,7 @@ public class RollbackBatchHandler implements BatchHandler {
 
     /** 扩展行在创建事务已写，重跑无需重复准备（幂等）。 */
     @Override
-    public void prepare(long batchId, String params) {
+    public void prepare(BatchContext context, String params) {
         // 空操作（幂等）
     }
 
