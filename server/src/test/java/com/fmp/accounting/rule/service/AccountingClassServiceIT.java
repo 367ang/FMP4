@@ -356,6 +356,102 @@ class AccountingClassServiceIT {
         assertThat(fieldsLeft).isZero();
     }
 
+    // ===== 冻结守卫：数值凭证字段只能配一行取值（P5-08，ADR-0008 配套守卫）=====
+
+    @Test
+    void 数值字段多行冻结拒绝_删多余行后可冻结() {
+        Long sourceId = createSource("v_tgt_pay_order");
+        Long eventId = createPositiveEvent(sourceId, "守卫事件");
+        Long templateId = createTemplate();
+        AccountingClassResponse cls = accountingClassService.create(new AccountingClassCreateRequest(
+                clsCode(), "守卫分类", null, eventId, firstSubEvent(eventId), templateId, null,
+                LocalDate.of(2026, 1, 1), null, requestId()));
+        AccountingRuleResponse rule = accountingClassService.addRule(cls.id(), new AccountingRuleRequest(
+                ruleCode(), "守卫分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
+        accountingClassService.addFieldLine(cls.id(), rule.id(), new AccountingRuleFieldRequest(
+                "VALUE1", "SOURCE_FIELD", "amount", null, null, "+1", 0));
+        AccountingRuleFieldResponse extra = accountingClassService.addFieldLine(cls.id(), rule.id(),
+                new AccountingRuleFieldRequest("VALUE1", "CONSTANT", null, null, "200", "+1", 1));
+
+        // 多行数值字段：校验端点与冻结均拒绝（错误码 + 分类/规则/字段编码/行数）
+        assertThat(accountingEventService.validate(eventId))
+                .anyMatch(e -> e.contains("RULE_ACCOUNTING_RULE_FIELD_NUMERIC_MULTI_LINE")
+                        && e.contains("class=" + cls.code()) && e.contains("rule=" + rule.code())
+                        && e.contains("field=VALUE1") && e.contains("rows=2"));
+        assertThatThrownBy(() -> accountingEventService.freeze(eventId, "tester"))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo("RULE_ACCOUNTING_EVENT_VALIDATE_FAILED");
+        assertThatThrownBy(() -> accountingEventService.freeze(eventId, "tester"))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getDetails().get("errors"))
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.list(String.class))
+                .anyMatch(e -> e.contains("RULE_ACCOUNTING_RULE_FIELD_NUMERIC_MULTI_LINE") && e.contains("rows=2"));
+
+        // 删掉多余取值行 → 冻结正常（单行数值字段不受影响）
+        accountingClassService.deleteFieldLine(cls.id(), rule.id(), extra.id());
+        ReleaseResponse frozen = accountingEventService.freeze(eventId, "tester");
+        assertThat(frozen.versionNo()).isEqualTo(1);
+        assertThat(accountingEventService.validate(eventId)).isEmpty();
+    }
+
+    // ===== 预览取反语义对齐运行期（逐段、仅数值；P5-08）=====
+
+    @Test
+    void 预览取反逐段对齐运行期与文本多段拼接() {
+        // 场景一：数值多段逐段取反 + 文本多段拼接不变（多行数值配置冻结时被守卫拒绝，
+        // 这里仅验证预览与运行期 computeFields 同语义；显式样本行避免库内残留行干扰）
+        Long sourceId = createSource("v_tgt_pay_order");
+        Long eventId = createPositiveEvent(sourceId, "预览取反事件");
+        Long templateId = createTemplate();
+        AccountingClassResponse clsA = accountingClassService.create(new AccountingClassCreateRequest(
+                clsCode(), "取反分类", null, eventId, firstSubEvent(eventId), templateId, null,
+                LocalDate.of(2026, 1, 1), null, requestId()));
+        AccountingRuleResponse ruleA = accountingClassService.addRule(clsA.id(), new AccountingRuleRequest(
+                ruleCode(), "取反分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
+        accountingClassService.addFieldLine(clsA.id(), ruleA.id(), new AccountingRuleFieldRequest(
+                "VALUE1", "CONSTANT", null, null, "100", "+1", 0));
+        accountingClassService.addFieldLine(clsA.id(), ruleA.id(), new AccountingRuleFieldRequest(
+                "VALUE1", "CONSTANT", null, null, "50", "-1", 1));
+        String biz = bizNo();
+        accountingClassService.addFieldLine(clsA.id(), ruleA.id(), new AccountingRuleFieldRequest(
+                "VALUE2", "SOURCE_FIELD", "biz_no", null, null, "+1", 0));
+        accountingClassService.addFieldLine(clsA.id(), ruleA.id(), new AccountingRuleFieldRequest(
+                "VALUE2", "CONSTANT", null, null, "-尾段", "+1", 1));
+
+        var previewA = accountingClassService.preview(eventId, new com.fmp.accounting.rule.api.EventClassPreviewRequest(
+                List.of(Map.of("biz_no", biz, "amount", "77.00"))));
+        assertThat(previewA.rows()).hasSize(1);
+        assertThat(previewA.rows().get(0).errors()).isEmpty();
+        assertThat(previewA.rows().get(0).voucher().get("VALUE1")).isEqualTo("100-50");
+        assertThat(previewA.rows().get(0).voucher().get("VALUE2")).isEqualTo(biz + "-尾段");
+
+        // 场景二：文本段配 -1 → 失败说明与运行期同文；失败半径与运行期一致——
+        // 任一段失败整份草稿为空（单行数值 -1 的取反值一致性由 RulePreviewParityIT 覆盖）
+        Long sourceB = createSource("v_tgt_pay_order");
+        Long eventB = createPositiveEvent(sourceB, "预览文本取反事件");
+        Long templateB = createTemplate();
+        AccountingClassResponse clsB = accountingClassService.create(new AccountingClassCreateRequest(
+                clsCode(), "文本取反分类", null, eventB, firstSubEvent(eventB), templateB, null,
+                LocalDate.of(2026, 1, 1), null, requestId()));
+        AccountingRuleResponse ruleB = accountingClassService.addRule(clsB.id(), new AccountingRuleRequest(
+                ruleCode(), "文本取反分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
+        accountingClassService.addFieldLine(clsB.id(), ruleB.id(), new AccountingRuleFieldRequest(
+                "VALUE1", "SOURCE_FIELD", "amount", null, null, "-1", 0));
+        String bizB = bizNo();
+        accountingClassService.addFieldLine(clsB.id(), ruleB.id(), new AccountingRuleFieldRequest(
+                "VALUE2", "SOURCE_FIELD", "biz_no", null, null, "-1", 0));
+
+        var previewB = accountingClassService.preview(eventB, new com.fmp.accounting.rule.api.EventClassPreviewRequest(
+                List.of(Map.of("biz_no", bizB, "amount", "77.00"))));
+        assertThat(previewB.rows()).hasSize(1);
+        // 运行期（ForwardProcessor.computeFields）对文本段 -1 确定性失败，失败说明同文
+        assertThat(previewB.rows().get(0).errors())
+                .containsExactly("数值字段取值非数字（字段 VALUE2，值 " + bizB + "）");
+        // 失败半径同运行期 ValueOutcome(null)：该规则不产出任何草稿值
+        assertThat(previewB.rows().get(0).voucher()).isEmpty();
+    }
+
     // ===== 分类规则与取值行只读查询（P4-03FE 联调契约补充） =====
 
     @Test

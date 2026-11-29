@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.service;
 
+import com.fmp.accounting.masterdata.api.VoucherTemplateFieldResponse;
 import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.masterdata.service.VoucherTemplateService;
 import com.fmp.accounting.rule.api.AccountingClassCreateRequest;
@@ -493,7 +494,7 @@ public class AccountingClassService {
         requireEditable(accountingClass);
         requireRule(classId, ruleId);
         requireFieldLine(ruleId, fieldId);
-        ruleFieldMapper.deleteById(fieldId);
+        ruleFieldMapper.deleteById(fieldId, ruleId);
     }
 
     // ===== 冻结前校验（分类维度；事件级校验在 AccountingEventService 聚合） =====
@@ -501,7 +502,7 @@ public class AccountingClassService {
     /**
      * 分类冻结前校验明细（收集式，空 = 通过）：至少一条非停用规则；凭证表全部必输字段均有
      * 取值逻辑（该分类全部非停用规则取值行并集覆盖，概要设计 §5.3「凭证表必输字段均有取值
-     * 逻辑方可冻结」）；取值行映射引用有效。
+     * 逻辑方可冻结」）；取值行映射引用有效；数值凭证字段只能配一行取值（ADR-0008 配套守卫）。
      */
     @Transactional(readOnly = true)
     public List<String> validateForFreeze(AccountingClass accountingClass) {
@@ -513,10 +514,12 @@ public class AccountingClassService {
             errors.add("会计分类至少需要一条非停用规则（一行分录）：" + accountingClass.code());
             return errors;
         }
+        var templateFields = voucherTemplateService.listFields(accountingClass.voucherTemplateId());
         // 必输覆盖：凭证表必输字段 ∈ 取值行并集（非停用规则）
         Set<String> covered = new HashSet<>();
         for (AccountingRule rule : rules) {
-            for (AccountingRuleField field : ruleFieldMapper.selectByRuleId(rule.id())) {
+            List<AccountingRuleField> fields = ruleFieldMapper.selectByRuleId(rule.id());
+            for (AccountingRuleField field : fields) {
                 covered.add(field.voucherFieldCode());
                 if (AccountingRuleField.METHOD_MAPPING.equals(field.valueMethod())
                         && (field.mappingDefId() == null
@@ -526,8 +529,8 @@ public class AccountingClassService {
                             + ", mappingDefId=" + field.mappingDefId());
                 }
             }
+            validateNumericFieldLines(accountingClass, rule, fields, templateFields, errors);
         }
-        var templateFields = voucherTemplateService.listFields(accountingClass.voucherTemplateId());
         for (var templateField : templateFields) {
             if (Boolean.TRUE.equals(templateField.required()) && !covered.contains(templateField.fieldCode())) {
                 errors.add("凭证表必输字段缺少取值逻辑：" + templateField.fieldCode()
@@ -535,6 +538,36 @@ public class AccountingClassService {
             }
         }
         return errors;
+    }
+
+    /**
+     * 数值凭证字段单行守卫（ADR-0008「配套守卫」，概要设计 §5.3）：NUMBER/DECIMAL 类型的凭证字段
+     * 配置多于一行取值即拒绝冻结——运行期同字段多段按 concat_order 升序「字符串拼接」合并
+     * （accounting.ForwardProcessor.computeFields），数值字段多行会拼出 "100200" 类错误金额，
+     * 必须在冻结处拦截，使运行期不存在该形态。
+     */
+    private void validateNumericFieldLines(AccountingClass accountingClass, AccountingRule rule,
+                                           List<AccountingRuleField> fields,
+                                           List<VoucherTemplateFieldResponse> templateFields,
+                                           List<String> errors) {
+        Map<String, Long> lineCounts = new LinkedHashMap<>();
+        for (AccountingRuleField field : fields) {
+            lineCounts.merge(field.voucherFieldCode(), 1L, Long::sum);
+        }
+        for (Map.Entry<String, Long> lineCount : lineCounts.entrySet()) {
+            if (lineCount.getValue() <= 1) {
+                continue;
+            }
+            boolean numeric = templateFields.stream().anyMatch(tf -> tf.fieldCode().equals(lineCount.getKey())
+                    && ("NUMBER".equals(tf.fieldType()) || "DECIMAL".equals(tf.fieldType())));
+            if (numeric) {
+                errors.add("数值凭证字段[" + lineCount.getKey() + "]配置了 " + lineCount.getValue()
+                        + " 行取值，须为 1 行（多行运行期将按字符串拼接产生错误金额）"
+                        + "[RULE_ACCOUNTING_RULE_FIELD_NUMERIC_MULTI_LINE]：class=" + accountingClass.code()
+                        + ", rule=" + rule.code() + ", field=" + lineCount.getKey()
+                        + ", rows=" + lineCount.getValue());
+            }
+        }
     }
 
     /** 分类级 /validate 端点 */
@@ -620,7 +653,7 @@ public class AccountingClassService {
                         errors.add("规则条件求值失败：" + rule.code() + " - " + e.getMessage());
                         continue;
                     }
-                    voucher.putAll(buildVoucherDraft(hit, rule, row, errors));
+                    voucher.putAll(buildVoucherDraft(rule, row, errors));
                 }
             }
             previews.add(new EventClassPreviewResponse.RowPreview(rowKeys.get(r), voucher, errors));
@@ -662,7 +695,7 @@ public class AccountingClassService {
                     errors.add("规则条件求值失败：" + rule.code() + " - " + e.getMessage());
                     continue;
                 }
-                vouchers.add(buildVoucherDraft(accountingClass, rule, row, errors));
+                vouchers.add(buildVoucherDraft(rule, row, errors));
             }
         }
         return new ClassPreviewResponse(sample.columns(), rows.size(), vouchers, errors);
@@ -702,10 +735,17 @@ public class AccountingClassService {
     }
 
     /**
-     * 单规则凭证草稿：取值行按凭证字段分组 → 拼接段按 concat_order 升序拼接 → 符号取反。
+     * 单规则凭证草稿：取值行按凭证字段分组 → 拼接段按 concat_order 升序拼接 → 符号逐段取反。
      * MAPPING 取值经 MappingExecutor（映射行由 MappingDefService 加载，预览期来自当前配置）。
+     *
+     * <p>符号取反语义与失败半径均与运行期 {@code accounting.ForwardProcessor.computeFields}
+     * 保持一致：symbol=-1 逐段取反（对能解析为数字的段取相反数），任一段取值/取反失败 →
+     * 整份草稿为空并记录错误（与运行期 ValueOutcome(null)、规则不产出任何值同口径）——
+     * ADR-0008「配套守卫」。rule 模块不依赖 accounting（ArchUnit），此处为运行期规则的
+     * 镜像实现，改一处须同步另一处。已知分歧（不在本工单处理范围）：来源列为空白字符串时
+     * 预览视为取值成功、运行期按失败处理（computeFields 对 null/blank 均失败）。
      */
-    private Map<String, String> buildVoucherDraft(AccountingClass accountingClass, AccountingRule rule,
+    private Map<String, String> buildVoucherDraft(AccountingRule rule,
                                                   Map<String, Object> row, List<String> errors) {
         Map<String, String> voucher = new LinkedHashMap<>();
         Map<String, List<AccountingRuleField>> byField = new LinkedHashMap<>();
@@ -726,6 +766,7 @@ public class AccountingClassService {
                         if (value == null) {
                             errors.add("来源列值为空：rule=" + rule.code() + ", field="
                                     + segment.voucherFieldCode() + ", source=" + segment.sourceField());
+                            return new LinkedHashMap<>();
                         }
                     }
                     case AccountingRuleField.METHOD_MAPPING -> {
@@ -733,7 +774,7 @@ public class AccountingClassService {
                                 || mappingDefMapper.selectById(segment.mappingDefId()).isEmpty()) {
                             errors.add("映射引用缺失或无效：rule=" + rule.code() + ", field="
                                     + segment.voucherFieldCode());
-                            continue;
+                            return new LinkedHashMap<>();
                         }
                         // 映射执行走单源实现（预览期来自当前配置行，运行期来自事件级快照，红线第 4 条）
                         List<MappingExecutor.MappingItemSnapshot> items = mappingItemMapper
@@ -746,47 +787,38 @@ public class AccountingClassService {
                         if (result.hasErrors()) {
                             result.errors().forEach(e -> errors.add("映射执行失败：" + rule.code()
                                     + ", field=" + segment.voucherFieldCode() + " - " + e.message()));
-                            continue;
+                            return new LinkedHashMap<>();
                         }
                         value = result.values().get(segment.voucherFieldCode());
                         if (value == null) {
                             errors.add("映射结果缺少目标字段：" + segment.voucherFieldCode()
                                     + "（映射定义 targetField 须与凭证字段编码对应）");
+                            return new LinkedHashMap<>();
                         }
                     }
                     case AccountingRuleField.METHOD_CONSTANT -> value = segment.constantValue();
                     default -> {
                         errors.add("取值方式非法：" + segment.valueMethod());
-                        continue;
+                        return new LinkedHashMap<>();
                     }
                 }
-                if (value != null) {
-                    if (joined.length() > 0) {
-                        joined.append(value);
-                    } else {
-                        joined.append(value);
+                if (value == null) {
+                    continue;
+                }
+                // 符号：-1 逐段取反（语义镜像运行期 ForwardProcessor.computeFields，见方法注释）：
+                // 数值段取相反数，文本段取反确定性失败——失败说明与运行期同文
+                if ("-1".equals(segment.symbol()) && !value.isBlank()) {
+                    try {
+                        value = new java.math.BigDecimal(value).negate().toPlainString();
+                    } catch (NumberFormatException e) {
+                        errors.add("数值字段取值非数字（字段 " + segment.voucherFieldCode()
+                                + "，值 " + value + "）");
+                        return new LinkedHashMap<>();
                     }
                 }
+                joined.append(value);
             }
             String finalValue = joined.length() == 0 ? null : joined.toString();
-            // 符号取反：数值/金额字段 symbol=-1 时取相反数（红冲场景；保持十进制字符串，禁浮点）
-            if (finalValue != null && "-1".equals(segments.get(0).symbol())
-                    && segments.stream().allMatch(f -> "-1".equals(f.symbol()))) {
-                var templateField = voucherTemplateService.listFields(accountingClass.voucherTemplateId())
-                        .stream()
-                        .filter(f -> f.fieldCode().equals(entry.getKey()))
-                        .findFirst();
-                if (templateField.isPresent()
-                        && ("NUMBER".equals(templateField.get().fieldType())
-                        || "DECIMAL".equals(templateField.get().fieldType()))) {
-                    try {
-                        finalValue = new java.math.BigDecimal(finalValue).negate().toPlainString();
-                    } catch (NumberFormatException e) {
-                        errors.add("数值取反失败（值非十进制数字）：field=" + entry.getKey()
-                                + ", value=" + finalValue);
-                    }
-                }
-            }
             voucher.put(entry.getKey(), finalValue);
         }
         return voucher;

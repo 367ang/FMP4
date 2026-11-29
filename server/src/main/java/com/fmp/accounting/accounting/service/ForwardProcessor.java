@@ -279,7 +279,9 @@ public class ForwardProcessor {
                 if (value == null) {
                     value = "";
                 }
-                // 符号：-1 取相反数（数值字段，红线 1 十进制字符串运算）
+                // 符号：-1 逐段取反（数值字段，红线 1 十进制字符串运算）。配置侧预览
+                // （rule.AccountingClassService.buildVoucherDraft）镜像本处的符号取反语义与
+                // 失败半径（任一段失败整规则不产出值，ADR-0008「配套守卫」），改一处须同步另一处。
                 String symbol = (String) field.get("symbol");
                 if (SYMBOL_NEGATE.equals(symbol) && !value.isBlank()) {
                     try {
