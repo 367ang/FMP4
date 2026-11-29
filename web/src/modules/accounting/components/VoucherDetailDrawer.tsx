@@ -8,6 +8,8 @@ import { ApiError, httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
 import AmountText from '@/components/AmountText';
 import StatusTag from '@/components/StatusTag';
+import { useExport } from '@/components/export/useExport';
+import type { components } from '@/api/schema.d.ts';
 import { useSession } from '@/app/session/session-context';
 
 /**
@@ -17,7 +19,11 @@ import { useSession } from '@/app/session/session-context';
  * 分录明细（科目快照/借贷方向/金额十进制字符串右对齐，红冲行负数红字由 AmountText 承载）。
  * 复核操作仅手工凭证 PENDING 可用：复核通过走 ConfirmDangerModal（影响范围=生效进汇总投影）、
  * 驳回带必填原因；系统凭证 NOT_REQUIRED 不展示复核入口。
+ * 导出分录（P5-06）：单张凭证分录 xlsx 下载，失败经 ErrorAlert 展示 traceId。
  */
+type VoucherDetail = components['schemas']['VoucherDetailResponse'];
+type VoucherEntry = components['schemas']['VoucherEntryResponse'];
+
 function VoucherDetailDrawer({
   voucherId,
   onClose,
@@ -35,25 +41,30 @@ function VoucherDetailDrawer({
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectForm] = Form.useForm<{ reason: string }>();
   const [messageApi, messageContextHolder] = message.useMessage();
+  const { exporting: exportingEntries, error: exportError, exportFile, clearError: clearExportError } = useExport();
 
   const detailQuery = useQuery({
     queryKey: ['voucherDetail', voucherId, 'voucher-list'],
-    queryFn: () => httpClient.get<Record<string, unknown>>(`/api/v1/vouchers/${voucherId}`),
+    queryFn: () => httpClient.get<VoucherDetail>(`/api/v1/vouchers/${voucherId}`),
     enabled: voucherId != null,
   });
   const entriesQuery = useQuery({
     queryKey: ['voucherEntries', voucherId, 'voucher-list'],
-    queryFn: () => httpClient.get<Record<string, unknown>[]>(`/api/v1/vouchers/${voucherId}/entries`),
+    queryFn: () => httpClient.get<VoucherEntry[]>(`/api/v1/vouchers/${voucherId}/entries`),
     enabled: voucherId != null,
   });
 
   const detail = detailQuery.data;
-  const str = (key: string) => (detail?.[key] == null ? undefined : String(detail[key]));
-  const sourceType = str('sourceType');
-  const reviewStatus = str('reviewStatus');
-  const originalVoucherId = detail?.originalVoucherId == null ? undefined : Number(detail.originalVoucherId);
-  const originalVoucherNo = str('originalVoucherNo');
-  const reversalVoucherNo = str('reversalVoucherNo');
+  const sourceType = detail?.sourceType ?? undefined;
+  const reviewStatus = detail?.reviewStatus ?? undefined;
+  const originalVoucherId = detail?.originalVoucherId ?? undefined;
+  const originalVoucherNo = detail?.originalVoucherNo ?? undefined;
+  const reversalVoucherNo = detail?.reversalVoucherNo ?? undefined;
+  // 分录导出：单张凭证 xlsx（失败由 ErrorAlert 展示统一错误体与 traceId）
+  const handleExportEntries = () => {
+    if (voucherId == null) return;
+    void exportFile(`/api/v1/vouchers/${voucherId}/entries/export`, `凭证明细_${voucherId}.xlsx`);
+  };
   // 复核操作仅手工凭证待复核可用；系统凭证 NOT_REQUIRED 不展示（任务包 11/12）
   const canReview = sourceType === 'MANUAL' && reviewStatus === 'PENDING';
 
@@ -79,7 +90,7 @@ function VoucherDetailDrawer({
 
   return (
     <Drawer
-      title={detail ? `凭证明细 · ${str('voucherNo') ?? ''}` : '凭证明细'}
+      title={detail ? `凭证明细 · ${detail.voucherNo ?? ''}` : '凭证明细'}
       open={voucherId != null}
       onClose={onClose}
       width={880}
@@ -98,6 +109,18 @@ function VoucherDetailDrawer({
           />
         </div>
       )}
+      {exportError && (
+        <div style={{ marginBottom: 12 }}>
+          <ErrorAlert
+            code={exportError.code}
+            message={exportError.message}
+            details={exportError.details ?? undefined}
+            traceId={exportError.traceId ?? undefined}
+            closable
+            onClose={clearExportError}
+          />
+        </div>
+      )}
       {detail && (
         <>
           <Descriptions
@@ -105,22 +128,22 @@ function VoucherDetailDrawer({
             column={3}
             bordered
             items={[
-              { key: 'no', label: '凭证号', children: str('voucherNo') ?? '—' },
-              { key: 'date', label: '会计日期', children: str('accountingDate') ?? '—' },
-              { key: 'family', label: '凭证族', children: str('voucherFamily') ?? '—' },
+              { key: 'no', label: '凭证号', children: detail.voucherNo ?? '—' },
+              { key: 'date', label: '会计日期', children: detail.accountingDate ?? '—' },
+              { key: 'family', label: '凭证族', children: detail.voucherFamily ?? '—' },
               { key: 'source', label: '来源', children: <StatusTag status={sourceType ?? ''} /> },
-              { key: 'kind', label: '种类', children: <StatusTag status={str('entryKind') ?? ''} /> },
-              { key: 'summary', label: '摘要', children: str('summary') ?? '—' },
+              { key: 'kind', label: '种类', children: <StatusTag status={detail.entryKind ?? ''} /> },
+              { key: 'summary', label: '摘要', children: detail.summary ?? '—' },
               {
                 key: 'review',
                 label: '复核状态',
                 children: <StatusTag status={reviewStatus ?? ''} kind="review" />,
               },
-              { key: 'effective', label: '生效状态', children: <StatusTag status={str('effectiveStatus') ?? ''} /> },
+              { key: 'effective', label: '生效状态', children: <StatusTag status={detail.effectiveStatus ?? ''} /> },
               {
                 key: 'reversal',
                 label: '冲销状态',
-                children: <StatusTag status={str('reversalStatus') ?? ''} kind="reversal" />,
+                children: <StatusTag status={detail.reversalStatus ?? ''} kind="reversal" />,
               },
             ]}
           />
@@ -146,9 +169,14 @@ function VoucherDetailDrawer({
               }
             />
           )}
-          <Typography.Title level={5} style={{ margin: '16px 0 8px', fontSize: 14 }}>
-            分录明细
-          </Typography.Title>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '16px 0 8px' }}>
+            <Typography.Title level={5} style={{ margin: 0, fontSize: 14 }}>
+              分录明细
+            </Typography.Title>
+            <Button size="small" loading={exportingEntries} onClick={handleExportEntries}>
+              导出分录
+            </Button>
+          </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }} data-testid="voucher-entries">
             <thead>
               <tr>
@@ -166,15 +194,15 @@ function VoucherDetailDrawer({
               {entries.map((row, index) => (
                 <tr key={String(row.lineNo ?? index)}>
                   <td style={{ padding: '6px 8px' }}>{String(row.lineNo ?? index + 1)}</td>
-                  <td style={{ padding: '6px 8px' }}>{String(row.subjectCode ?? '—')}</td>
-                  <td style={{ padding: '6px 8px' }}>{String(row.subjectName ?? '—')}</td>
+                  <td style={{ padding: '6px 8px' }}>{row.subjectCode ?? '—'}</td>
+                  <td style={{ padding: '6px 8px' }}>{row.subjectName ?? '—'}</td>
                   <td style={{ padding: '6px 8px' }}>
-                    <Tag style={{ borderRadius: 999 }}>{String(row.direction) === 'DEBIT' ? '借' : '贷'}</Tag>
+                    <Tag style={{ borderRadius: 999 }}>{row.direction === 'DEBIT' ? '借' : '贷'}</Tag>
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <AmountText value={String(row.amount ?? '')} />
+                    <AmountText value={row.amount ?? ''} />
                   </td>
-                  <td style={{ padding: '6px 8px' }}>{String(row.currency ?? '—')}</td>
+                  <td style={{ padding: '6px 8px' }}>{row.currency ?? '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -211,7 +239,7 @@ function VoucherDetailDrawer({
       {/* 复核通过：危险确认——影响范围 = 原子生效进汇总投影（ATS-4 通过只一次投影） */}
       <ConfirmDangerModal
         open={approveOpen}
-        title={detail ? `确认复核通过凭证「${str('voucherNo') ?? ''}」？` : ''}
+        title={detail ? `确认复核通过凭证「${detail.voucherNo ?? ''}」？` : ''}
         impact={
           <>
             <ul style={{ margin: 0, paddingLeft: 20 }}>

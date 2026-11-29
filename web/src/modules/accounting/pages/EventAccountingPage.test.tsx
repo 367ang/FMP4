@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import EventAccountingPage from './EventAccountingPage';
@@ -69,6 +69,54 @@ beforeEach(() => {
     if (path === '/api/v1/accounting-events/2/records/301') return Promise.resolve(recordDetail);
     if (path === '/api/v1/batch-jobs/33') return Promise.resolve({ id: 33, jobType: 'ACCOUNTING', status: 'SUCCEEDED', retryCount: 0 });
     return Promise.reject(new Error(`未预期的请求 ${path}`));
+  });
+});
+
+describe('EventAccountingPage 导出（P5-06）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function stubDownloadFetch(fetchMock: ReturnType<typeof vi.fn>) {
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    (URL as unknown as Record<string, unknown>).createObjectURL = vi.fn(() => 'blob:mock');
+    (URL as unknown as Record<string, unknown>).revokeObjectURL = vi.fn();
+  }
+
+  it('导出按钮触发下载且参数与当前筛选一致', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob(['x']), { headers: { 'Content-Type': 'application/octet-stream' } }),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage('/accounting/event-accounting?eventId=2&dateFrom=2026-11-01&dateTo=2026-11-30');
+    await screen.findByText('P20261101001');
+
+    await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain('/api/v1/accounting-events/2/records/export?');
+    expect(url).toContain('dateFrom=2026-11-01');
+    expect(url).toContain('dateTo=2026-11-30');
+  });
+
+  it('导出失败展示统一错误体（含 traceId）', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ code: 'ACC_EXPORT_TOO_LARGE', message: '导出行数超过上限', traceId: 'trace-8' }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('P20261101001');
+
+    await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+    expect(await screen.findByText('ACC_EXPORT_TOO_LARGE')).toBeInTheDocument();
+    expect(screen.getByText(/trace-8/)).toBeInTheDocument();
   });
 });
 

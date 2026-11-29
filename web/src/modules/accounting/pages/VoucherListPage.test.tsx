@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { SessionContext } from '@/app/session/session-context';
 import type { SessionContextValue } from '@/app/session/session-context';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import VoucherListPage from './VoucherListPage';
@@ -209,6 +209,74 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
         query: expect.objectContaining({ voucherNo: 'MAN-2026' }),
       }),
     );
+  });
+});
+
+describe('VoucherListPage 导出（P5-06）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function stubDownloadFetch(fetchMock: ReturnType<typeof vi.fn>) {
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    (URL as unknown as Record<string, unknown>).createObjectURL = vi.fn(() => 'blob:mock');
+    (URL as unknown as Record<string, unknown>).revokeObjectURL = vi.fn();
+  }
+
+  it('导出按钮触发下载且参数与当前筛选一致', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob(['x']), { headers: { 'Content-Type': 'application/octet-stream' } }),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage('/accounting/vouchers?voucherNo=MAN-2026&dateFrom=2026-11-01&dateTo=2026-11-30');
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain('/api/v1/vouchers/export?');
+    expect(url).toContain('voucherNo=MAN-2026');
+    expect(url).toContain('dateFrom=2026-11-01');
+    expect(url).toContain('dateTo=2026-11-30');
+  });
+
+  it('导出失败展示统一错误体（含 traceId）', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ code: 'POST_EXPORT_TOO_LARGE', message: '导出行数超过上限', traceId: 'trace-9' }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+    expect(await screen.findByText('POST_EXPORT_TOO_LARGE')).toBeInTheDocument();
+    expect(screen.getByText(/trace-9/)).toBeInTheDocument();
+  });
+
+  it('明细抽屉导出分录触发单张凭证导出', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob(['x']), { headers: { 'Content-Type': 'application/octet-stream' } }),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getAllByRole('button', { name: '分录明细' })[0]);
+    const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
+    await within(drawer).findByText('凭证明细 · MAN-20261101-0001');
+    await user.click(within(drawer).getByRole('button', { name: '导出分录' }));
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain('/api/v1/vouchers/11/entries/export');
   });
 });
 
