@@ -51,6 +51,7 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   // —— 生效态（effective_status）——
   INACTIVE: { label: '未生效' },
   EFFECTIVE: { label: '已生效', color: 'success' },
+  ROLLED_BACK: { label: '已回滚', color: 'default' },
   // —— 冲销状态（reversal_status）：红冲/回滚用中性灰（§7 非错误态不着红）——
   'reversal:NONE': { label: '—' },
   'reversal:REVERSED': { label: '已红冲' },

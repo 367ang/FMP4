@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Descriptions, Drawer, Spin, Table, Tag, Typography } from 'antd';
+import { Descriptions, Drawer, Spin, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 
 import { httpClient } from '@/api/client';
@@ -159,15 +159,13 @@ function EventRecordDrawer({
   );
 }
 
-/** 批次运行态展示（批次 ID + BatchRuntime status） */
+/** 批次运行态展示（批次 ID + BatchRuntime status，状态走全局字典 StatusTag） */
 function Space2({ batchId, batchStatus }: { batchId: number; batchStatus?: string }) {
   return (
     <span>
       #{batchId}
       {batchStatus && (
-        <Tag style={{ marginLeft: 6, borderRadius: 999 }} color={batchStatus === 'SUCCEEDED' ? 'success' : batchStatus === 'FAILED' ? 'error' : 'processing'}>
-          {batchStatus}
-        </Tag>
+        <StatusTag status={batchStatus} />
       )}
     </span>
   );
