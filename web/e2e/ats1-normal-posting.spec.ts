@@ -173,8 +173,9 @@ test.describe('ATS-1 正常入账', () => {
 
   test('科目余额表：1002/2202 当月发生 1,000、期末方向正确且勾稽恒等式成立', async ({ page }) => {
     await loginViaUi(page);
-    // 月维度 2026-01（黄金样本凭证会计日期所在月）；级别默认三级
-    await page.goto('/reports/subject-balances?dimension=MONTH&monthFrom=2026-01&monthTo=2026-01');
+    // 月维度 = 凭证会计日期所在月（黄金样本凭证日期 = trans_date 所在月，与目标归期常量解耦）；级别默认三级
+    const voucherMonth = voucherDate.slice(0, 7);
+    await page.goto('/reports/subject-balances?dimension=MONTH&monthFrom=' + voucherMonth + '&monthTo=' + voucherMonth);
     await expect(page.getByRole('heading', { name: '科目余额表' })).toBeVisible();
 
     // 共享库会累积多次运行的数据：行按科目编码精确定位，发生额用 ≥ 断言
