@@ -181,3 +181,65 @@ describe('SubjectBalancePage 科目余额表页', () => {
         expect(fetchUrls().some((u) => u.includes('page=2') && u.includes('pageSize=2'))).toBe(true);
     }, 60000);
 });
+
+describe('SubjectBalancePage 导出（工单 04）', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    /** 列表请求返回 JSON 分页体、导出请求按 stub 的导出响应返回 */
+    function stubFetch(exportResponse: () => Response) {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) =>
+                String(input).includes('/export') ? exportResponse() : jsonResponse(pageBody([balanceRow()]))),
+        );
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        (URL as unknown as Record<string, unknown>).createObjectURL = vi.fn(() => 'blob:mock');
+        (URL as unknown as Record<string, unknown>).revokeObjectURL = vi.fn();
+    }
+
+    function exportUrl(): string | undefined {
+        return ((fetch as Mock).mock.calls.map((call) => String(call[0]))).find((u) => u.includes('/export'));
+    }
+
+    it('导出按钮触发下载且参数与当前筛选一致（不含分页）', async () => {
+        stubFetch(
+            () => new Response(new Blob(['x']), { headers: { 'Content-Type': 'application/octet-stream' } }),
+        );
+        const user = userEvent.setup();
+        renderPage('/reports/subject-balances?dimension=MONTH&monthFrom=2026-01&monthTo=2026-02&level=2&subjectCode=1002&currency=CNY');
+        await screen.findAllByText('1002', {}, { timeout: 10000 });
+
+        await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+        await vi.waitFor(() => expect(exportUrl()).toBeDefined());
+        const url = exportUrl() as string;
+        expect(url).toContain('/api/v1/reports/subject-balances/export?');
+        expect(url).toContain('dimension=MONTH');
+        expect(url).toContain('from=2026-01');
+        expect(url).toContain('to=2026-02');
+        expect(url).toContain('level=2');
+        expect(url).toContain('subjectCode=1002');
+        expect(url).toContain('currency=CNY');
+        expect(url).not.toContain('page=');
+        expect(url).not.toContain('pageSize=');
+    }, 60000);
+
+    it('导出失败展示统一错误体（含 traceId）', async () => {
+        stubFetch(
+            () =>
+                new Response(
+                    JSON.stringify({ code: 'REPORT_EXPORT_TOO_LARGE', message: '导出行数超过上限', traceId: 'trace-7' }),
+                    { status: 422, headers: { 'Content-Type': 'application/json' } },
+                ),
+        );
+        const user = userEvent.setup();
+        renderPage();
+        await screen.findAllByText('1002', {}, { timeout: 10000 });
+
+        await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+        expect(await screen.findByText('REPORT_EXPORT_TOO_LARGE')).toBeInTheDocument();
+        expect(screen.getByText(/trace-7/)).toBeInTheDocument();
+    }, 60000);
+});
