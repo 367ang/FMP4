@@ -1,5 +1,6 @@
 package com.fmp.accounting.rule.service;
 
+import com.fmp.accounting.masterdata.api.VoucherTemplateFieldResponse;
 import com.fmp.accounting.masterdata.service.ValueSetReadService;
 import com.fmp.accounting.masterdata.service.VoucherTemplateService;
 import com.fmp.accounting.rule.api.AccountingClassCreateRequest;
@@ -547,7 +548,7 @@ public class AccountingClassService {
      */
     private void validateNumericFieldLines(AccountingClass accountingClass, AccountingRule rule,
                                            List<AccountingRuleField> fields,
-                                           List<com.fmp.accounting.masterdata.api.VoucherTemplateFieldResponse> templateFields,
+                                           List<VoucherTemplateFieldResponse> templateFields,
                                            List<String> errors) {
         Map<String, Long> lineCounts = new LinkedHashMap<>();
         for (AccountingRuleField field : fields) {
@@ -737,10 +738,12 @@ public class AccountingClassService {
      * 单规则凭证草稿：取值行按凭证字段分组 → 拼接段按 concat_order 升序拼接 → 符号逐段取反。
      * MAPPING 取值经 MappingExecutor（映射行由 MappingDefService 加载，预览期来自当前配置）。
      *
-     * <p>符号语义必须与运行期 {@code accounting.ForwardProcessor.computeFields} 保持一致：
-     * symbol=-1 逐段取反（对能解析为数字的段取相反数），非数字文本段确定性失败——预览通过
-     * 即代表运行结果（ADR-0008「配套守卫」）。rule 模块不依赖 accounting（ArchUnit），
-     * 此处为运行期规则的镜像实现，改一处须同步另一处。
+     * <p>符号取反语义与失败半径均与运行期 {@code accounting.ForwardProcessor.computeFields}
+     * 保持一致：symbol=-1 逐段取反（对能解析为数字的段取相反数），任一段取值/取反失败 →
+     * 整份草稿为空并记录错误（与运行期 ValueOutcome(null)、规则不产出任何值同口径）——
+     * ADR-0008「配套守卫」。rule 模块不依赖 accounting（ArchUnit），此处为运行期规则的
+     * 镜像实现，改一处须同步另一处。已知分歧（不在本工单处理范围）：来源列为空白字符串时
+     * 预览视为取值成功、运行期按失败处理（computeFields 对 null/blank 均失败）。
      */
     private Map<String, String> buildVoucherDraft(AccountingRule rule,
                                                   Map<String, Object> row, List<String> errors) {
@@ -751,7 +754,6 @@ public class AccountingClassService {
         }
         for (Map.Entry<String, List<AccountingRuleField>> entry : byField.entrySet()) {
             StringBuilder joined = new StringBuilder();
-            boolean failed = false;
             List<AccountingRuleField> segments = entry.getValue().stream()
                     .sorted(java.util.Comparator.comparingInt(f -> f.concatOrder() == null ? 0 : f.concatOrder()))
                     .toList();
@@ -764,6 +766,7 @@ public class AccountingClassService {
                         if (value == null) {
                             errors.add("来源列值为空：rule=" + rule.code() + ", field="
                                     + segment.voucherFieldCode() + ", source=" + segment.sourceField());
+                            return new LinkedHashMap<>();
                         }
                     }
                     case AccountingRuleField.METHOD_MAPPING -> {
@@ -771,7 +774,7 @@ public class AccountingClassService {
                                 || mappingDefMapper.selectById(segment.mappingDefId()).isEmpty()) {
                             errors.add("映射引用缺失或无效：rule=" + rule.code() + ", field="
                                     + segment.voucherFieldCode());
-                            continue;
+                            return new LinkedHashMap<>();
                         }
                         // 映射执行走单源实现（预览期来自当前配置行，运行期来自事件级快照，红线第 4 条）
                         List<MappingExecutor.MappingItemSnapshot> items = mappingItemMapper
@@ -784,40 +787,36 @@ public class AccountingClassService {
                         if (result.hasErrors()) {
                             result.errors().forEach(e -> errors.add("映射执行失败：" + rule.code()
                                     + ", field=" + segment.voucherFieldCode() + " - " + e.message()));
-                            continue;
+                            return new LinkedHashMap<>();
                         }
                         value = result.values().get(segment.voucherFieldCode());
                         if (value == null) {
                             errors.add("映射结果缺少目标字段：" + segment.voucherFieldCode()
                                     + "（映射定义 targetField 须与凭证字段编码对应）");
+                            return new LinkedHashMap<>();
                         }
                     }
                     case AccountingRuleField.METHOD_CONSTANT -> value = segment.constantValue();
                     default -> {
                         errors.add("取值方式非法：" + segment.valueMethod());
-                        continue;
+                        return new LinkedHashMap<>();
                     }
                 }
                 if (value == null) {
                     continue;
                 }
                 // 符号：-1 逐段取反（语义镜像运行期 ForwardProcessor.computeFields，见方法注释）：
-                // 数值段取相反数，文本段取反确定性失败——失败说明与运行期同文，
-                // 失败段不产出该字段值（与运行期失败不落值同口径）
+                // 数值段取相反数，文本段取反确定性失败——失败说明与运行期同文
                 if ("-1".equals(segment.symbol()) && !value.isBlank()) {
                     try {
                         value = new java.math.BigDecimal(value).negate().toPlainString();
                     } catch (NumberFormatException e) {
                         errors.add("数值字段取值非数字（字段 " + segment.voucherFieldCode()
                                 + "，值 " + value + "）");
-                        failed = true;
-                        continue;
+                        return new LinkedHashMap<>();
                     }
                 }
                 joined.append(value);
-            }
-            if (failed) {
-                continue;
             }
             String finalValue = joined.length() == 0 ? null : joined.toString();
             voucher.put(entry.getKey(), finalValue);

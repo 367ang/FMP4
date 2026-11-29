@@ -426,7 +426,8 @@ class AccountingClassServiceIT {
         assertThat(previewA.rows().get(0).voucher().get("VALUE1")).isEqualTo("100-50");
         assertThat(previewA.rows().get(0).voucher().get("VALUE2")).isEqualTo(biz + "-尾段");
 
-        // 场景二：单行数值 -1 整体取反；文本段配 -1 → 失败说明与运行期同文
+        // 场景二：文本段配 -1 → 失败说明与运行期同文；失败半径与运行期一致——
+        // 任一段失败整份草稿为空（单行数值 -1 的取反值一致性由 RulePreviewParityIT 覆盖）
         Long sourceB = createSource("v_tgt_pay_order");
         Long eventB = createPositiveEvent(sourceB, "预览文本取反事件");
         Long templateB = createTemplate();
@@ -444,11 +445,11 @@ class AccountingClassServiceIT {
         var previewB = accountingClassService.preview(eventB, new com.fmp.accounting.rule.api.EventClassPreviewRequest(
                 List.of(Map.of("biz_no", bizB, "amount", "77.00"))));
         assertThat(previewB.rows()).hasSize(1);
-        assertThat(previewB.rows().get(0).voucher().get("VALUE1")).isEqualTo("-77.00");
         // 运行期（ForwardProcessor.computeFields）对文本段 -1 确定性失败，失败说明同文
         assertThat(previewB.rows().get(0).errors())
                 .containsExactly("数值字段取值非数字（字段 VALUE2，值 " + bizB + "）");
-        assertThat(previewB.rows().get(0).voucher()).doesNotContainKey("VALUE2");
+        // 失败半径同运行期 ValueOutcome(null)：该规则不产出任何草稿值
+        assertThat(previewB.rows().get(0).voucher()).isEmpty();
     }
 
     // ===== 分类规则与取值行只读查询（P4-03FE 联调契约补充） =====

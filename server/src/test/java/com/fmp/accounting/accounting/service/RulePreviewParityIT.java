@@ -176,6 +176,41 @@ class RulePreviewParityIT extends AbstractPostingIT {
                         && e.contains("field=AMOUNT") && e.contains("rows=2"));
     }
 
+    // ------------------------------------------------------------- 失败半径：任一段失败整规则无产出
+
+    @Test
+    void 取值失败半径一致_文本段取反失败_预览草稿空且运行期置GENERATED_ERROR() {
+        // 文本段（SUMMARY ← biz_no）配 symbol=-1：冻结守卫不拦（SUMMARY 非 NUMBER/DECIMAL），
+        // 运行期可走到；预览与运行期失败半径对齐
+        var cfg = buildFailureConfig();
+        String bizNo = "ORD-PARITY-FAIL-" + uuid();
+        long aId = createOrderRecord(bizNo);
+
+        // 预览：任一段失败 → 整份草稿为空 + 错误说明与运行期同文
+        var preview = accountingClassService.preview(cfg.eventId(),
+                new com.fmp.accounting.rule.api.EventClassPreviewRequest(
+                        List.of(Map.of("biz_no", bizNo, "amount", "100.00"))));
+        assertThat(preview.rows()).hasSize(1);
+        assertThat(preview.rows().get(0).errors())
+                .containsExactly("数值字段取值非数字（字段 SUMMARY，值 " + bizNo + "）");
+        assertThat(preview.rows().get(0).voucher()).isEmpty();
+
+        // 运行期：同一配置（冻结快照）处理同一记录 → GENERATED_ERROR，不写凭证与投影
+        long batchId = batchService.create(new AccountingBatchCreateRequest(
+                cfg.eventReleaseId(), cfg.sourceReleaseId(), cfg.eventId(),
+                TEST_DATE, TEST_DATE, false, "parity-fail-" + uuid(), OPERATOR)).batchId();
+        batchWorker.tick();
+        Map<String, Object> record = jdbc.queryForMap(
+                "SELECT accounting_status, remark FROM target_record WHERE id = ?", aId);
+        assertThat(record.get("accounting_status")).isEqualTo("GENERATED_ERROR");
+        assertThat(record.get("remark").toString())
+                .contains("数值字段取值非数字（字段 SUMMARY，值 " + bizNo + "）");
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM voucher WHERE target_record_id = ?", Integer.class, aId)).isZero();
+        assertThat(projectionService.verifyIntegrity()).isEmpty();
+        assertThat(attemptStatus(batchId, "FAILED")).isEqualTo(1);
+    }
+
     // ------------------------------------------------------------- 夹具
 
     /** parity 配置句柄：分类/事件/两级发布快照（来源冻结 + 事件级冻结） */
@@ -242,6 +277,53 @@ class RulePreviewParityIT extends AbstractPostingIT {
         long sourceReleaseId = eventSourceService.freeze(source.id(), OPERATOR).releaseId();
         ReleaseResponse frozen = accountingEventService.freeze(event.id(), OPERATOR);
         return new ParityConfig(classId, event.id(), sourceReleaseId, frozen.releaseId());
+    }
+
+    /** 失败半径配置句柄 */
+    private record FailureConfig(long eventId, long sourceReleaseId, long eventReleaseId) {
+    }
+
+    /**
+     * 失败半径夹具：单规则，SUMMARY（文本段 ← biz_no）配 symbol=-1——运行期文本段取反
+     * 确定性失败且冻结守卫不拦（非数值字段），预览与运行期均可真实走到该失败路径。
+     */
+    private FailureConfig buildFailureConfig() {
+        EventSourceResponse source = eventSourceService.create(new EventSourceCreateRequest(
+                esCode(), "来源-失败半径", null, EventSource.MODE_TARGET_TABLE, "PAY_ORDER",
+                "v_tgt_pay_order", null, null, requestId()));
+        AccountingEventResponse event = accountingEventService.create(new AccountingEventCreateRequest(
+                evCode(), "失败半径事件", null, source.id(),
+                "trans_date", "accounting_status", "remark", "biz_no",
+                false, null, null, null, LocalDate.of(2026, 1, 1), null, requestId()));
+        accountingEventService.addSubEvent(event.id(), new SubEventCreateRequest(
+                "失败半径子事件", null, "target_id", null, "biz_no", "trans_date", 10));
+        Long templateId = voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                "VT-" + uuid(), "失败半径凭证表", null, LocalDate.of(2026, 1, 1), null, requestId())).id();
+        voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "AMOUNT", "金额", "DECIMAL", true, null, 2, "SUM", false, 10));
+        voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "DIRECTION", "借贷方向", "CHAR", true, 4, null, "NONE", false, 20));
+        voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "SUBJECT", "科目", "CHAR", true, 32, null, "NONE", false, 30));
+        voucherTemplateService.addField(templateId, new VoucherTemplateFieldCreateRequest(
+                "SUMMARY", "摘要", "CHAR", false, 150, null, "NONE", false, 40));
+        Long classId = accountingClassService.create(new AccountingClassCreateRequest(
+                clsCode(), "失败半径分类", null, event.id(),
+                accountingEventService.get(event.id()).subEvents().get(0).id(), templateId, null,
+                LocalDate.of(2026, 1, 1), null, requestId())).id();
+        var rule = accountingClassService.addRule(classId, new AccountingRuleRequest(
+                ruleCode(), "失败半径分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
+        accountingClassService.addFieldLine(classId, rule.id(), new AccountingRuleFieldRequest(
+                "AMOUNT", "SOURCE_FIELD", "amount", null, null, "+1", 0));
+        accountingClassService.addFieldLine(classId, rule.id(), new AccountingRuleFieldRequest(
+                "DIRECTION", "CONSTANT", null, null, "DR", "+1", 0));
+        accountingClassService.addFieldLine(classId, rule.id(), new AccountingRuleFieldRequest(
+                "SUBJECT", "CONSTANT", null, null, "1002", "+1", 0));
+        accountingClassService.addFieldLine(classId, rule.id(), new AccountingRuleFieldRequest(
+                "SUMMARY", "SOURCE_FIELD", "biz_no", null, null, "-1", 0));
+        long sourceReleaseId = eventSourceService.freeze(source.id(), OPERATOR).releaseId();
+        long eventReleaseId = accountingEventService.freeze(event.id(), OPERATOR).releaseId();
+        return new FailureConfig(event.id(), sourceReleaseId, eventReleaseId);
     }
 
     /** 目标记录（PAY_ORDER，amount=100.00，NEW） */
