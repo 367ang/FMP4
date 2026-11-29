@@ -6041,8 +6041,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "批次创建已受理（202 + batchId）",
             "content": {
               "application/json": {
                 "schema": {
@@ -9314,8 +9314,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "批次已受理（PENDING，前端轮询批次状态）",
             "content": {
               "application/json": {
                 "schema": {
@@ -9387,8 +9387,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "重跑已受理（批次已重置回 PENDING）",
             "content": {
               "application/json": {
                 "schema": {
@@ -13429,6 +13429,107 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BatchJobDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batch-jobs/{id}/items": {
+      "get": {
+        "tags": [
+          "batch-jobs"
+        ],
+        "summary": "批次逐条明细分页",
+        "description": "P4 规格「逐条失败原因在批次查询中可见」：按批次分页返回逐条明细（itemKey/status/resultMessage/createdAt/updatedAt，排序 updated_at 倒序、再按 id，不读全量明细）；可选 status 过滤（PENDING/SUCCEEDED/FAILED/SKIPPED，非法值 400）；批次不存在返回 404。分页 page 从 1 起、pageSize 上限 200。",
+        "operationId": "items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseBatchItemResponse"
                 }
               }
             }
@@ -19556,39 +19657,6 @@
           "targetField"
         ]
       },
-      "CreateBatchRequest": {
-        "type": "object",
-        "description": "批次创建命令",
-        "properties": {
-          "jobType": {
-            "type": "string",
-            "description": "任务类型（须有已注册 BatchHandler）",
-            "example": "ACCOUNTING_GENERATION",
-            "maxLength": 64,
-            "minLength": 0
-          },
-          "params": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "批次参数（JSON 文本）",
-            "maxLength": 4096,
-            "minLength": 0
-          },
-          "scheduledJobId": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "来源计划任务 ID（手工发起为空）"
-          }
-        },
-        "required": [
-          "jobType"
-        ]
-      },
       "BatchResponse": {
         "type": "object",
         "description": "批次创建/重跑响应（202 + 批次号，前端轮询状态）",
@@ -19623,6 +19691,39 @@
             "example": 0
           }
         }
+      },
+      "CreateBatchRequest": {
+        "type": "object",
+        "description": "批次创建命令",
+        "properties": {
+          "jobType": {
+            "type": "string",
+            "description": "任务类型（须有已注册 BatchHandler）",
+            "example": "ACCOUNTING_GENERATION",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "批次参数（JSON 文本）",
+            "maxLength": 4096,
+            "minLength": 0
+          },
+          "scheduledJobId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "来源计划任务 ID（手工发起为空）"
+          }
+        },
+        "required": [
+          "jobType"
+        ]
       },
       "LoginRequest": {
         "type": "object",
@@ -22270,6 +22371,13 @@
             "description": "来源计划任务 ID（手工发起为空）",
             "example": 1
           },
+          "errorMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "错误信息摘要（失败/中断原因，正常批次为空）"
+          },
           "startedAt": {
             "type": [
               "string",
@@ -22447,6 +22555,76 @@
             "type": "null",
             "$ref": "#/components/schemas/JobRunResponse",
             "description": "最近一次运行记录（无运行记录为空）"
+          }
+        }
+      },
+      "BatchItemResponse": {
+        "type": "object",
+        "description": "批次逐条明细行",
+        "properties": {
+          "itemKey": {
+            "type": "string",
+            "description": "明细键（同批次内唯一，重跑幂等依据）",
+            "example": "biz-2026-11-29-0003"
+          },
+          "status": {
+            "type": "string",
+            "description": "明细状态：PENDING/SUCCEEDED/FAILED/SKIPPED",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "SKIPPED"
+            ],
+            "example": "FAILED"
+          },
+          "resultMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "单项处理摘要或失败原因（完整展示，空为无）"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "更新时间"
+          }
+        }
+      },
+      "PageResponseBatchItemResponse": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/BatchItemResponse"
+            }
           }
         }
       },

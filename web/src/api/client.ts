@@ -39,6 +39,21 @@ export function toErrorResponse(status: number, body: unknown): ApiError {
     return new ApiError(status, errorBody);
 }
 
+/**
+ * 任意抛出值归一化为 {@link ApiError}：已是 ApiError 原样返回，普通 Error 包装为内部错误。
+ * 仓库共享实现（P5-09b 收敛任务中心第 4 份同构拷贝）：供新代码复用；
+ * 其它模块既有的同构拷贝按「精准修改」原则暂不迁移。
+ */
+export function toApiError(error: unknown): ApiError {
+    if (error instanceof ApiError) {
+        return error;
+    }
+    return new ApiError(0, {
+        code: 'COMMON_INTERNAL_ERROR',
+        message: error instanceof Error ? error.message : String(error),
+    });
+}
+
 /** 解析响应：非 2xx 统一抛 {@link ApiError}；空响应返回 undefined */
 async function parse<T>(response: Response): Promise<T> {
     const text = await response.text();

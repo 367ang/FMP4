@@ -3,6 +3,8 @@ package com.fmp.accounting.job.service;
 import com.fmp.accounting.job.domain.BatchItem;
 import com.fmp.accounting.job.domain.BatchItemStatus;
 import com.fmp.accounting.job.infra.BatchItemMapper;
+import com.fmp.accounting.shared.api.PageRequest;
+import com.fmp.accounting.shared.api.PageResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,5 +101,19 @@ public class BatchItemService {
     @Transactional(propagation = Propagation.REQUIRED)
     public int resetFailedToPending(long batchId) {
         return itemMapper.resetFailedToPending(batchId);
+    }
+
+    /**
+     * 逐条明细分页（工单 09b，批次详情抽屉）：可选 status 过滤、updated_at 倒序，
+     * 分页参数经 {@link JobQuerySupport} 钳制，不读全量明细。
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<BatchItem> pageByBatch(long batchId, BatchItemStatus status, int page, int pageSize) {
+        PageRequest pageRequest = JobQuerySupport.clampPage(page, pageSize);
+        String statusName = status == null ? null : status.name();
+        long total = itemMapper.countByBatchId(batchId, statusName);
+        List<BatchItem> list = itemMapper.selectPageByBatchId(batchId, statusName,
+                pageRequest.getPageSize(), pageRequest.offset());
+        return PageResponse.of(total, pageRequest, list);
     }
 }

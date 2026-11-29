@@ -1,5 +1,6 @@
 package com.fmp.accounting.job.service;
 
+import com.fmp.accounting.job.domain.BatchItemStatus;
 import com.fmp.accounting.job.domain.BatchStatus;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageRequest;
@@ -56,6 +57,19 @@ public final class JobQuerySupport {
         } catch (IllegalArgumentException e) {
             throw BizException.badRequest("COMMON_INVALID_ARGUMENT",
                     "status 取值非法：" + status + "（可选 PENDING/RUNNING/SUCCEEDED/FAILED/INTERRUPTED）");
+        }
+    }
+
+    /** status 文本转 BatchItemStatus 枚举（工单 09b 逐条明细过滤）：空为不过滤，非法值 400 统一错误体。 */
+    public static BatchItemStatus parseItemStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return BatchItemStatus.valueOf(status);
+        } catch (IllegalArgumentException e) {
+            throw BizException.badRequest("COMMON_INVALID_ARGUMENT",
+                    "status 取值非法：" + status + "（可选 PENDING/SUCCEEDED/FAILED/SKIPPED）");
         }
     }
 }

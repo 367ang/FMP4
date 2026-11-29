@@ -10,7 +10,9 @@ import com.fmp.accounting.job.service.JobQuerySupport;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -79,7 +81,9 @@ public class BatchJobController {
 
     @Operation(summary = "创建批次",
             description = "只创建 PENDING 批次并返回 202（执行由 worker 认领）；"
-                    + "jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。")
+                    + "jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。",
+            responses = @ApiResponse(responseCode = "202", description = "批次已受理（PENDING，前端轮询批次状态）",
+                    content = @Content(schema = @Schema(implementation = BatchResponse.class))))
     @PostMapping
     public ResponseEntity<BatchResponse> create(@Valid @RequestBody CreateBatchRequest req) {
         if (!handlerRegistry.isRegistered(req.jobType())) {
@@ -115,10 +119,25 @@ public class BatchJobController {
         return batchJobQueryService.getDetail(id);
     }
 
+    @Operation(summary = "批次逐条明细分页",
+            description = "P4 规格「逐条失败原因在批次查询中可见」：按批次分页返回逐条明细"
+                    + "（itemKey/status/resultMessage/createdAt/updatedAt，排序 updated_at 倒序、再按 id，"
+                    + "不读全量明细）；可选 status 过滤（PENDING/SUCCEEDED/FAILED/SKIPPED，非法值 400）；"
+                    + "批次不存在返回 404。分页 page 从 1 起、pageSize 上限 200。")
+    @GetMapping("/{id}/items")
+    public PageResponse<BatchItemResponse> items(@PathVariable("id") long id,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
+        return batchJobQueryService.pageItems(id, status, page, pageSize);
+    }
+
     @Operation(summary = "触发重跑",
             description = "INTERRUPTED 与 FAILED 批次可重置回 PENDING（202 返回重置后的批次）——"
                     + "FAILED 批次的失败明细与批次重置同事务回置为 PENDING，重跑只补做仍需处理项，"
-                    + "已完成明细靠 item_key 幂等跳过；其他状态返回 409（统一错误体）。")
+                    + "已完成明细靠 item_key 幂等跳过；其他状态返回 409（统一错误体）。",
+            responses = @ApiResponse(responseCode = "202", description = "重跑已受理（批次已重置回 PENDING）",
+                    content = @Content(schema = @Schema(implementation = BatchResponse.class))))
     @PostMapping("/{id}/rerun")
     public ResponseEntity<BatchResponse> rerun(@PathVariable("id") long id) {
         if (!batchJobService.rerun(id)) {

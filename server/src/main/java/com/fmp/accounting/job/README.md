@@ -5,11 +5,11 @@
 | 职责 | Cron 计划、通用批处理执行层（`batch_job`/`batch_item` 的认领、租约、并发、重试、超时中断、统计）、运行日志 |
 | 不承担 | 具体会计算法（只编排应用服务）；不解释业务字段 |
 | 表所有权 | `scheduled_job` · `job_run` · `job_permit` · `batch_job` · `batch_item` |
-| 建设阶段 | P1（W3，框架 P1-07）；P3-W5 接口任务（P3-11，issue #15：worker/scheduler/BatchRuntime/BatchHandler SPI 落地）；P3-W5-12 M3 收口（issue #16：超时中断重跑语义纳入接入异常覆盖矩阵，IT 补缺与归档见 `docs/plan/p3-data-engine/M3-验收报告.md`）；P5（工单 09：任务中心 API——计划任务 CRUD/启停/立即执行、运行日志列表、批次列表与详情统计、重跑放宽到 FAILED） |
+| 建设阶段 | P1（W3，框架 P1-07）；P3-W5 接口任务（P3-11，issue #15：worker/scheduler/BatchRuntime/BatchHandler SPI 落地）；P3-W5-12 M3 收口（issue #16：超时中断重跑语义纳入接入异常覆盖矩阵，IT 补缺与归档见 `docs/plan/p3-data-engine/M3-验收报告.md`）；P5（工单 09：任务中心 API——计划任务 CRUD/启停/立即执行、运行日志列表、批次列表与详情统计、重跑放宽到 FAILED；工单 09b：批次逐条明细分页端点与列表错误信息摘要，202 契约修正） |
 
 ## 分层
 
-`api/` `/api/v1/scheduled-jobs`（列表（默认当月按 updated_at、跨度 ≤31 天）/详情/创建/更新（携带 rowVersion，冲突 409）/启停（CAS）/run-now 返回 `202 + batchId`；Cron 非法 400、job_code 重复 409、jobType 未注册 400，工单 09） · `/api/v1/batch-jobs`（创建（jobType 校验）/列表（jobType/status/日期筛选 + item 四态统计 SQL 聚合）/详情（统计、最近运行、错误信息、params 与时间）/重跑） · `/api/v1/job-runs`（运行日志列表，默认当月、≤31 天、分页，工单 09） · `service/` 通用批处理运行时：`BatchJobService`（认领/租约/并发许可/重试，P1 已有）、`BatchWorker`（运行循环，P3-11）、`JobScheduler`（cron 到期创建批次，P3-11；`createBatchFor` 供 run-now 复用）、`BatchRuntime`（launch/status/rerun 门面，P3-11）、`BatchItemService`（明细幂等声明与终态）、`BatchHandlerRegistry`（已注册 jobType 登记，worker 认领与入口校验共用）、`ScheduledJobService`/`BatchJobQueryService`/`JobRunQueryService`（任务中心查询用例，工单 09） · `domain/` 任务类型、批次状态机、互斥与并发许可模型 · `infra/` 对应 Mapper。
+`api/` `/api/v1/scheduled-jobs`（列表（默认当月按 updated_at、跨度 ≤31 天）/详情/创建/更新（携带 rowVersion，冲突 409）/启停（CAS）/run-now 返回 `202 + batchId`；Cron 非法 400、job_code 重复 409、jobType 未注册 400，工单 09） · `/api/v1/batch-jobs`（创建（jobType 校验，返回 202）/列表（jobType/status/日期筛选 + item 四态统计 SQL 聚合 + 错误信息摘要，工单 09b）/详情（统计、最近运行、错误信息、params 与时间）/`{id}/items` 逐条明细分页（可选 status 过滤，排序 updated_at 倒序、再按 id，不读全量明细，不存在 404，工单 09b）/重跑（返回 202，工单 09b 契约修正）） · `/api/v1/job-runs`（运行日志列表，默认当月、≤31 天、分页，工单 09） · `service/` 通用批处理运行时：`BatchJobService`（认领/租约/并发许可/重试，P1 已有）、`BatchWorker`（运行循环，P3-11）、`JobScheduler`（cron 到期创建批次，P3-11；`createBatchFor` 供 run-now 复用）、`BatchRuntime`（launch/status/rerun 门面，P3-11）、`BatchItemService`（明细幂等声明与终态 + 逐条明细分页，工单 09b）、`BatchHandlerRegistry`（已注册 jobType 登记，worker 认领与入口校验共用）、`ScheduledJobService`/`BatchJobQueryService`/`JobRunQueryService`（任务中心查询用例，工单 09） · `domain/` 任务类型、批次状态机、互斥与并发许可模型 · `infra/` 对应 Mapper。
 
 ## P3-11 运行时结构（issue #15）
 

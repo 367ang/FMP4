@@ -43,6 +43,7 @@ const rowFailed = {
   status: 'FAILED',
   retryCount: 1,
   scheduledJobId: 1,
+  errorMessage: '批次处理失败：1 项失败（第 3 条借贷不平）',
   startedAt: '2026-11-29T02:00:00+08:00',
   finishedAt: '2026-11-29T02:03:00+08:00',
   createdAt: '2026-11-29T02:00:00+08:00',
@@ -101,6 +102,24 @@ const detailFailed = {
   },
 };
 
+/** 逐条明细（工单 09b：排序 updated_at 倒序，b 后处理在前） */
+const itemRows = [
+  {
+    itemKey: 'biz-0002',
+    status: 'SUCCEEDED',
+    resultMessage: 'IT 处理完成：biz-0002',
+    createdAt: '2026-11-29T02:00:00+08:00',
+    updatedAt: '2026-11-29T02:02:00+08:00',
+  },
+  {
+    itemKey: 'biz-0001',
+    status: 'FAILED',
+    resultMessage: '第 3 条借贷不平：贷方合计 12,000.00 ≠ 借方合计 12,001.00',
+    createdAt: '2026-11-29T02:00:00+08:00',
+    updatedAt: '2026-11-29T02:01:00+08:00',
+  },
+];
+
 const runRows = [
   {
     id: 55,
@@ -126,20 +145,40 @@ const runRows = [
 
 function renderPage(initialEntry = '/jobs/batches') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return { queryClient, ...render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <BatchRunsPage />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  ) };
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <BatchRunsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  };
 }
 
-function mockBatches(rows = [rowSucceeded, rowFailed, rowInterrupted, rowPending], total = rows.length) {
+function mockBatches(
+  rows = [rowSucceeded, rowFailed, rowInterrupted, rowPending],
+  total = rows.length,
+) {
   mockedGet.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
-    if (path === '/api/v1/batch-jobs') return Promise.resolve({ total, page: options?.query?.page, pageSize: options?.query?.pageSize, list: rows });
+    if (path === '/api/v1/batch-jobs')
+      return Promise.resolve({
+        total,
+        page: options?.query?.page,
+        pageSize: options?.query?.pageSize,
+        list: rows,
+      });
     if (path === '/api/v1/batch-jobs/102') return Promise.resolve(detailFailed);
-    if (path === '/api/v1/job-runs') return Promise.resolve({ total: runRows.length, page: 1, pageSize: 20, list: runRows });
+    if (path === '/api/v1/batch-jobs/102/items')
+      return Promise.resolve({
+        total: itemRows.length,
+        page: options?.query?.page ?? 1,
+        pageSize: options?.query?.pageSize ?? 10,
+        list: itemRows,
+      });
+    if (path === '/api/v1/job-runs')
+      return Promise.resolve({ total: runRows.length, page: 1, pageSize: 20, list: runRows });
     return Promise.reject(new Error(`未预期的请求 ${path}`));
   });
 }
@@ -184,13 +223,19 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     await user.click(within(dropdown).getByText('失败'));
 
     await vi.waitFor(() => {
-      expect(mockedGet).toHaveBeenCalledWith('/api/v1/batch-jobs', expect.objectContaining({
-        query: expect.objectContaining({ status: 'FAILED' }),
-      }));
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/api/v1/batch-jobs',
+        expect.objectContaining({
+          query: expect.objectContaining({ status: 'FAILED' }),
+        }),
+      );
     });
-    expect(mockedGet).toHaveBeenCalledWith('/api/v1/batch-jobs', expect.objectContaining({
-      query: expect.objectContaining({ dateFrom: expect.stringMatching(/^\d{4}-\d{2}-01$/) }),
-    }));
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/v1/batch-jobs',
+      expect.objectContaining({
+        query: expect.objectContaining({ dateFrom: expect.stringMatching(/^\d{4}-\d{2}-01$/) }),
+      }),
+    );
   });
 
   it('运行日志 Tab：切换后渲染运行记录列表（worker/状态/错误信息）', async () => {
@@ -221,11 +266,130 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     expect(within(drawer).getByText('失败 2')).toBeInTheDocument();
     expect(within(drawer).getByText('等待 2')).toBeInTheDocument();
     expect(within(drawer).getByText('跳过 0')).toBeInTheDocument();
-    // 批次级错误信息 + 最近一次运行（worker/状态/错误信息）
-    expect(within(drawer).getByText(/第 3 条借贷不平：贷方合计 12,000.00 ≠ 借方合计 12,001.00/)).toBeInTheDocument();
+    // 批次级错误信息 + 最近一次运行（worker/状态/错误信息）；错误文案与逐条 resultMessage 重复出现
+    expect(
+      within(drawer).getAllByText(/第 3 条借贷不平：贷方合计 12,000.00 ≠ 借方合计 12,001.00/)
+        .length,
+    ).toBeGreaterThan(0);
     expect(within(drawer).getByText('最近一次运行')).toBeInTheDocument();
     expect(within(drawer).getByText('worker-9f2c')).toBeInTheDocument();
     expect(within(drawer).getByText(/租约超期前处理失败：第 3 条借贷不平/)).toBeInTheDocument();
+  });
+
+  it('批次详情抽屉：逐条结果表渲染明细键/状态/失败原因（服务端分页默认首页）', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText('#102');
+
+    await user.click(screen.getAllByRole('button', { name: '详情' })[1]);
+    const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
+    expect(await within(drawer).findByText('逐条结果')).toBeInTheDocument();
+    // 明细键与状态字典文案
+    expect(within(drawer).getByText('biz-0002')).toBeInTheDocument();
+    expect(within(drawer).getByText('biz-0001')).toBeInTheDocument();
+    // resultMessage 完整展示（不省略）；失败原因与批次错误信息文案相同，可能多处出现
+    expect(within(drawer).getByText('IT 处理完成：biz-0002')).toBeInTheDocument();
+    expect(
+      within(drawer).getAllByText(/第 3 条借贷不平：贷方合计 12,000.00 ≠ 借方合计 12,001.00/)
+        .length,
+    ).toBeGreaterThan(0);
+    // 服务端分页：默认第 1 页、pageSize 10
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/v1/batch-jobs/102/items',
+      expect.objectContaining({
+        query: expect.objectContaining({ page: 1, pageSize: 10 }),
+      }),
+    );
+    expect(within(drawer).getByText('共 2 条')).toBeInTheDocument();
+  });
+
+  it('批次详情抽屉：逐条结果状态筛选与服务端翻页', async () => {
+    const user = userEvent.setup();
+    mockedGet.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/api/v1/batch-jobs')
+        return Promise.resolve({
+          total: 4,
+          page: 1,
+          pageSize: 20,
+          list: [rowSucceeded, rowFailed, rowInterrupted, rowPending],
+        });
+      if (path === '/api/v1/batch-jobs/102') return Promise.resolve(detailFailed);
+      // total 15 才能翻到第 2 页
+      if (path === '/api/v1/batch-jobs/102/items')
+        return Promise.resolve({
+          total: 15,
+          page: options?.query?.page ?? 1,
+          pageSize: options?.query?.pageSize ?? 10,
+          list: itemRows,
+        });
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    renderPage();
+    await screen.findAllByText('#102');
+
+    await user.click(screen.getAllByRole('button', { name: '详情' })[1]);
+    const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
+    await within(drawer).findByText('逐条结果');
+
+    // 状态筛选：选「失败」→ 服务端查询携带 status
+    await user.click(within(drawer).getAllByRole('combobox')[0]);
+    const dropdown = await vi.waitFor(() => {
+      const el = document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    await user.click(within(dropdown).getByText('失败'));
+    await vi.waitFor(() => {
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/api/v1/batch-jobs/102/items',
+        expect.objectContaining({
+          query: expect.objectContaining({ status: 'FAILED' }),
+        }),
+      );
+    });
+
+    // 服务端翻页：点第 2 页 → 携带 page=2
+    const page2 = drawer.querySelector('.ant-pagination-item-2');
+    expect(page2).not.toBeNull();
+    await user.click(page2 as HTMLElement);
+    await vi.waitFor(() => {
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/api/v1/batch-jobs/102/items',
+        expect.objectContaining({
+          query: expect.objectContaining({ page: 2 }),
+        }),
+      );
+    });
+  });
+
+  it('批次详情抽屉：逐条结果空态', async () => {
+    const user = userEvent.setup();
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/batch-jobs')
+        return Promise.resolve({ total: 1, page: 1, pageSize: 20, list: [rowFailed] });
+      if (path === '/api/v1/batch-jobs/102') return Promise.resolve(detailFailed);
+      if (path === '/api/v1/batch-jobs/102/items')
+        return Promise.resolve({ total: 0, page: 1, pageSize: 10, list: [] });
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    renderPage();
+    await screen.findAllByText('#102');
+
+    await user.click(screen.getAllByRole('button', { name: '详情' })[0]);
+    const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
+    expect(await within(drawer).findByText('暂无明细')).toBeInTheDocument();
+  });
+
+  it('批次列表错误信息列：摘要展示且 Tooltip 显示全文', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText('#102');
+
+    const cell = screen.getByText('批次处理失败：1 项失败（第 3 条借贷不平）');
+    expect(cell).toBeInTheDocument();
+    await user.hover(cell);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('批次处理失败：1 项失败（第 3 条借贷不平）');
   });
 
   it('重跑：二次确认展示影响范围 → rerun → 轮询至终态 → 失效批次与运行日志缓存', async () => {
@@ -233,18 +397,36 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     const { queryClient } = renderPage();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     mockedPost.mockImplementation((path: string) => {
-      if (path === '/api/v1/batch-jobs/102/rerun') return Promise.resolve({ id: 102, jobType: 'ACCOUNTING_GENERATION', status: 'PENDING', retryCount: 2 });
+      if (path === '/api/v1/batch-jobs/102/rerun')
+        return Promise.resolve({
+          id: 102,
+          jobType: 'ACCOUNTING_GENERATION',
+          status: 'PENDING',
+          retryCount: 2,
+        });
       return Promise.reject(new Error(`未预期的请求 ${path}`));
     });
     let pollCount = 0;
     mockedGet.mockImplementation((path: string) => {
-      if (path === '/api/v1/batch-jobs' && pollCount === 0) return Promise.resolve({ total: 4, page: 1, pageSize: 20, list: [rowSucceeded, rowFailed, rowInterrupted, rowPending] });
+      if (path === '/api/v1/batch-jobs' && pollCount === 0)
+        return Promise.resolve({
+          total: 4,
+          page: 1,
+          pageSize: 20,
+          list: [rowSucceeded, rowFailed, rowInterrupted, rowPending],
+        });
       if (path === '/api/v1/batch-jobs/102') {
         pollCount += 1;
-        return Promise.resolve({ ...detailFailed, status: pollCount === 1 ? 'RUNNING' : 'SUCCEEDED', errorMessage: null });
+        return Promise.resolve({
+          ...detailFailed,
+          status: pollCount === 1 ? 'RUNNING' : 'SUCCEEDED',
+          errorMessage: null,
+        });
       }
-      if (path === '/api/v1/batch-jobs') return Promise.resolve({ total: 4, page: 1, pageSize: 20, list: [] });
-      if (path === '/api/v1/job-runs') return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      if (path === '/api/v1/batch-jobs')
+        return Promise.resolve({ total: 4, page: 1, pageSize: 20, list: [] });
+      if (path === '/api/v1/job-runs')
+        return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
       return Promise.reject(new Error(`未预期的请求 ${path}`));
     });
     await screen.findAllByText('#102');
@@ -273,7 +455,11 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
 
   it('批次列表查询失败：ErrorAlert 展示统一错误体 code 与 traceId', async () => {
     mockedGet.mockRejectedValue(
-      new ApiError(400, { code: 'JOB_QUERY_SPAN_TOO_LARGE', message: '日期跨度最多 31 天', traceId: 'trace-batch' }),
+      new ApiError(400, {
+        code: 'JOB_QUERY_SPAN_TOO_LARGE',
+        message: '日期跨度最多 31 天',
+        traceId: 'trace-batch',
+      }),
     );
     renderPage();
 

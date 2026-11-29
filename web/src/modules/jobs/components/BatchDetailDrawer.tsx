@@ -1,18 +1,124 @@
-import { useQuery } from '@tanstack/react-query';
-import { Alert, Descriptions, Drawer, Skeleton, Space, Tag, Typography } from 'antd';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Alert, Descriptions, Drawer, Select, Skeleton, Space, Table, Tag, Typography } from 'antd';
+import type { TableProps } from 'antd';
+import { useState } from 'react';
 
-import { getBatchJobDetail } from '@/api/jobs';
+import { getBatchJobDetail, pageBatchJobItems, type BatchItemRow } from '@/api/jobs';
 import StatusTag from '@/components/StatusTag';
+import { STATUS_DICTIONARY } from '@/components/StatusTag/statusDictionary';
+import ServerPagination from '@/components/server-list/ServerPagination';
 import { formatDateTime } from '../jobCenterUtils';
 
 /**
- * 批次详情抽屉（P5-10）：批次头全量 + item 四态统计 + 最近一次运行记录与错误信息。
- * 只读穿透视图；重跑入口在列表行操作（ConfirmDangerModal 二次确认）。
+ * 批次详情抽屉（P5-10）：批次头全量 + item 四态统计 + 最近一次运行记录与错误信息
+ * + 逐条结果表（工单 09b：服务端分页、状态筛选、resultMessage 完整展示，P4 规格
+ * 「逐条失败原因在批次查询中可见」）。只读穿透视图；重跑入口在列表行操作（ConfirmDangerModal 二次确认）。
  */
 export interface BatchDetailDrawerProps {
   /** 批次 ID；null 时关闭 */
   batchId: number | null;
   onClose: () => void;
+}
+
+/** 明细状态筛选候选（文案取 StatusTag 字典） */
+const ITEM_STATUS_OPTIONS = ['PENDING', 'SUCCEEDED', 'FAILED', 'SKIPPED'].map((code) => ({
+  value: code,
+  label: STATUS_DICTIONARY[code]?.label ?? code,
+}));
+
+/** 逐条结果表（服务端分页 + 状态筛选；状态在组件内自持，随批次切换重置） */
+function BatchItemsTable({ batchId }: { batchId: number }) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [status, setStatus] = useState<string | undefined>(undefined);
+
+  const itemsQuery = useQuery({
+    queryKey: ['batchJobItems', batchId, status, page, pageSize],
+    queryFn: () => pageBatchJobItems(batchId, { status, page, pageSize }),
+    placeholderData: keepPreviousData,
+  });
+
+  const columns: TableProps<BatchItemRow>['columns'] = [
+    {
+      title: '明细键',
+      dataIndex: 'itemKey',
+      key: 'itemKey',
+      width: 180,
+      render: (v: string | undefined) => <Typography.Text code>{v ?? '—'}</Typography.Text>,
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 90,
+      render: (v: string | undefined) => <StatusTag status={v ?? ''} />,
+    },
+    {
+      title: '处理结果',
+      dataIndex: 'resultMessage',
+      key: 'resultMessage',
+      // 失败原因完整展示（不省略）；空值占位
+      render: (v: string | null | undefined) =>
+        v ? (
+          <Typography.Text style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{v}</Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      width: 130,
+      render: (v: string | null | undefined) => formatDateTime(v),
+    },
+    {
+      title: '更新时间',
+      dataIndex: 'updatedAt',
+      key: 'updatedAt',
+      width: 130,
+      render: (v: string | null | undefined) => formatDateTime(v),
+    },
+  ];
+
+  return (
+    <div>
+      <Space style={{ marginBottom: 8 }} size={8}>
+        <Typography.Text strong>逐条结果</Typography.Text>
+        <Select
+          allowClear
+          placeholder="明细状态"
+          style={{ width: 130 }}
+          size="small"
+          value={status ?? undefined}
+          options={ITEM_STATUS_OPTIONS}
+          onChange={(value) => {
+            setStatus(value ?? undefined);
+            setPage(1);
+          }}
+          aria-label="明细状态筛选"
+        />
+      </Space>
+      <Table<BatchItemRow>
+        size="small"
+        rowKey={(_, index) => String(index)}
+        columns={columns}
+        dataSource={itemsQuery.data?.list ?? []}
+        loading={itemsQuery.isFetching}
+        pagination={false}
+        locale={{ emptyText: '暂无明细' }}
+      />
+      <ServerPagination
+        page={page}
+        pageSize={pageSize}
+        total={itemsQuery.data?.total ?? 0}
+        onChange={(nextPage, nextPageSize) => {
+          setPage(nextPage);
+          setPageSize(nextPageSize);
+        }}
+      />
+    </div>
+  );
 }
 
 function BatchDetailDrawer({ batchId, onClose }: BatchDetailDrawerProps) {
@@ -108,6 +214,9 @@ function BatchDetailDrawer({ batchId, onClose }: BatchDetailDrawerProps) {
               </Typography.Paragraph>
             } />
           ) : null}
+
+          {/* 逐条结果（工单 09b）：key 随批次重置内部分页/筛选状态 */}
+          {batchId != null ? <BatchItemsTable key={batchId} batchId={batchId} /> : null}
         </Space>
       ) : null}
     </Drawer>

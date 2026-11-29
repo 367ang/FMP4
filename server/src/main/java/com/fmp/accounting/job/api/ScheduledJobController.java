@@ -3,6 +3,9 @@ package com.fmp.accounting.job.api;
 import com.fmp.accounting.job.service.ScheduledJobService;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -78,7 +81,9 @@ public class ScheduledJobController {
 
     @Operation(summary = "立即执行",
             description = "立即创建一个 PENDING 批次并返回 202 + batchId（前端轮询批次状态）；"
-                    + "不影响 cron 调度排期。任务停用仍可立即执行。")
+                    + "不影响 cron 调度排期。任务停用仍可立即执行。",
+            responses = @ApiResponse(responseCode = "202", description = "批次创建已受理（202 + batchId）",
+                    content = @Content(schema = @Schema(implementation = RunNowResponse.class))))
     @PostMapping("/{id}/run-now")
     public ResponseEntity<RunNowResponse> runNow(@PathVariable("id") long id) {
         long batchId = scheduledJobService.runNow(id);

@@ -1,9 +1,9 @@
 /**
  * 任务中心两页共用的小工具（P5-10）：
  * 任务类型选项（无列表端点，取已注册 BatchHandler 的静态清单）、时间展示、
- * 表单轻量校验（Cron/参数 JSON，后端为准）与 ApiError 归一化。
+ * 表单轻量校验（Cron/参数 JSON，后端为准）。
+ * ApiError 归一化统一走 {@link @/api/client} 的共享 toApiError（工单 09b 收敛拷贝）。
  */
-import { ApiError } from '@/api/client';
 import dayjs from 'dayjs';
 
 /** 任务类型候选（须有已注册 BatchHandler；P5-11 新增任务类型后在此补齐） */
@@ -43,15 +43,4 @@ export function validateParamsJson(value?: string): string | null {
   } catch {
     return '参数须为合法 JSON 文本，如 {"dateFrom":"TODAY"}';
   }
-}
-
-/** 归一化为 ApiError：保留统一错误体 code/details/traceId，普通 Error 包装为内部错误 */
-export function toApiError(error: unknown): ApiError {
-  if (error instanceof ApiError) {
-    return error;
-  }
-  return new ApiError(0, {
-    code: 'COMMON_INTERNAL_ERROR',
-    message: error instanceof Error ? error.message : String(error),
-  });
 }
