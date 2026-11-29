@@ -9,6 +9,14 @@ export const DATE_FORMAT = 'YYYY-MM-DD';
 /** 列表默认当月、日期跨度最多 31 天，见 §4.2 */
 export const MAX_DATE_RANGE_DAYS = 31;
 
+/** 报表月维度最多 12 个连续月，见 §4.2 */
+export const MAX_MONTH_RANGE_MONTHS = 12;
+
+/** 报表月范围格式与参数名（yyyy-MM，N5） */
+export const MONTH_FORMAT = 'YYYY-MM';
+export const MONTH_FROM_PARAM = 'monthFrom';
+export const MONTH_TO_PARAM = 'monthTo';
+
 export const PAGE_PARAM = 'page';
 export const PAGE_SIZE_PARAM = 'pageSize';
 export const DATE_FROM_PARAM = 'dateFrom';
@@ -43,6 +51,21 @@ export function isValidDateString(s: string): boolean {
   return !Number.isNaN(d.getTime()) && formatDate(d) === s;
 }
 
+/** 校验 yyyy-MM 是否为格式合法的月份 */
+export function isValidMonthString(s: string): boolean {
+  if (!/^\d{4}-\d{2}$/.test(s)) return false;
+  const [, m] = s.split('-').map(Number);
+  return m >= 1 && m <= 12;
+}
+
+/** 当前月（yyyy-MM），报表月范围默认期间的基础（单月 = 当月，即整月口径） */
+export function currentMonth(today: Date = new Date()): string {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${y}-${pad(m + 1)}`;
+}
+
 /** 将 Date 格式化为 yyyy-MM-dd（本地时区） */
 export function formatDate(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -68,6 +91,27 @@ export function validateDateRange(
   const days = Math.floor((toMs - fromMs) / 86_400_000) + 1;
   if (days > maxDays) {
     return `日期跨度最多 ${maxDays} 天（当前 ${days} 天），请缩小查询范围`;
+  }
+  return null;
+}
+
+/**
+ * 校验月区间跨度（[monthFrom, monthTo]，yyyy-MM，含两端，单位：月）。
+ * 返回值口径同 {@link validateDateRange}：null 合法，否则错误提示文案。
+ */
+export function validateMonthRange(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  maxMonths: number = MAX_MONTH_RANGE_MONTHS,
+): string | null {
+  if (!from || !to) return '请选择完整的起止月份';
+  if (!isValidMonthString(from) || !isValidMonthString(to)) return '月份格式须为 yyyy-MM';
+  if (from > to) return '开始月份不能晚于结束月份';
+  const [fy, fm] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  const months = (ty - fy) * 12 + (tm - fm) + 1;
+  if (months > maxMonths) {
+    return `月份跨度最多 ${maxMonths} 个月（当前 ${months} 个月），请缩小查询范围`;
   }
   return null;
 }
@@ -100,33 +144,73 @@ export function parseQueryParams(
     dateFrom = defaultFrom;
     dateTo = defaultTo;
   }
+  return { dateFrom, dateTo, extras: parseExtras(search, extraKeys) };
+}
+
+/** 从 URLSearchParams 透传业务字段（日期/分页/月份参数除外），空字符串视为未设置 */
+function parseExtras(search: URLSearchParams, extraKeys: readonly string[]): QueryParams {
   const extras: QueryParams = {};
   for (const key of extraKeys) {
-    if (key === PAGE_PARAM || key === PAGE_SIZE_PARAM || key === DATE_FROM_PARAM || key === DATE_TO_PARAM) {
+    if (
+      key === PAGE_PARAM ||
+      key === PAGE_SIZE_PARAM ||
+      key === DATE_FROM_PARAM ||
+      key === DATE_TO_PARAM ||
+      key === MONTH_FROM_PARAM ||
+      key === MONTH_TO_PARAM
+    ) {
       continue;
     }
     const v = search.get(key);
     extras[key] = v === null || v === '' ? null : v;
   }
-  return { dateFrom, dateTo, extras };
+  return extras;
+}
+
+/**
+ * 从 URLSearchParams 解析月范围（报表页月模式，N5）。
+ * - 未提供 monthFrom/monthTo 时回退到当月（单月 = 整月口径）；
+ * - 提供的月份非法或跨度超 12 个月时回退到当月（防止 URL 被手工篡改成非法状态）；
+ * - 其余字段原样透传（空字符串视为未设置）。
+ */
+export function parseMonthQueryParams(
+  search: URLSearchParams,
+  extraKeys: readonly string[],
+  today: Date = new Date(),
+): { monthFrom: string; monthTo: string; extras: QueryParams } {
+  const defaultMonth = currentMonth(today);
+  let monthFrom = search.get(MONTH_FROM_PARAM) ?? defaultMonth;
+  let monthTo = search.get(MONTH_TO_PARAM) ?? defaultMonth;
+  if (validateMonthRange(monthFrom, monthTo) !== null) {
+    monthFrom = defaultMonth;
+    monthTo = defaultMonth;
+  }
+  return { monthFrom, monthTo, extras: parseExtras(search, extraKeys) };
 }
 
 /**
  * 将查询条件写入 URLSearchParams（生成新对象，不修改入参）。
  * - page === 1 时省略 page 参数，保持 URL 简洁；
- * - 其他参数值为 null/空字符串时移除。
+ * - 其他参数值为 null/空字符串时移除；
+ * - mode='month' 时 from/to 为 yyyy-MM，写入 monthFrom/monthTo（报表页月模式）。
  */
 export function buildSearchParams(
   pagination: PaginationParams,
-  dateFrom: string,
-  dateTo: string,
+  from: string,
+  to: string,
   extras: QueryParams,
+  mode: 'day' | 'month' = 'day',
 ): URLSearchParams {
   const sp = new URLSearchParams();
   if (pagination.page > DEFAULT_PAGE) sp.set(PAGE_PARAM, String(pagination.page));
   if (pagination.pageSize !== DEFAULT_PAGE_SIZE) sp.set(PAGE_SIZE_PARAM, String(pagination.pageSize));
-  sp.set(DATE_FROM_PARAM, dateFrom);
-  sp.set(DATE_TO_PARAM, dateTo);
+  if (mode === 'month') {
+    sp.set(MONTH_FROM_PARAM, from);
+    sp.set(MONTH_TO_PARAM, to);
+  } else {
+    sp.set(DATE_FROM_PARAM, from);
+    sp.set(DATE_TO_PARAM, to);
+  }
   for (const [k, v] of Object.entries(extras)) {
     if (v === null || v === '') sp.delete(k);
     else sp.set(k, v);

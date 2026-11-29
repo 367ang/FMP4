@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildSearchParams,
+  currentMonth,
   currentMonthRange,
   isValidDateString,
+  isValidMonthString,
   parsePagination,
   parseQueryParams,
   validateDateRange,
+  validateMonthRange,
 } from './queryParams';
 
 describe('currentMonthRange', () => {
@@ -115,5 +118,33 @@ describe('buildSearchParams', () => {
     const sp = buildSearchParams({ page: 3, pageSize: 50 }, '2026-11-01', '2026-11-30', {});
     expect(sp.get('page')).toBe('3');
     expect(sp.get('pageSize')).toBe('50');
+  });
+});
+
+describe('currentMonth 与 isValidMonthString（N5 报表月范围）', () => {
+  it('currentMonth 返回当月 yyyy-MM', () => {
+    expect(currentMonth(new Date('2026-11-14T10:00:00'))).toBe('2026-11');
+  });
+  it('isValidMonthString 校验 yyyy-MM', () => {
+    expect(isValidMonthString('2026-11')).toBe(true);
+    expect(isValidMonthString('2026-13')).toBe(false);
+    expect(isValidMonthString('2026-1')).toBe(false);
+  });
+});
+
+describe('validateMonthRange（报表月范围最多 12 个连续月）', () => {
+  it('12 个连续月合法，13 个月返回提示', () => {
+    expect(validateMonthRange('2026-01', '2026-12')).toBeNull();
+    expect(validateMonthRange('2026-02', '2027-01')).toBeNull(); // 跨年 12 个月
+    const err = validateMonthRange('2026-01', '2027-01');
+    expect(err).toContain('12');
+    expect(err).toContain('13');
+  });
+  it('起止颠倒返回提示', () => {
+    expect(validateMonthRange('2026-06', '2026-01')).toBe('开始月份不能晚于结束月份');
+  });
+  it('缺端或非法格式返回提示', () => {
+    expect(validateMonthRange(null, '2026-01')).toBe('请选择完整的起止月份');
+    expect(validateMonthRange('2026-1', '2026-06')).toBe('月份格式须为 yyyy-MM');
   });
 });

@@ -1,0 +1,43 @@
+import { Button, Space } from 'antd';
+import type { ReactNode } from 'react';
+
+/**
+ * 统一查询工具条（N5）：查询 / 重置 / 导出三枚按钮；导出可选——
+ * 未传 onExport 时不显示。筛选字段（DayRangePicker、输入框等）由调用方以 children 注入。
+ * 供列表页与报表页共用（配合 DayRangePicker / MonthRangePicker + useUrlQueryState）。
+ */
+export interface ListToolbarProps {
+  /** 提交查询 */
+  onSearch: () => void;
+  /** 重置：清空条件并恢复默认期间，由上层落地（一般对应 useUrlQueryState.reset） */
+  onReset: () => void;
+  /** 触发导出；不传则不显示导出按钮 */
+  onExport?: () => void;
+  /** 查询中：查询按钮 loading、重置与导出禁用 */
+  loading?: boolean;
+  /** 导出中：导出按钮 loading */
+  exporting?: boolean;
+  /** 筛选字段（如 DayRangePicker / MonthRangePicker / 输入项） */
+  children?: ReactNode;
+}
+
+function ListToolbar({ onSearch, onReset, onExport, loading, exporting, children }: ListToolbarProps) {
+  return (
+    <Space wrap style={{ rowGap: 8, marginBottom: 16 }}>
+      {children}
+      <Button type="primary" onClick={onSearch} loading={loading}>
+        查询
+      </Button>
+      <Button onClick={onReset} disabled={loading}>
+        重置
+      </Button>
+      {onExport ? (
+        <Button onClick={onExport} loading={exporting} disabled={loading}>
+          导出
+        </Button>
+      ) : null}
+    </Space>
+  );
+}
+
+export default ListToolbar;
