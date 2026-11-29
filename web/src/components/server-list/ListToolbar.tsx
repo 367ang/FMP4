@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 /**
  * 统一查询工具条（N5）：查询 / 重置 / 导出三枚按钮；导出可选——
  * 未传 onExport 时不显示。筛选字段（DayRangePicker、输入框等）由调用方以 children 注入。
- * 供列表页与报表页共用；既有 QueryFilterBar 后续按页面接入节奏替换为本组件 + 日期选择器。
+ * 供列表页与报表页共用（配合 DayRangePicker / MonthRangePicker + useUrlQueryState）。
  */
 export interface ListToolbarProps {
   /** 提交查询 */

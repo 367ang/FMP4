@@ -77,7 +77,7 @@ describe('useExport', () => {
     });
 
     expect(ok).toBe(false);
-    expect(result.current.error?.code).toBe('COMMON_NETWORK_ERROR');
+    expect(result.current.error?.code).toBe('COMMON_INTERNAL_ERROR');
     expect(result.current.exporting).toBe(false);
   });
 });

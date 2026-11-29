@@ -144,33 +144,73 @@ export function parseQueryParams(
     dateFrom = defaultFrom;
     dateTo = defaultTo;
   }
+  return { dateFrom, dateTo, extras: parseExtras(search, extraKeys) };
+}
+
+/** 从 URLSearchParams 透传业务字段（日期/分页/月份参数除外），空字符串视为未设置 */
+function parseExtras(search: URLSearchParams, extraKeys: readonly string[]): QueryParams {
   const extras: QueryParams = {};
   for (const key of extraKeys) {
-    if (key === PAGE_PARAM || key === PAGE_SIZE_PARAM || key === DATE_FROM_PARAM || key === DATE_TO_PARAM) {
+    if (
+      key === PAGE_PARAM ||
+      key === PAGE_SIZE_PARAM ||
+      key === DATE_FROM_PARAM ||
+      key === DATE_TO_PARAM ||
+      key === MONTH_FROM_PARAM ||
+      key === MONTH_TO_PARAM
+    ) {
       continue;
     }
     const v = search.get(key);
     extras[key] = v === null || v === '' ? null : v;
   }
-  return { dateFrom, dateTo, extras };
+  return extras;
+}
+
+/**
+ * 从 URLSearchParams 解析月范围（报表页月模式，N5）。
+ * - 未提供 monthFrom/monthTo 时回退到当月（单月 = 整月口径）；
+ * - 提供的月份非法或跨度超 12 个月时回退到当月（防止 URL 被手工篡改成非法状态）；
+ * - 其余字段原样透传（空字符串视为未设置）。
+ */
+export function parseMonthQueryParams(
+  search: URLSearchParams,
+  extraKeys: readonly string[],
+  today: Date = new Date(),
+): { monthFrom: string; monthTo: string; extras: QueryParams } {
+  const defaultMonth = currentMonth(today);
+  let monthFrom = search.get(MONTH_FROM_PARAM) ?? defaultMonth;
+  let monthTo = search.get(MONTH_TO_PARAM) ?? defaultMonth;
+  if (validateMonthRange(monthFrom, monthTo) !== null) {
+    monthFrom = defaultMonth;
+    monthTo = defaultMonth;
+  }
+  return { monthFrom, monthTo, extras: parseExtras(search, extraKeys) };
 }
 
 /**
  * 将查询条件写入 URLSearchParams（生成新对象，不修改入参）。
  * - page === 1 时省略 page 参数，保持 URL 简洁；
- * - 其他参数值为 null/空字符串时移除。
+ * - 其他参数值为 null/空字符串时移除；
+ * - mode='month' 时 from/to 为 yyyy-MM，写入 monthFrom/monthTo（报表页月模式）。
  */
 export function buildSearchParams(
   pagination: PaginationParams,
-  dateFrom: string,
-  dateTo: string,
+  from: string,
+  to: string,
   extras: QueryParams,
+  mode: 'day' | 'month' = 'day',
 ): URLSearchParams {
   const sp = new URLSearchParams();
   if (pagination.page > DEFAULT_PAGE) sp.set(PAGE_PARAM, String(pagination.page));
   if (pagination.pageSize !== DEFAULT_PAGE_SIZE) sp.set(PAGE_SIZE_PARAM, String(pagination.pageSize));
-  sp.set(DATE_FROM_PARAM, dateFrom);
-  sp.set(DATE_TO_PARAM, dateTo);
+  if (mode === 'month') {
+    sp.set(MONTH_FROM_PARAM, from);
+    sp.set(MONTH_TO_PARAM, to);
+  } else {
+    sp.set(DATE_FROM_PARAM, from);
+    sp.set(DATE_TO_PARAM, to);
+  }
   for (const [k, v] of Object.entries(extras)) {
     if (v === null || v === '') sp.delete(k);
     else sp.set(k, v);

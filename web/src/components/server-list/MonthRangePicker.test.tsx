@@ -2,9 +2,19 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { currentMonth } from './queryParams';
 import MonthRangePicker from './MonthRangePicker';
 
 describe('MonthRangePicker', () => {
+  it('默认当月：以 currentMonth 为初值渲染当月（单月 = 整月口径）', () => {
+    const month = currentMonth(new Date('2026-11-14T10:00:00'));
+    render(<MonthRangePicker value={[month, month]} onChange={() => {}} />);
+    const inputs = document.querySelectorAll<HTMLInputElement>('.ant-picker-input input');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].value).toBe('2026-11');
+    expect(inputs[1].value).toBe('2026-11');
+  });
+
   it('渲染受控值（yyyy-MM）', () => {
     render(<MonthRangePicker value={['2026-01', '2026-12']} onChange={() => {}} />);
     const inputs = document.querySelectorAll<HTMLInputElement>('.ant-picker-input input');

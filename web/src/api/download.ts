@@ -4,7 +4,7 @@
  * JSON 即统一错误体（供页面用 ErrorAlert 展示 traceId），否则保存为文件。
  * GET 请求不携带 CSRF 头（CSRF cookie 机制见 ./csrf.ts，写请求才需要）。
  */
-import { ApiError, type ErrorResponse } from './client';
+import { ApiError, buildUrl, toErrorResponse } from './client';
 
 /** 下载结果：成功带回解析出的文件名；失败带回统一错误体异常 */
 export type DownloadResult =
@@ -40,15 +40,6 @@ export function parseFilenameFromDisposition(header: string | null | undefined):
   return null;
 }
 
-function toApiError(status: number, body: unknown): ApiError {
-  // 统一错误体；后端兜底结构不完整时构造最小错误（与 client.ts parse 口径一致）
-  const errorBody: ErrorResponse =
-    body && typeof body === 'object' && 'code' in body
-      ? (body as ErrorResponse)
-      : { code: 'COMMON_INTERNAL_ERROR', message: `导出失败（HTTP ${status}）` };
-  return new ApiError(status, errorBody);
-}
-
 /**
  * 请求导出端点并触发浏览器下载。
  * - JSON 响应（含非 2xx）解析统一错误体，返回 { ok: false, error }；
@@ -60,9 +51,7 @@ export async function requestDownload(
   fallbackName: string,
   signal?: AbortSignal,
 ): Promise<DownloadResult> {
-  const base = import.meta.env.VITE_API_BASE_URL ?? '';
-  const url = new URL(base + path, window.location.origin).toString();
-  const response = await fetch(url, {
+  const response = await fetch(buildUrl(path), {
     method: 'GET',
     credentials: 'same-origin',
     signal,
@@ -77,7 +66,7 @@ export async function requestDownload(
     } catch {
       body = undefined;
     }
-    return { ok: false, error: toApiError(response.status, body) };
+    return { ok: false, error: toErrorResponse(response.status, body) };
   }
 
   const blob = await response.blob();

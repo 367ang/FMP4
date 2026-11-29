@@ -35,8 +35,9 @@ export function useExport(): UseExportResult {
       return true;
     } catch (cause) {
       // 网络中断等非统一错误体异常：包装后暴露，页面仍可展示并可重试
+      // （错误码沿用全库对非 ApiError 异常的既有兜底码）
       const message = cause instanceof Error ? cause.message : '导出失败，请稍后重试';
-      setError(new ApiError(0, { code: 'COMMON_NETWORK_ERROR', message }));
+      setError(new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message }));
       return false;
     } finally {
       setExporting(false);
