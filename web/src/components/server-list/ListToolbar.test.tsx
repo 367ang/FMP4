@@ -40,6 +40,17 @@ describe('ListToolbar', () => {
     expect(exportBtn).toHaveClass('ant-btn-loading');
   });
 
+  it('exportDisabled：导出按钮渲染为禁用态且不回调（P5-07 评审收口）', async () => {
+    const user = userEvent.setup();
+    const onExport = vi.fn();
+    render(<ListToolbar onSearch={() => {}} onReset={() => {}} onExport={onExport} exportDisabled />);
+
+    const exportBtn = screen.getByRole('button', { name: /导\s*出/ });
+    expect(exportBtn).toBeDisabled();
+    await user.click(exportBtn);
+    expect(onExport).not.toHaveBeenCalled();
+  });
+
   it('筛选字段经 children 渲染', () => {
     render(
       <ListToolbar onSearch={() => {}} onReset={() => {}}>

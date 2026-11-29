@@ -1,99 +1,74 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Card, DatePicker, Form, Input, Select, Table, Typography } from 'antd';
+import { Button, Card, Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import dayjs from 'dayjs';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 
 import { httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
-import ServerPagination from '@/components/server-list/ServerPagination';
-import { parsePagination } from '@/components/server-list/queryParams';
+import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQueryState } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import { useExport } from '@/components/export/useExport';
 import type { components } from '@/api/schema.d.ts';
 import VoucherDetailDrawer from '../components/VoucherDetailDrawer';
 
 /**
- * 凭证列表页（P4·12FE，概要设计 §6.6 查询口径；P5-06 类型由 OpenAPI 生成 + 导出按钮）：
- * 凭证号/日期范围（默认当月、跨度最多 31 天）/来源/凭证种类/三态筛选（条件进 URL search params、
- * 服务端分页）；导出与在线查询同一组筛选参数；行打开分录明细抽屉——冲销双向穿透、
- * 复核/驳回操作（手工凭证 PENDING）、红冲/回滚状态中性灰、负数金额红字。
+ * 凭证列表页（P4·12FE，概要设计 §6.6 查询口径；P5-07 统一交互 N5）：
+ * ListToolbar（查询/重置/导出）+ DayRangePicker + useUrlQueryState 日模式——
+ * 凭证号/日期范围（默认整月、跨度最多 31 天）/来源/凭证种类/三态筛选（条件进 URL search params、
+ * 服务端分页）；重置清空条件并恢复整月默认；导出与在线查询同一组筛选参数；凭证号后端为
+ * 精确等值匹配；行打开分录明细抽屉——冲销双向穿透、复核/驳回操作（手工凭证 PENDING）、
+ * 红冲/回滚状态中性灰、负数金额红字。
  */
 type VoucherRow = components['schemas']['VoucherListResponse'];
 
+const EXTRA_KEYS = ['voucherNo', 'sourceType', 'entryKind', 'reviewStatus', 'effectiveStatus'] as const;
+
 function VoucherListPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const voucherNo = searchParams.get('voucherNo') ?? '';
-  const dateFrom = searchParams.get('dateFrom') ?? dayjs().startOf('month').format('YYYY-MM-DD');
-  const dateTo = searchParams.get('dateTo') ?? dayjs().format('YYYY-MM-DD');
-  const sourceType = searchParams.get('sourceType') ?? '';
-  const entryKind = searchParams.get('entryKind') ?? '';
-  const reviewStatus = searchParams.get('reviewStatus') ?? '';
-  const effectiveStatus = searchParams.get('effectiveStatus') ?? '';
-  const { page, pageSize } = parsePagination(searchParams);
+  const { state, setConditions, setPagination, reset } = useUrlQueryState({ extraKeys: EXTRA_KEYS });
+  const voucherNo = state.extras.voucherNo ?? '';
+  const sourceType = state.extras.sourceType ?? '';
+  const entryKind = state.extras.entryKind ?? '';
+  const reviewStatus = state.extras.reviewStatus ?? '';
+  const effectiveStatus = state.extras.effectiveStatus ?? '';
+
+  // 草稿态筛选：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）
+  const { drafts, setDraft, search } = useDraftFilters(EXTRA_KEYS, state.extras, (extras) => setConditions({ extras }), reset);
 
   const [detailId, setDetailId] = useState<number | undefined>(undefined);
   const { exporting, error: exportError, exportFile, clearError } = useExport();
 
   const listQuery = useQuery({
-    queryKey: ['vouchers', voucherNo, dateFrom, dateTo, sourceType, entryKind, reviewStatus, effectiveStatus, page, pageSize],
+    queryKey: ['vouchers', voucherNo, state.dateFrom, state.dateTo, sourceType, entryKind, reviewStatus, effectiveStatus, state.page, state.pageSize],
     queryFn: () =>
       httpClient.get<components['schemas']['PageResponseVoucherListResponse']>('/api/v1/vouchers', {
         query: {
           voucherNo: voucherNo || undefined,
-          dateFrom,
-          dateTo,
+          dateFrom: state.dateFrom,
+          dateTo: state.dateTo,
           sourceType: sourceType || undefined,
           entryKind: entryKind || undefined,
           reviewStatus: reviewStatus || undefined,
           effectiveStatus: effectiveStatus || undefined,
-          page,
-          pageSize,
+          page: state.page,
+          pageSize: state.pageSize,
         },
       }),
     placeholderData: keepPreviousData,
   });
 
-  const handleSearch = (values: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(searchParams);
-    const setOrDelete = (key: string, value?: string) => {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    };
-    setOrDelete('voucherNo', values.voucherNo?.trim() || undefined);
-    setOrDelete('sourceType', values.sourceType || undefined);
-    setOrDelete('entryKind', values.entryKind || undefined);
-    setOrDelete('reviewStatus', values.reviewStatus || undefined);
-    setOrDelete('effectiveStatus', values.effectiveStatus || undefined);
-    // 筛选变化后回到第一页
-    next.delete('page');
-    setSearchParams(next);
-  };
-
-  const handleRangeChange = (_: unknown, rangeStrings: [string | null, string | null] | null) => {
-    const next = new URLSearchParams(searchParams);
-    const [from, to] = rangeStrings ?? [null, null];
-    if (from) next.set('dateFrom', from);
-    else next.set('dateFrom', dayjs().startOf('month').format('YYYY-MM-DD'));
-    if (to) next.set('dateTo', to);
-    else next.set('dateTo', dayjs().format('YYYY-MM-DD'));
-    next.delete('page');
-    setSearchParams(next);
-  };
-
-  const handlePageChange = (nextPage: number, nextPageSize: number) => {
-    const next = new URLSearchParams(searchParams);
-    if (nextPage > 1) next.set('page', String(nextPage));
-    else next.delete('page');
-    if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-    else next.delete('pageSize');
-    setSearchParams(next);
+  const handleSearch = () => {
+    search({
+      voucherNo: (drafts.voucherNo ?? '').trim() || null,
+      sourceType: drafts.sourceType || null,
+      entryKind: drafts.entryKind || null,
+      reviewStatus: drafts.reviewStatus || null,
+      effectiveStatus: drafts.effectiveStatus || null,
+    });
   };
 
   // 导出参数 = 当前 URL 筛选条件（与列表查询同口径；后端先 COUNT 校验上限再流式写出）
   const handleExport = () => {
-    const query = new URLSearchParams({ dateFrom, dateTo });
+    const query = new URLSearchParams({ dateFrom: state.dateFrom, dateTo: state.dateTo });
     if (voucherNo) query.set('voucherNo', voucherNo);
     if (sourceType) query.set('sourceType', sourceType);
     if (entryKind) query.set('entryKind', entryKind);
@@ -156,61 +131,63 @@ function VoucherListPage() {
       <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
         凭证查询
       </Typography.Title>
-      <Form
-        layout="inline"
-        onFinish={handleSearch}
-        initialValues={{ voucherNo, sourceType: sourceType || undefined, entryKind: entryKind || undefined, reviewStatus: reviewStatus || undefined, effectiveStatus: effectiveStatus || undefined }}
-        style={{ rowGap: 8, marginBottom: 16 }}
-      >
-        <Form.Item label="凭证号" name="voucherNo">
-          <Input placeholder="模糊/精确查询" allowClear style={{ width: 180 }} />
-        </Form.Item>
-        <Form.Item label="会计日期" name="_range" initialValue={[dayjs(dateFrom), dayjs(dateTo)]}>
-          <DatePicker.RangePicker format="YYYY-MM-DD" onChange={handleRangeChange} style={{ width: 240 }} />
-        </Form.Item>
-        <Form.Item label="来源" name="sourceType">
-          <Select allowClear placeholder="全部" style={{ width: 110 }} options={[{ value: 'SYSTEM', label: '系统凭证' }, { value: 'MANUAL', label: '手工凭证' }]} />
-        </Form.Item>
-        <Form.Item label="种类" name="entryKind">
-          <Select allowClear placeholder="全部" style={{ width: 110 }} options={[{ value: 'NORMAL', label: '普通' }, { value: 'REVERSAL', label: '红冲凭证' }]} />
-        </Form.Item>
-        <Form.Item label="复核状态" name="reviewStatus">
-          <Select
-            allowClear
-            placeholder="全部"
-            style={{ width: 120 }}
-            options={[
-              { value: 'NOT_REQUIRED', label: '无需复核' },
-              { value: 'PENDING', label: '待复核' },
-              { value: 'APPROVED', label: '已复核' },
-              { value: 'REJECTED', label: '已驳回' },
-            ]}
-          />
-        </Form.Item>
-        <Form.Item label="生效状态" name="effectiveStatus">
-          <Select
-            allowClear
-            placeholder="全部"
-            style={{ width: 110 }}
-            options={[
-              { value: 'INACTIVE', label: '未生效' },
-              { value: 'EFFECTIVE', label: '已生效' },
-            ]}
-          />
-        </Form.Item>
-        <Form.Item>
-          <Button type="primary" htmlType="submit" loading={listQuery.isFetching}>
-            查询
-          </Button>
-        </Form.Item>
-        <Form.Item>
-          <Button loading={exporting} onClick={handleExport}>
-            导出
-          </Button>
-        </Form.Item>
-      </Form>
+      <ListToolbar onSearch={handleSearch} onReset={reset} onExport={handleExport} loading={listQuery.isFetching} exporting={exporting}>
+        <Input
+          aria-label="凭证号"
+          placeholder="精确匹配"
+          allowClear
+          style={{ width: 180 }}
+          value={drafts.voucherNo ?? ''}
+          onChange={(e) => setDraft('voucherNo', e.target.value)}
+        />
+        <DayRangePicker value={[state.dateFrom, state.dateTo]} onChange={([dateFrom, dateTo]) => setConditions({ dateFrom, dateTo })} />
+        <Select
+          aria-label="来源"
+          allowClear
+          placeholder="全部"
+          style={{ width: 110 }}
+          value={drafts.sourceType || undefined}
+          onChange={(v) => setDraft('sourceType', v ?? '')}
+          options={[{ value: 'SYSTEM', label: '系统凭证' }, { value: 'MANUAL', label: '手工凭证' }]}
+        />
+        <Select
+          aria-label="种类"
+          allowClear
+          placeholder="全部"
+          style={{ width: 110 }}
+          value={drafts.entryKind || undefined}
+          onChange={(v) => setDraft('entryKind', v ?? '')}
+          options={[{ value: 'NORMAL', label: '普通' }, { value: 'REVERSAL', label: '红冲凭证' }]}
+        />
+        <Select
+          aria-label="复核状态"
+          allowClear
+          placeholder="全部"
+          style={{ width: 120 }}
+          value={drafts.reviewStatus || undefined}
+          onChange={(v) => setDraft('reviewStatus', v ?? '')}
+          options={[
+            { value: 'NOT_REQUIRED', label: '无需复核' },
+            { value: 'PENDING', label: '待复核' },
+            { value: 'APPROVED', label: '已复核' },
+            { value: 'REJECTED', label: '已驳回' },
+          ]}
+        />
+        <Select
+          aria-label="生效状态"
+          allowClear
+          placeholder="全部"
+          style={{ width: 110 }}
+          value={drafts.effectiveStatus || undefined}
+          onChange={(v) => setDraft('effectiveStatus', v ?? '')}
+          options={[
+            { value: 'INACTIVE', label: '未生效' },
+            { value: 'EFFECTIVE', label: '已生效' },
+          ]}
+        />
+      </ListToolbar>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        查询日期跨度最多 31 天（§4.2）；红冲/回滚状态为中性灰展示，红冲行金额为负数（红色）。
+        凭证号为精确匹配；查询日期跨度最多 31 天（§4.2）；红冲/回滚状态为中性灰展示，红冲行金额为负数（红色）。
       </Typography.Paragraph>
       {exportError && (
         <div style={{ marginBottom: 8 }}>
@@ -233,7 +210,7 @@ function VoucherListPage() {
         pagination={false}
         locale={{ emptyText: '暂无凭证' }}
       />
-      <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />
+      <ServerPagination page={state.page} pageSize={state.pageSize} total={listQuery.data?.total ?? 0} onChange={(page, pageSize) => setPagination({ page, pageSize })} />
 
       <VoucherDetailDrawer
         voucherId={detailId}
