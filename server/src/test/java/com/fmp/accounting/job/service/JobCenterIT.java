@@ -346,11 +346,14 @@ class JobCenterIT {
 
     @Test
     void 逐条明细status非法值返回400_不存在批次返回404统一错误体() throws Exception {
-        mockMvc.perform(get("/api/v1/batch-jobs/1/items").param("status", "BOGUS"))
+        // 非法 status：对真实存在的批次（404 校验在先，需先建批次）
+        long batchId = batchRuntime.launch(TestJobHandler.TYPE, null, null);
+        mockMvc.perform(get("/api/v1/batch-jobs/" + batchId + "/items").param("status", "BOGUS"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
                 .andExpect(jsonPath("$.message").isNotEmpty());
 
+        // 批次不存在：404 统一错误体
         mockMvc.perform(get("/api/v1/batch-jobs/999999999/items"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("JOB_BATCH_NOT_FOUND"))
