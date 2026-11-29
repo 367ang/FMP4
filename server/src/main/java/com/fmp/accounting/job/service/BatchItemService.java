@@ -7,7 +7,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 批次明细处理。幂等依据：同批次内 item_key 唯一 + 状态 CAS。
@@ -61,5 +64,40 @@ public class BatchItemService {
 
     public List<BatchItem> listPendingByBatch(long batchId) {
         return itemMapper.selectPendingByBatchId(batchId);
+    }
+
+    /**
+     * 按 batch_id 分组的四态计数（工单 09）：SQL 聚合（GROUP BY batch_id, status）一次查出，
+     * 批次列表与详情统计不读全量明细。无明细的批次计数为全 0。
+     */
+    public Map<Long, Map<BatchItemStatus, Integer>> countByBatchIds(List<Long> batchIds) {
+        if (batchIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Map<BatchItemStatus, Integer>> result = new HashMap<>();
+        for (Map<String, Object> row : itemMapper.countByBatchIds(batchIds)) {
+            long batchId = ((Number) row.get("batch_id")).longValue();
+            BatchItemStatus status = BatchItemStatus.valueOf((String) row.get("status"));
+            int count = ((Number) row.get("cnt")).intValue();
+            result.computeIfAbsent(batchId, k -> new EnumMap<>(BatchItemStatus.class))
+                    .merge(status, count, Integer::sum);
+        }
+        return result;
+    }
+
+    /** 单批次四态计数（{@link #countByBatchIds} 的单批次便捷形式）。 */
+    public Map<BatchItemStatus, Integer> countByBatch(long batchId) {
+        return countByBatchIds(List.of(batchId))
+                .getOrDefault(batchId, new EnumMap<>(BatchItemStatus.class));
+    }
+
+    /**
+     * 重跑回置（工单 09）：把该批次全部 FAILED 明细置回 PENDING，仅当批次同事务内已成功
+     * 重置为 PENDING 后由 {@link BatchJobService#rerun} 调用——失败项已是终态，
+     * 不回置则 worker 的幂等声明会跳过它们，重跑无法补做。
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public int resetFailedToPending(long batchId) {
+        return itemMapper.resetFailedToPending(batchId);
     }
 }

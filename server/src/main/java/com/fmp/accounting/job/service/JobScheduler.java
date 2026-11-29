@@ -81,9 +81,19 @@ public class JobScheduler {
                 log.info("计划任务已被其他调度周期触发，本周期放弃, jobCode={}", job.getJobCode());
                 continue;
             }
-            batchJobService.createBatch(job.getJobType(), job.getParams(), job.getId());
+            createBatchFor(job);
             log.info("计划任务到期创建批次, jobCode={}, jobType={}, batchScheduledNext={}, lastRun={}",
                     job.getJobCode(), job.getJobType(), next, now);
         }
+    }
+
+    /**
+     * 为单个计划任务创建执行批次（工单 09：调度到期触发与「立即执行 run-now」共用）。
+     * 只创建 PENDING 批次，不推进调度指针（run-now 不影响 cron 排期）。
+     *
+     * @return batchId（batch_job 主键）
+     */
+    public long createBatchFor(ScheduledJob job) {
+        return batchJobService.createBatch(job.getJobType(), job.getParams(), job.getId()).getId();
     }
 }

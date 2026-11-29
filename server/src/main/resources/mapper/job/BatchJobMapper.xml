@@ -81,6 +81,8 @@
           AND row_version = #{expectedVersion}
     </update>
 
+    <!-- CAS 重跑重置（工单 09 放宽）：INTERRUPTED / FAILED → PENDING；FAILED 时失败明细由
+         BatchItemService.resetFailedToPending 在同一事务回置 -->
     <update id="resetForRerun">
         UPDATE batch_job
         SET status      = 'PENDING',
@@ -92,7 +94,7 @@
             updated_at  = now(),
             row_version = row_version + 1
         WHERE id = #{id}
-          AND status = 'INTERRUPTED'
+          AND status IN ('INTERRUPTED', 'FAILED')
           AND row_version = #{expectedVersion}
     </update>
 
@@ -118,5 +120,27 @@
           AND lock_until &lt; #{now}
           AND row_version = #{expectedVersion}
     </update>
+
+    <!-- 批次列表（工单 09）：jobType/status/创建日期范围筛选；日期口径 created_at（默认当月由服务层计算） -->
+    <sql id="pageWhere">
+        <where>
+            <if test="jobType != null and jobType != ''">AND job_type = #{jobType}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="dateFrom != null">AND created_at &gt;= #{dateFrom}::date</if>
+            <if test="dateTo != null">AND created_at &lt; (#{dateTo}::date + INTERVAL '1 day')</if>
+        </where>
+    </sql>
+
+    <select id="countPage" resultType="long">
+        SELECT count(*) FROM batch_job
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectPage" resultMap="batchJobMap">
+        SELECT * FROM batch_job
+        <include refid="pageWhere"/>
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
 
 </mapper>

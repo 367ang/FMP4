@@ -36,4 +36,17 @@ public interface BatchItemMapper {
     List<BatchItem> selectPendingByBatchId(@Param("batchId") long batchId);
 
     BatchItem selectByBatchIdAndKey(@Param("batchId") long batchId, @Param("itemKey") String itemKey);
+
+    /**
+     * 按 batch_id 分组的状态计数（SQL 聚合，不读全量明细）：返回行含
+     * {@code batch_id / status / cnt}，供批次列表与详情统计（工单 09）。
+     */
+    List<java.util.Map<String, Object>> countByBatchIds(@Param("batchIds") List<Long> batchIds);
+
+    /**
+     * 重跑回置（工单 09）：把该批次全部 FAILED 明细 CAS 置回 PENDING（清 result_message）。
+     * FAILED 批次重跑时失败项已是终态，selectPendingByBatchId 不会重新处理它们，
+     * 必须与 batch_job 置回 PENDING 同事务执行。
+     */
+    int resetFailedToPending(@Param("batchId") long batchId);
 }

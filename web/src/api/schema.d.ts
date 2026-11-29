@@ -53,6 +53,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/voucher-templates/{id}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 冻结凭证表
+         * @description 状态迁移 CAS：DRAFT → FROZEN（rowVersion 前置），影响行数 0 即 409；冻结后内容不可变，手工凭证方可引用该凭证表（P2-04 补交付/M4 收口）；解冻因「被会计事件冻结快照引用」的约束语义未定暂不交付（P5 立项）。
+         */
+        put: operations["freeze"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/voucher-templates/{id}/fields/{fieldId}": {
         parameters: {
             query?: never;
@@ -197,7 +217,48 @@ export interface paths {
          * 冻结科目
          * @description 状态迁移 CAS：DRAFT → FROZEN（rowVersion 前置），影响行数 0 即 409；冻结后内容不可变，需解冻后才能修改或删除。
          */
-        put: operations["freeze"];
+        put: operations["freeze_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scheduled-jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 计划任务详情 */
+        get: operations["get_1"];
+        /**
+         * 更新计划任务
+         * @description 携带 rowVersion 做乐观锁，冲突返回 409；Cron 非法 / jobType 未注册 / params 非法 JSON 返回 400；job_code 与其他任务重复返回 409。
+         */
+        put: operations["update_2"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scheduled-jobs/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 启用/停用计划任务
+         * @description CAS 更新：携带 rowVersion，冲突返回 409；停用后调度器不再创建批次。
+         */
+        put: operations["setEnabled"];
         post?: never;
         delete?: never;
         options?: never;
@@ -213,12 +274,12 @@ export interface paths {
             cookie?: never;
         };
         /** 查询映射定义详情 */
-        get: operations["get_1"];
+        get: operations["get_2"];
         /**
          * 更新映射定义
          * @description 命令携带 rowVersion 乐观锁：前置版本不匹配返回 409。
          */
-        put: operations["update_2"];
+        put: operations["update_3"];
         post?: never;
         /**
          * 删除映射定义
@@ -259,12 +320,12 @@ export interface paths {
             cookie?: never;
         };
         /** 查询接口详情 */
-        get: operations["get_2"];
+        get: operations["get_3"];
         /**
          * 更新接口
          * @description 命令携带 rowVersion 乐观锁：前置版本不匹配返回 409；仅 DRAFT 可编辑。
          */
-        put: operations["update_3"];
+        put: operations["update_4"];
         post?: never;
         /**
          * 删除接口
@@ -308,12 +369,12 @@ export interface paths {
             cookie?: never;
         };
         /** 查询条件组详情 */
-        get: operations["get_3"];
+        get: operations["get_4"];
         /**
          * 更新条件组
          * @description 命令携带 rowVersion 乐观锁：前置版本不匹配返回 409。
          */
-        put: operations["update_4"];
+        put: operations["update_5"];
         post?: never;
         /**
          * 删除条件组
@@ -354,12 +415,12 @@ export interface paths {
             cookie?: never;
         };
         /** 查询事件来源详情 */
-        get: operations["get_4"];
+        get: operations["get_5"];
         /**
          * 更新事件来源
          * @description 仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；绑定身份不在更新范围；模式二改 SQL 时重新静态校验。
          */
-        put: operations["update_5"];
+        put: operations["update_6"];
         post?: never;
         /**
          * 删除事件来源
@@ -379,12 +440,12 @@ export interface paths {
             cookie?: never;
         };
         /** 查询数据规则详情 */
-        get: operations["get_5"];
+        get: operations["get_6"];
         /**
          * 更新数据规则
          * @description 命令携带 rowVersion 乐观锁：前置版本不匹配返回 409；仅 DRAFT 可编辑。绑定身份（interfaceId/targetType）不可变：更新请求不含二者；筛选门控/更新方式等其余内容经发布新版本调整。
          */
-        put: operations["update_6"];
+        put: operations["update_7"];
         post?: never;
         /**
          * 删除数据规则
@@ -428,12 +489,12 @@ export interface paths {
             cookie?: never;
         };
         /** 查询会计事件详情（含子事件） */
-        get: operations["get_6"];
+        get: operations["get_7"];
         /**
          * 更新会计事件
          * @description 仅 DRAFT 可编辑（FROZEN 内容不可变）；命令携带 rowVersion 乐观锁，冲突 409；eventSourceId 为绑定身份不在更新范围。
          */
-        put: operations["update_7"];
+        put: operations["update_8"];
         post?: never;
         /**
          * 删除会计事件
@@ -477,12 +538,12 @@ export interface paths {
             cookie?: never;
         };
         /** 查询会计分类详情 */
-        get: operations["get_7"];
+        get: operations["get_8"];
         /**
          * 更新会计分类
          * @description 绑定身份（子事件/凭证表）保存后不可更改（BR-C3）；rowVersion 乐观锁冲突 409。
          */
-        put: operations["update_8"];
+        put: operations["update_9"];
         post?: never;
         /**
          * 删除会计分类
@@ -763,6 +824,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scheduled-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 计划任务列表
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；dateFrom/dateTo 缺省时默认当月（按 updated_at 过滤）；日期跨度最多 31 天，超限返回 400。
+         */
+        get: operations["page_4"];
+        put?: never;
+        /**
+         * 创建计划任务
+         * @description Cron 非法 / jobType 未注册 BatchHandler / params 非法 JSON 返回 400；job_code 重复返回 409。创建后调度器按 cron 到期自动建批。
+         */
+        post: operations["create_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scheduled-jobs/{id}/run-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 立即执行
+         * @description 立即创建一个 PENDING 批次并返回 202 + batchId（前端轮询批次状态）；不影响 cron 调度排期。任务停用仍可立即执行。
+         */
+        post: operations["runNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/releases/validate": {
         parameters: {
             query?: never;
@@ -836,7 +941,7 @@ export interface paths {
          * 冻结配置生成不可变快照
          * @description 对 filter_group/mapping_def 执行冻结：打包 content_json/dependency_json、计算 content_hash，写 rule_release 并 CAS 迁移 status DRAFT→FROZEN；重复冻结返回 409。
          */
-        post: operations["freeze_1"];
+        post: operations["freeze_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -854,13 +959,13 @@ export interface paths {
          * 分页查询映射定义
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_4"];
+        get: operations["page_5"];
         put?: never;
         /**
          * 创建映射定义
          * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。
          */
-        post: operations["create_3"];
+        post: operations["create_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -922,13 +1027,13 @@ export interface paths {
          * 分页查询接口
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_5"];
+        get: operations["page_6"];
         put?: never;
         /**
          * 创建接口
          * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；code 全局唯一，冲突返回 409。
          */
-        post: operations["create_4"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1110,13 +1215,13 @@ export interface paths {
          * 分页查询条件组
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_6"];
+        get: operations["page_7"];
         put?: never;
         /**
          * 创建条件组
          * @description logic 缺省 AND（AND/OR）；status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。
          */
-        post: operations["create_5"];
+        post: operations["create_6"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1158,13 +1263,13 @@ export interface paths {
          * 分页查询事件来源
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_7"];
+        get: operations["page_8"];
         put?: never;
         /**
          * 创建事件来源
          * @description 一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验与 EXPLAIN（安全框架 8 项）；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。
          */
-        post: operations["create_6"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1244,7 +1349,7 @@ export interface paths {
          * 冻结
          * @description 冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='event_source'，模式二 SQL 文本与 SHA-256 哈希内联）。
          */
-        post: operations["freeze_2"];
+        post: operations["freeze_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1262,13 +1367,13 @@ export interface paths {
          * 分页查询数据规则
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_8"];
+        get: operations["page_9"];
         put?: never;
         /**
          * 创建数据规则
          * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；绑定接口与目标类型为绑定身份，创建后不可变；code 全局唯一冲突返回 409；绑定接口不存在返回 404、筛选门控条件组不存在返回 422。
          */
-        post: operations["create_7"];
+        post: operations["create_8"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1386,9 +1491,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * 批次列表
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限 400）；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。
+         */
+        get: operations["page_10"];
         put?: never;
-        post: operations["create_8"];
+        /**
+         * 创建批次
+         * @description 只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。
+         */
+        post: operations["create_9"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1404,6 +1517,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * 触发重跑
+         * @description INTERRUPTED 与 FAILED 批次可重置回 PENDING（202 返回重置后的批次）——FAILED 批次的失败明细与批次重置同事务回置为 PENDING，重跑只补做仍需处理项，已完成明细靠 item_key 幂等跳过；其他状态返回 409（统一错误体）。
+         */
         post: operations["rerun"];
         delete?: never;
         options?: never;
@@ -1492,7 +1609,7 @@ export interface paths {
          * 创建回滚批次
          * @description 错误回滚（GENERATED_ERROR→NEW）/ 财务回滚（GENERATED→ROLLED_BACK 逻辑失效）均为命令参数显式二选一；异步批次执行（202 + batchId），requestId 幂等（重复返回原批次）；逐条前置状态不匹配记跳过并说明原因；REVERSAL 冲销凭证回滚联动恢复原单。
          */
-        post: operations["create_9"];
+        post: operations["create_10"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1510,13 +1627,13 @@ export interface paths {
          * 分页查询会计事件
          * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
          */
-        get: operations["page_9"];
+        get: operations["page_11"];
         put?: never;
         /**
          * 创建会计事件
          * @description 一律 DRAFT；事件与来源一对一（同一来源仅一个事件）；绑定身份一经创建不可变；字段映射须存在于来源视图列；冲销事件须提供正向事件引用与关联键映射；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。
          */
-        post: operations["create_10"];
+        post: operations["create_11"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1596,7 +1713,7 @@ export interface paths {
          * 冻结
          * @description 冻结前完整性校验未通过返回 422（details.errors 明细）；通过则状态 CAS（DRAFT→FROZEN）并写 rule_release 不可变快照（config_type='accounting_event'，三属性连同子事件内联，来源视图列元数据与正向事件关键属性内联 dependency_json）。
          */
-        post: operations["freeze_3"];
+        post: operations["freeze_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1654,13 +1771,13 @@ export interface paths {
          * 分页查询会计分类
          * @description 分页参数 page/pageSize；code/name 可选模糊过滤。
          */
-        get: operations["page_10"];
+        get: operations["page_12"];
         put?: never;
         /**
          * 创建会计分类
          * @description 事件须存在且非冲销事件（冲销事件不配置分类/分录规则，后端约束）；子事件须属于该事件；绑定身份一经创建不可变；code 全局唯一冲突 409；requestId 幂等。
          */
-        post: operations["create_11"];
+        post: operations["create_12"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1848,7 +1965,7 @@ export interface paths {
          * 创建执行批
          * @description 异步创建账务生成批次（202 + batchId）：requestId 幂等（重复返回原批次）；批次固定 release_id（红线 4），执行由 job worker 认领，逐条独立事务失败隔离。批次状态/统计经 GET /api/v1/batch-jobs/{id} 轮询。
          */
-        post: operations["create_12"];
+        post: operations["create_13"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1947,6 +2064,26 @@ export interface paths {
          * @description 按 configType/configId 返回全部快照（version_no 倒序），首项为最新冻结快照（当前生效版本）。
          */
         get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 运行日志列表
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限返回 400）。
+         */
+        get: operations["page_13"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2162,7 +2299,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_8"];
+        /**
+         * 批次详情
+         * @description 批次头全量（params、错误信息、开始/完成时间）+ item 四态统计 + 最近一次运行记录。
+         */
+        get: operations["get_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2234,7 +2375,7 @@ export interface paths {
          * 事件账务列表
          * @description 按事件 + 日期范围（跨度最多 31 天）+ 可选状态/bizNo 过滤；remark 完整展示；服务端分页。批次统计经 batch_id 组合 GET /api/v1/batch-jobs/{id}。
          */
-        get: operations["page_11"];
+        get: operations["page_14"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2465,6 +2606,15 @@ export interface components {
              * @example 2026-11-14T00:30:01+08:00
              */
             updatedAt?: string;
+        };
+        /** @description 凭证表状态动作命令（冻结） */
+        VoucherTemplateStatusRequest: {
+            /**
+             * Format: int64
+             * @description 乐观锁版本号：前置版本不匹配返回 409
+             * @example 0
+             */
+            rowVersion: number;
         };
         /** @description 凭证表字段行更新命令 */
         VoucherTemplateFieldUpdateRequest: {
@@ -2923,6 +3073,118 @@ export interface components {
             /**
              * Format: int64
              * @description 乐观锁版本号：前置版本不匹配返回 409
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 计划任务更新命令 */
+        ScheduledJobUpdateRequest: {
+            /**
+             * @description 任务编码（全局唯一）
+             * @example ACCOUNTING_DAILY
+             */
+            jobCode: string;
+            /**
+             * @description 任务类型（须有已注册 BatchHandler）
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType: string;
+            /**
+             * @description Cron 表达式（Spring 6 字段格式）
+             * @example 0 0 1 * * *
+             */
+            cron: string;
+            /**
+             * @description 批次参数（JSON 文本，透传 handler）
+             * @example {
+             *       "dateFrom": "TODAY"
+             *     }
+             */
+            params?: string | null;
+            /**
+             * @description 是否启用（缺省 true）
+             * @example true
+             */
+            enabled?: boolean;
+            /**
+             * Format: int32
+             * @description 乐观锁版本号：原样携带当前值，冲突返回 409
+             * @example 0
+             */
+            rowVersion: number;
+        };
+        /** @description 计划任务 */
+        ScheduledJobResponse: {
+            /**
+             * Format: int64
+             * @description 计划任务 ID
+             * @example 1
+             */
+            id?: number;
+            /**
+             * @description 任务编码（全局唯一）
+             * @example ACCOUNTING_DAILY
+             */
+            jobCode?: string;
+            /**
+             * @description 任务类型（须有已注册 BatchHandler）
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType?: string;
+            /**
+             * @description Cron 表达式（Spring 6 字段格式）
+             * @example 0 0 1 * * *
+             */
+            cron?: string;
+            /**
+             * @description 批次参数（JSON 文本，透传 handler）
+             * @example {
+             *       "dateFrom": "TODAY"
+             *     }
+             */
+            params?: string | null;
+            /**
+             * @description 是否启用
+             * @example true
+             */
+            enabled?: boolean;
+            /**
+             * Format: date-time
+             * @description 下次调度时间（null 表示从未排期）
+             */
+            nextRunAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 最近一次触发时间
+             */
+            lastRunAt?: string | null;
+            /**
+             * Format: int32
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间
+             */
+            updatedAt?: string;
+        };
+        /** @description 计划任务启停命令 */
+        ScheduledJobEnableRequest: {
+            /**
+             * @description 目标状态
+             * @example false
+             */
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description 乐观锁版本号：原样携带当前值，冲突返回 409
              * @example 0
              */
             rowVersion: number;
@@ -4772,6 +5034,45 @@ export interface components {
             /** @description 逐行结果明细（按文件行号升序） */
             rows?: components["schemas"]["Row"][];
         };
+        /** @description 计划任务创建命令 */
+        ScheduledJobCreateRequest: {
+            /**
+             * @description 任务编码（全局唯一）
+             * @example ACCOUNTING_DAILY
+             */
+            jobCode: string;
+            /**
+             * @description 任务类型（须有已注册 BatchHandler）
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType: string;
+            /**
+             * @description Cron 表达式（Spring 6 字段格式）
+             * @example 0 0 1 * * *
+             */
+            cron: string;
+            /**
+             * @description 批次参数（JSON 文本，透传 handler；可为相对窗口 TODAY/YESTERDAY，解析归会计模块）
+             * @example {
+             *       "dateFrom": "TODAY"
+             *     }
+             */
+            params?: string | null;
+            /**
+             * @description 是否启用（缺省 true）
+             * @example true
+             */
+            enabled?: boolean;
+        };
+        /** @description 立即执行响应 */
+        RunNowResponse: {
+            /**
+             * Format: int64
+             * @description 新建批次 ID（batch_job 主键）
+             * @example 101
+             */
+            batchId?: number;
+        };
         /** @description 规则发布动作命令（冻结/解冻） */
         ReleaseActionRequest: {
             /**
@@ -5760,19 +6061,45 @@ export interface components {
              */
             requestId: string;
         };
+        /** @description 批次创建命令 */
         CreateBatchRequest: {
-            jobType?: string;
-            params?: string;
-            /** Format: int64 */
-            scheduledJobId?: number;
+            /**
+             * @description 任务类型（须有已注册 BatchHandler）
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType: string;
+            /** @description 批次参数（JSON 文本） */
+            params?: string | null;
+            /**
+             * Format: int64
+             * @description 来源计划任务 ID（手工发起为空）
+             */
+            scheduledJobId?: number | null;
         };
+        /** @description 批次创建/重跑响应（202 + 批次号，前端轮询状态） */
         BatchResponse: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 批次 ID
+             * @example 101
+             */
             id?: number;
+            /**
+             * @description 任务类型
+             * @example ACCOUNTING_GENERATION
+             */
             jobType?: string;
-            /** @enum {string} */
+            /**
+             * @description 批次状态
+             * @example PENDING
+             * @enum {string}
+             */
             status?: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "INTERRUPTED";
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 重跑次数
+             * @example 0
+             */
             retryCount?: number;
         };
         LoginRequest: {
@@ -6576,6 +6903,29 @@ export interface components {
             children?: components["schemas"]["SubjectTreeNode"][];
         };
         /** @description 通用分页响应 */
+        PageResponseScheduledJobResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["ScheduledJobResponse"][];
+        };
+        /** @description 通用分页响应 */
         PageResponseMappingDefResponse: {
             /**
              * Format: int64
@@ -6597,6 +6947,71 @@ export interface components {
             pageSize?: number;
             /** @description 当前页数据列表 */
             list?: components["schemas"]["MappingDefResponse"][];
+        };
+        /** @description 运行记录 */
+        JobRunResponse: {
+            /**
+             * Format: int64
+             * @description 运行记录 ID
+             * @example 55
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 批次 ID
+             * @example 101
+             */
+            batchId?: number;
+            /**
+             * @description worker 标识
+             * @example worker-9f2c…
+             */
+            workerId?: string;
+            /**
+             * @description 运行状态：RUNNING/SUCCEEDED/FAILED/INTERRUPTED
+             * @example SUCCEEDED
+             */
+            status?: string;
+            /**
+             * Format: date-time
+             * @description 开始时间
+             */
+            startedAt?: string;
+            /**
+             * Format: date-time
+             * @description 最近心跳时间
+             */
+            heartbeatAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 结束时间
+             */
+            finishedAt?: string | null;
+            /** @description 错误信息 */
+            errorMessage?: string | null;
+        };
+        /** @description 通用分页响应 */
+        PageResponseJobRunResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["JobRunResponse"][];
         };
         /** @description 通用分页响应 */
         PageResponseInterfaceDefResponse: {
@@ -7172,6 +7587,158 @@ export interface components {
             /** @description 当前页数据列表 */
             list?: components["schemas"]["DataRuleResponse"][];
         };
+        /** @description 批次列表行 */
+        BatchJobListResponse: {
+            /**
+             * Format: int64
+             * @description 批次 ID
+             * @example 101
+             */
+            id?: number;
+            /**
+             * @description 任务类型
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType?: string;
+            /**
+             * @description 批次状态：PENDING/RUNNING/SUCCEEDED/FAILED/INTERRUPTED
+             * @example SUCCEEDED
+             * @enum {string}
+             */
+            status?: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "INTERRUPTED";
+            /**
+             * Format: int32
+             * @description 重跑次数
+             * @example 0
+             */
+            retryCount?: number;
+            /**
+             * Format: int64
+             * @description 来源计划任务 ID（手工发起为空）
+             * @example 1
+             */
+            scheduledJobId?: number | null;
+            /**
+             * Format: date-time
+             * @description 开始时间
+             */
+            startedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 完成时间
+             */
+            finishedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间
+             */
+            updatedAt?: string;
+            /** @description item 四态统计 */
+            itemStatistics?: components["schemas"]["ItemStatistics"];
+        };
+        ItemStatistics: {
+            /** Format: int32 */
+            pending?: number;
+            /** Format: int32 */
+            succeeded?: number;
+            /** Format: int32 */
+            failed?: number;
+            /** Format: int32 */
+            skipped?: number;
+        };
+        /** @description 通用分页响应 */
+        PageResponseBatchJobListResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["BatchJobListResponse"][];
+        };
+        /** @description 批次详情 */
+        BatchJobDetailResponse: {
+            /**
+             * Format: int64
+             * @description 批次 ID
+             * @example 101
+             */
+            id?: number;
+            /**
+             * @description 任务类型
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType?: string;
+            /**
+             * @description 批次状态：PENDING/RUNNING/SUCCEEDED/FAILED/INTERRUPTED
+             * @example FAILED
+             * @enum {string}
+             */
+            status?: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "INTERRUPTED";
+            /**
+             * @description 批次参数（JSON 文本）
+             * @example {
+             *       "dateFrom": "2026-11-01"
+             *     }
+             */
+            params?: string | null;
+            /**
+             * Format: int32
+             * @description 重跑次数
+             * @example 1
+             */
+            retryCount?: number;
+            /** @description 错误信息（失败/中断原因） */
+            errorMessage?: string | null;
+            /**
+             * Format: int64
+             * @description 来源计划任务 ID（手工发起为空）
+             * @example 1
+             */
+            scheduledJobId?: number | null;
+            /**
+             * Format: date-time
+             * @description 开始时间
+             */
+            startedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 完成时间
+             */
+            finishedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间
+             */
+            updatedAt?: string;
+            /** @description item 四态统计 */
+            itemStatistics?: components["schemas"]["ItemStatistics"];
+            /** @description 最近一次运行记录（无运行记录为空） */
+            latestRun?: components["schemas"]["JobRunResponse"];
+        };
         LoginUser: {
             /** Format: int64 */
             id?: number;
@@ -7531,6 +8098,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    freeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 凭证表 ID
+                 * @example 1
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoucherTemplateStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherTemplateResponse"];
+                };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
             400: {
@@ -8166,7 +8799,7 @@ export interface operations {
             };
         };
     };
-    freeze: {
+    freeze_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -8237,6 +8870,188 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledJobResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledJobUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledJobResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledJobEnableRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledJobResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
                 /**
                  * @description 映射定义 ID
                  * @example 1
@@ -8294,7 +9109,7 @@ export interface operations {
             };
         };
     };
-    update_2: {
+    update_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -8556,7 +9371,7 @@ export interface operations {
             };
         };
     };
-    get_2: {
+    get_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -8618,7 +9433,7 @@ export interface operations {
             };
         };
     };
-    update_3: {
+    update_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -8880,7 +9695,7 @@ export interface operations {
             };
         };
     };
-    get_3: {
+    get_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -8942,7 +9757,7 @@ export interface operations {
             };
         };
     };
-    update_4: {
+    update_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -9204,7 +10019,7 @@ export interface operations {
             };
         };
     };
-    get_4: {
+    get_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -9266,7 +10081,7 @@ export interface operations {
             };
         };
     };
-    update_5: {
+    update_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -9392,7 +10207,7 @@ export interface operations {
             };
         };
     };
-    get_5: {
+    get_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -9454,7 +10269,7 @@ export interface operations {
             };
         };
     };
-    update_6: {
+    update_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -9716,7 +10531,7 @@ export interface operations {
             };
         };
     };
-    get_6: {
+    get_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -9778,7 +10593,7 @@ export interface operations {
             };
         };
     };
-    update_7: {
+    update_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -10040,7 +10855,7 @@ export interface operations {
             };
         };
     };
-    get_7: {
+    get_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -10102,7 +10917,7 @@ export interface operations {
             };
         };
     };
-    update_8: {
+    update_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -11560,6 +12375,185 @@ export interface operations {
             };
         };
     };
+    page_4: {
+        parameters: {
+            query?: {
+                dateFrom?: string;
+                dateTo?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseScheduledJobResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduledJobCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledJobResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNowResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     validate: {
         parameters: {
             query?: never;
@@ -11738,7 +12732,7 @@ export interface operations {
             };
         };
     };
-    freeze_1: {
+    freeze_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -11798,7 +12792,7 @@ export interface operations {
             };
         };
     };
-    page_4: {
+    page_5: {
         parameters: {
             query?: {
                 /**
@@ -11875,7 +12869,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -12125,7 +13119,7 @@ export interface operations {
             };
         };
     };
-    page_5: {
+    page_6: {
         parameters: {
             query?: {
                 /**
@@ -12202,7 +13196,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -12832,7 +13826,7 @@ export interface operations {
             };
         };
     };
-    page_6: {
+    page_7: {
         parameters: {
             query?: {
                 /**
@@ -12909,7 +13903,7 @@ export interface operations {
             };
         };
     };
-    create_5: {
+    create_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -13097,7 +14091,7 @@ export interface operations {
             };
         };
     };
-    page_7: {
+    page_8: {
         parameters: {
             query?: {
                 /**
@@ -13174,7 +14168,7 @@ export interface operations {
             };
         };
     };
-    create_6: {
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -13426,7 +14420,7 @@ export interface operations {
             };
         };
     };
-    freeze_2: {
+    freeze_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -13492,7 +14486,7 @@ export interface operations {
             };
         };
     };
-    page_8: {
+    page_9: {
         parameters: {
             query?: {
                 /**
@@ -13569,7 +14563,7 @@ export interface operations {
             };
         };
     };
-    create_7: {
+    create_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -14005,7 +14999,70 @@ export interface operations {
             };
         };
     };
-    create_8: {
+    page_10: {
+        parameters: {
+            query?: {
+                jobType?: string;
+                status?: string;
+                dateFrom?: string;
+                dateTo?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseBatchJobListResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -14369,7 +15426,7 @@ export interface operations {
             };
         };
     };
-    create_9: {
+    create_10: {
         parameters: {
             query?: never;
             header?: never;
@@ -14429,7 +15486,7 @@ export interface operations {
             };
         };
     };
-    page_9: {
+    page_11: {
         parameters: {
             query?: {
                 /**
@@ -14506,7 +15563,7 @@ export interface operations {
             };
         };
     };
-    create_10: {
+    create_11: {
         parameters: {
             query?: never;
             header?: never;
@@ -14758,7 +15815,7 @@ export interface operations {
             };
         };
     };
-    freeze_3: {
+    freeze_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -14953,7 +16010,7 @@ export interface operations {
             };
         };
     };
-    page_10: {
+    page_12: {
         parameters: {
             query?: {
                 /** @description 编码模糊过滤 */
@@ -15024,7 +16081,7 @@ export interface operations {
             };
         };
     };
-    create_11: {
+    create_12: {
         parameters: {
             query?: never;
             header?: never;
@@ -15738,7 +16795,7 @@ export interface operations {
             };
         };
     };
-    create_12: {
+    create_13: {
         parameters: {
             query?: never;
             header?: never;
@@ -16057,6 +17114,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_13: {
+        parameters: {
+            query?: {
+                batchId?: number;
+                status?: string;
+                dateFrom?: string;
+                dateTo?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseJobRunResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -16811,7 +17931,7 @@ export interface operations {
             };
         };
     };
-    get_8: {
+    get_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -16828,7 +17948,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchResponse"];
+                    "application/json": components["schemas"]["BatchJobDetailResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -17047,7 +18167,7 @@ export interface operations {
             };
         };
     };
-    page_11: {
+    page_14: {
         parameters: {
             query?: {
                 dateFrom?: string;

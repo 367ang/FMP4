@@ -45,4 +45,26 @@
         SELECT * FROM job_run WHERE batch_id = #{batchId} ORDER BY id
     </select>
 
+    <!-- 运行日志列表（工单 09）：batchId/status/创建日期范围筛选（默认当月由服务层计算） -->
+    <sql id="pageWhere">
+        <where>
+            <if test="batchId != null">AND batch_id = #{batchId}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="dateFrom != null">AND created_at &gt;= #{dateFrom}::date</if>
+            <if test="dateTo != null">AND created_at &lt; (#{dateTo}::date + INTERVAL '1 day')</if>
+        </where>
+    </sql>
+
+    <select id="countPage" resultType="long">
+        SELECT count(*) FROM job_run
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectPage" resultMap="jobRunMap">
+        SELECT * FROM job_run
+        <include refid="pageWhere"/>
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
 </mapper>

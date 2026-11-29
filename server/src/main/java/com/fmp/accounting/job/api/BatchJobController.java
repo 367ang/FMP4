@@ -2,59 +2,134 @@ package com.fmp.accounting.job.api;
 
 import com.fmp.accounting.job.domain.BatchJob;
 import com.fmp.accounting.job.domain.BatchStatus;
+import com.fmp.accounting.job.domain.BatchStatus;
+import com.fmp.accounting.job.service.BatchHandlerRegistry;
+import com.fmp.accounting.job.service.BatchJobQueryService;
 import com.fmp.accounting.job.service.BatchJobService;
+import com.fmp.accounting.job.service.JobQuerySupport;
+import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.api.PageResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+
 /**
- * 批次端点（最小骨架）。认领/心跳/守护由 worker 内部调用，不暴露 HTTP。
+ * 批次端点（工单 09 任务中心）：创建（jobType 校验）/ 列表（筛选 + SQL 聚合统计）/
+ * 详情（统计、最近运行、错误信息、params 与时间）/ 重跑（INTERRUPTED 与 FAILED）。
+ * 认领/心跳/守护由 worker 内部调用，不暴露 HTTP。
  */
+@Tag(name = "batch-jobs", description = "任务中心 · 批次（创建、列表统计、详情、重跑）")
 @RestController
 @RequestMapping("/api/v1/batch-jobs")
 public class BatchJobController {
 
     private final BatchJobService batchJobService;
+    private final BatchJobQueryService batchJobQueryService;
+    private final BatchHandlerRegistry handlerRegistry;
 
-    public BatchJobController(BatchJobService batchJobService) {
+    public BatchJobController(BatchJobService batchJobService,
+                              BatchJobQueryService batchJobQueryService,
+                              BatchHandlerRegistry handlerRegistry) {
         this.batchJobService = batchJobService;
+        this.batchJobQueryService = batchJobQueryService;
+        this.handlerRegistry = handlerRegistry;
     }
 
-    public record CreateBatchRequest(String jobType, String params, Long scheduledJobId) {
+    @Schema(description = "批次创建命令")
+    public record CreateBatchRequest(
+            @Schema(description = "任务类型（须有已注册 BatchHandler）", example = "ACCOUNTING_GENERATION",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            @NotBlank(message = "jobType 不能为空")
+            @Size(max = 64, message = "jobType 最长 64")
+            String jobType,
+
+            @Schema(description = "批次参数（JSON 文本）", nullable = true)
+            @Size(max = 4096, message = "params 最长 4096")
+            String params,
+
+            @Schema(description = "来源计划任务 ID（手工发起为空）", nullable = true)
+            Long scheduledJobId) {
     }
 
-    public record BatchResponse(Long id, String jobType, BatchStatus status, Integer retryCount) {
+    @Schema(description = "批次创建/重跑响应（202 + 批次号，前端轮询状态）")
+    public record BatchResponse(
+            @Schema(description = "批次 ID", example = "101") Long id,
+            @Schema(description = "任务类型", example = "ACCOUNTING_GENERATION") String jobType,
+            @Schema(description = "批次状态", example = "PENDING") BatchStatus status,
+            @Schema(description = "重跑次数", example = "0") Integer retryCount) {
+
         static BatchResponse from(BatchJob j) {
             return new BatchResponse(j.getId(), j.getJobType(), j.getStatus(), j.getRetryCount());
         }
     }
 
+    @Operation(summary = "创建批次",
+            description = "只创建 PENDING 批次并返回 202（执行由 worker 认领）；"
+                    + "jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。")
     @PostMapping
-    public ResponseEntity<BatchResponse> create(@RequestBody CreateBatchRequest req) {
+    public ResponseEntity<BatchResponse> create(@Valid @RequestBody CreateBatchRequest req) {
+        if (!handlerRegistry.isRegistered(req.jobType())) {
+            throw BizException.badRequest("JOB_TYPE_NOT_REGISTERED",
+                    "jobType 未注册 BatchHandler：" + req.jobType());
+        }
         BatchJob job = batchJobService.createBatch(req.jobType(), req.params(), req.scheduledJobId());
-        return ResponseEntity.status(202).body(BatchResponse.from(job));
+        return ResponseEntity.accepted().body(BatchResponse.from(job));
     }
 
+    @Operation(summary = "批次列表",
+            description = "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/"
+                    + "创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限 400）；"
+                    + "每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。")
+    @GetMapping
+    public PageResponse<BatchJobListResponse> page(
+            @RequestParam(value = "jobType", required = false) String jobType,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "dateFrom", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(value = "dateTo", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
+        return batchJobQueryService.page(jobType, JobQuerySupport.parseStatus(status),
+                dateFrom, dateTo, page, pageSize);
+    }
+
+    @Operation(summary = "批次详情",
+            description = "批次头全量（params、错误信息、开始/完成时间）+ item 四态统计 + 最近一次运行记录。")
     @GetMapping("/{id}")
-    public ResponseEntity<BatchResponse> get(@PathVariable long id) {
-        BatchJob job = batchJobService.getById(id);
-        if (job == null) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(BatchResponse.from(job));
+    public BatchJobDetailResponse get(@PathVariable("id") long id) {
+        return batchJobQueryService.getDetail(id);
     }
 
-    /** 触发重跑：仅 INTERRUPTED 批次可重置。 */
+    @Operation(summary = "触发重跑",
+            description = "INTERRUPTED 与 FAILED 批次可重置回 PENDING（202 返回重置后的批次）——"
+                    + "FAILED 批次的失败明细与批次重置同事务回置为 PENDING，重跑只补做仍需处理项，"
+                    + "已完成明细靠 item_key 幂等跳过；其他状态返回 409（统一错误体）。")
     @PostMapping("/{id}/rerun")
-    public ResponseEntity<BatchResponse> rerun(@PathVariable long id) {
-        boolean ok = batchJobService.rerun(id);
-        if (!ok) {
-            return ResponseEntity.status(409).build();
+    public ResponseEntity<BatchResponse> rerun(@PathVariable("id") long id) {
+        if (!batchJobService.rerun(id)) {
+            // CAS 失败后重查区分：不存在 → 404；存在但状态不允许 → 409（消除先查后改的漂移窗口）
+            BatchJob current = batchJobService.getById(id);
+            if (current == null) {
+                throw BizException.notFound("JOB_BATCH_NOT_FOUND", "批次不存在：" + id);
+            }
+            throw BizException.conflict("JOB_BATCH_NOT_RERUNNABLE",
+                    "批次当前状态不允许重跑：" + current.getStatus());
         }
-        return ResponseEntity.status(202).body(BatchResponse.from(batchJobService.getById(id)));
+        return ResponseEntity.accepted().body(BatchResponse.from(batchJobService.getById(id)));
     }
 }
