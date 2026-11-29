@@ -493,7 +493,7 @@ public class AccountingClassService {
         requireEditable(accountingClass);
         requireRule(classId, ruleId);
         requireFieldLine(ruleId, fieldId);
-        ruleFieldMapper.deleteById(fieldId);
+        ruleFieldMapper.deleteById(fieldId, ruleId);
     }
 
     // ===== 冻结前校验（分类维度；事件级校验在 AccountingEventService 聚合） =====
