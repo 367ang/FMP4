@@ -219,7 +219,8 @@ describe('SubjectBalancePage 科目穿透（工单 05）', () => {
     }, 60000);
 });
 
-describe('SubjectBalancePage 导出（工单 04）', () => {    afterEach(() => {
+describe('SubjectBalancePage 导出（工单 04）', () => {
+    afterEach(() => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });

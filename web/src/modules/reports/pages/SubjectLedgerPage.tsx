@@ -10,36 +10,16 @@ import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
 import { useExport } from '@/components/export/useExport';
 import { ListToolbar, ServerPagination, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
+import { balanceCell, subjectCell } from '../components/subjectCells';
 
 import SubjectLedgerEntriesDrawer, { type SubjectLedgerEntriesDrawerTarget } from '../components/SubjectLedgerEntriesDrawer';
 
 /**
  * 科目明细账页（工单 05，概要设计 §9.1「三级科目 × 会计月汇总行 + 分录抽屉」）：
  * 月范围（≤12 个连续月，默认当月）+ 科目编码前缀 + 币种筛选；条件进 URL search params、
- * 服务端分页；期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，金额右对齐仅格式化（AmountText）；
+ * 服务端分页；期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，金额右对齐仅格式化；
  * 点行打开分录抽屉（可再穿到凭证）；导出与在线查询同一组筛选参数（useExport，失败 ErrorAlert 展示 traceId）。
  */
-const DIRECTION_LABEL: Record<string, string> = { DEBIT: '借', CREDIT: '贷', ZERO: '平' };
-
-function balanceCell(direction: string | undefined, amount: string | null | undefined) {
-  return (
-    <Space size={4}>
-      <Typography.Text type="secondary">{DIRECTION_LABEL[direction ?? 'ZERO'] ?? '平'}</Typography.Text>
-      <AmountText value={amount ?? null} />
-    </Space>
-  );
-}
-
-function subjectCell(code: string | null | undefined, name: string | null | undefined) {
-  if (!code) return null;
-  return (
-    <span>
-      <Typography.Text>{code}</Typography.Text>{' '}
-      <Typography.Text type="secondary">{name}</Typography.Text>
-    </span>
-  );
-}
-
 function SubjectLedgerPage() {
   const { state, setConditions, setPagination, reset } = useUrlQueryState({
     extraKeys: ['subjectCode', 'currency'] as const,

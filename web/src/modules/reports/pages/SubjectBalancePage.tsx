@@ -11,6 +11,7 @@ import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
 import { useExport } from '@/components/export/useExport';
 import { ListToolbar, ServerPagination, DayRangePicker, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
+import { balanceCell, subjectCell } from '../components/subjectCells';
 
 /**
  * 科目余额表页（工单 03，概要设计 §9.1；工单 04 增导出；工单 05 增三级行科目穿透）：
@@ -24,27 +25,6 @@ const LEVEL_OPTIONS = [
   { value: '2', label: '二级科目' },
   { value: '3', label: '三级科目（末级）' },
 ];
-
-const DIRECTION_LABEL: Record<string, string> = { DEBIT: '借', CREDIT: '贷', ZERO: '平' };
-
-function balanceCell(direction: string | undefined, amount: string | null | undefined) {
-  return (
-    <Space size={4}>
-      <Typography.Text type="secondary">{DIRECTION_LABEL[direction ?? 'ZERO'] ?? '平'}</Typography.Text>
-      <AmountText value={amount ?? null} />
-    </Space>
-  );
-}
-
-function subjectCell(code: string | null | undefined, name: string | null | undefined) {
-  if (!code) return null;
-  return (
-    <span>
-      <Typography.Text>{code}</Typography.Text>{' '}
-      <Typography.Text type="secondary">{name}</Typography.Text>
-    </span>
-  );
-}
 
 function SubjectBalancePage() {
   const [searchParams] = useSearchParams();
