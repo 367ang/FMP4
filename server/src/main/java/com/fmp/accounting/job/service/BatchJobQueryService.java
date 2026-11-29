@@ -2,6 +2,7 @@ package com.fmp.accounting.job.service;
 
 import com.fmp.accounting.job.api.BatchJobDetailResponse;
 import com.fmp.accounting.job.api.BatchJobListResponse;
+import com.fmp.accounting.job.api.BatchItemResponse;
 import com.fmp.accounting.job.domain.BatchItemStatus;
 import com.fmp.accounting.job.domain.BatchJob;
 import com.fmp.accounting.job.domain.BatchStatus;
@@ -73,6 +74,20 @@ public class BatchJobQueryService {
         return BatchJobDetailResponse.from(job,
                 BatchRuntime.ItemStatistics.from(counts),
                 runs.isEmpty() ? null : runs.get(runs.size() - 1));
+    }
+
+    /**
+     * 批次逐条明细分页（工单 09b，P4 规格「逐条失败原因在批次查询中可见」）：
+     * 批次不存在 404；可选 status 过滤（非法 400 由 {@link JobQuerySupport#parseItemStatus} 承载）。
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<BatchItemResponse> pageItems(long batchId, String status,
+                                                     int page, int pageSize) {
+        if (batchMapper.selectById(batchId) == null) {
+            throw BizException.notFound("JOB_BATCH_NOT_FOUND", "批次不存在：" + batchId);
+        }
+        return batchItemService.pageByBatch(batchId, JobQuerySupport.parseItemStatus(status), page, pageSize)
+                .map(BatchItemResponse::from);
     }
 
 }

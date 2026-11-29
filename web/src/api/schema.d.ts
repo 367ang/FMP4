@@ -2312,6 +2312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/batch-jobs/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 批次逐条明细分页
+         * @description P4 规格「逐条失败原因在批次查询中可见」：按批次分页返回逐条明细（itemKey/status/resultMessage/createdAt/updatedAt，排序 updated_at 倒序、再按 id，不读全量明细）；可选 status 过滤（PENDING/SUCCEEDED/FAILED/SKIPPED，非法值 400）；批次不存在返回 404。分页 page 从 1 起、pageSize 上限 200。
+         */
+        get: operations["items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -6061,21 +6081,6 @@ export interface components {
              */
             requestId: string;
         };
-        /** @description 批次创建命令 */
-        CreateBatchRequest: {
-            /**
-             * @description 任务类型（须有已注册 BatchHandler）
-             * @example ACCOUNTING_GENERATION
-             */
-            jobType: string;
-            /** @description 批次参数（JSON 文本） */
-            params?: string | null;
-            /**
-             * Format: int64
-             * @description 来源计划任务 ID（手工发起为空）
-             */
-            scheduledJobId?: number | null;
-        };
         /** @description 批次创建/重跑响应（202 + 批次号，前端轮询状态） */
         BatchResponse: {
             /**
@@ -6101,6 +6106,21 @@ export interface components {
              * @example 0
              */
             retryCount?: number;
+        };
+        /** @description 批次创建命令 */
+        CreateBatchRequest: {
+            /**
+             * @description 任务类型（须有已注册 BatchHandler）
+             * @example ACCOUNTING_GENERATION
+             */
+            jobType: string;
+            /** @description 批次参数（JSON 文本） */
+            params?: string | null;
+            /**
+             * Format: int64
+             * @description 来源计划任务 ID（手工发起为空）
+             */
+            scheduledJobId?: number | null;
         };
         LoginRequest: {
             username: string;
@@ -7618,6 +7638,8 @@ export interface components {
              * @example 1
              */
             scheduledJobId?: number | null;
+            /** @description 错误信息摘要（失败/中断原因，正常批次为空） */
+            errorMessage?: string | null;
             /**
              * Format: date-time
              * @description 开始时间
@@ -7738,6 +7760,55 @@ export interface components {
             itemStatistics?: components["schemas"]["ItemStatistics"];
             /** @description 最近一次运行记录（无运行记录为空） */
             latestRun?: components["schemas"]["JobRunResponse"];
+        };
+        /** @description 批次逐条明细行 */
+        BatchItemResponse: {
+            /**
+             * @description 明细键（同批次内唯一，重跑幂等依据）
+             * @example biz-2026-11-29-0003
+             */
+            itemKey?: string;
+            /**
+             * @description 明细状态：PENDING/SUCCEEDED/FAILED/SKIPPED
+             * @example FAILED
+             * @enum {string}
+             */
+            status?: "PENDING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
+            /** @description 单项处理摘要或失败原因（完整展示，空为无） */
+            resultMessage?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt?: string;
+            /**
+             * Format: date-time
+             * @description 更新时间
+             */
+            updatedAt?: string;
+        };
+        /** @description 通用分页响应 */
+        PageResponseBatchItemResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["BatchItemResponse"][];
         };
         LoginUser: {
             /** Format: int64 */
@@ -12507,8 +12578,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description 批次创建已受理（202 + batchId） */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15075,8 +15146,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description 批次已受理（PENDING，前端轮询批次状态） */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15133,8 +15204,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description 重跑已受理（批次已重置回 PENDING） */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17949,6 +18020,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchJobDetailResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    items: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseBatchItemResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */

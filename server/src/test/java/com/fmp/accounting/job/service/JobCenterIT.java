@@ -309,6 +309,69 @@ class JobCenterIT {
                 .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
+    // ===== 批次逐条明细分页端点（工单 09b）=====
+
+    @Test
+    void 批次逐条明细分页与总数_排序updated_at倒序_状态过滤() throws Exception {
+        handler.failingKeys.add("a");
+        long batchId = batchRuntime.launch(TestJobHandler.TYPE, null, null);
+        batchWorker.tick();
+        assertThat(batchJobService.getById(batchId).getStatus()).isEqualTo(BatchStatus.FAILED);
+
+        // 分页与总数：total=2、pageSize=1 分两页；排序 updated_at 倒序（b 后处理故在前）
+        mockMvc.perform(get("/api/v1/batch-jobs/" + batchId + "/items")
+                        .param("page", "1").param("pageSize", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.pageSize").value(1))
+                .andExpect(jsonPath("$.list.length()").value(1))
+                .andExpect(jsonPath("$.list[0].itemKey").value("b"))
+                .andExpect(jsonPath("$.list[0].status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.list[0].resultMessage").value("IT 处理完成：b"));
+        mockMvc.perform(get("/api/v1/batch-jobs/" + batchId + "/items")
+                        .param("page", "2").param("pageSize", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.list[0].itemKey").value("a"))
+                .andExpect(jsonPath("$.list[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.list[0].resultMessage").value("IT 模拟失败：a"));
+
+        // status 过滤：只看失败明细
+        mockMvc.perform(get("/api/v1/batch-jobs/" + batchId + "/items").param("status", "FAILED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.list[0].itemKey").value("a"))
+                .andExpect(jsonPath("$.list[0].resultMessage").value("IT 模拟失败：a"));
+    }
+
+    @Test
+    void 逐条明细status非法值返回400_不存在批次返回404统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/batch-jobs/1/items").param("status", "BOGUS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/batch-jobs/999999999/items"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("JOB_BATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    void 批次列表响应含错误信息摘要_与批次错误一致() {
+        handler.failingKeys.add("b");
+        long batchId = batchRuntime.launch(TestJobHandler.TYPE, null, null);
+        batchWorker.tick();
+        String batchError = batchJobService.getById(batchId).getErrorMessage();
+        assertThat(batchError).isNotNull();
+
+        // 列表行携带 errorMessage，与批次详情错误信息一致（工单 09b）
+        PageResponse<com.fmp.accounting.job.api.BatchJobListResponse> batches =
+                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.FAILED, null, null, 1, 20);
+        var row = batches.list().stream().filter(r -> batchId == r.id()).findFirst().orElseThrow();
+        assertThat(row.errorMessage()).isEqualTo(batchError);
+    }
+
     // ===== 查询跨度超限拒绝 =====
 
     @Test

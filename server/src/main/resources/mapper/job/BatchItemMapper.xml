@@ -77,5 +77,19 @@
           AND status = 'PENDING'
           AND row_version = #{expectedVersion}
     </update>
+    <!-- 逐条明细分页（工单 09b）：可选 status 过滤；排序 updated_at 倒序、再按 id -->
+    <select id="countByBatchId" resultType="long">
+        SELECT count(*) FROM batch_item
+        WHERE batch_id = #{batchId}
+        <if test="status != null and status != ''">AND status = #{status}</if>
+    </select>
+
+    <select id="selectPageByBatchId" resultMap="batchItemMap">
+        SELECT * FROM batch_item
+        WHERE batch_id = #{batchId}
+        <if test="status != null and status != ''">AND status = #{status}</if>
+        ORDER BY updated_at DESC, id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
 
 </mapper>

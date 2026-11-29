@@ -49,4 +49,15 @@ public interface BatchItemMapper {
      * 必须与 batch_job 置回 PENDING 同事务执行。
      */
     int resetFailedToPending(@Param("batchId") long batchId);
+
+    /** 逐条明细分页总数（工单 09b：可选 status 过滤，供批次详情抽屉逐条结果）。 */
+    long countByBatchId(@Param("batchId") long batchId, @Param("status") String status);
+
+    /**
+     * 逐条明细分页（工单 09b）：updated_at 倒序、再按 id，不读全量明细。
+     */
+    List<BatchItem> selectPageByBatchId(@Param("batchId") long batchId,
+                                        @Param("status") String status,
+                                        @Param("limit") int limit,
+                                        @Param("offset") int offset);
 }

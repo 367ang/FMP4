@@ -104,7 +104,7 @@ class BatchJobControllerTest {
     @Test
     void 批次列表返回分页与统计() throws Exception {
         var row = new BatchJobListResponse(101L, "ACCOUNTING_GENERATION", BatchStatus.SUCCEEDED, 0,
-                null, OffsetDateTime.now(), OffsetDateTime.now(), OffsetDateTime.now(), OffsetDateTime.now(),
+                null, null, OffsetDateTime.now(), OffsetDateTime.now(), OffsetDateTime.now(), OffsetDateTime.now(),
                 new BatchRuntime.ItemStatistics(0, 2, 0, 0));
         when(batchJobQueryService.page(any(), any(), any(), any(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(row)));
