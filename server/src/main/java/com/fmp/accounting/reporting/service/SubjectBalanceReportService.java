@@ -1,5 +1,6 @@
 package com.fmp.accounting.reporting.service;
 
+import com.fmp.accounting.reporting.api.SubjectBalanceExport;
 import com.fmp.accounting.reporting.api.SubjectBalanceRow;
 import com.fmp.accounting.reporting.domain.BalanceDirection;
 import com.fmp.accounting.reporting.infra.SubjectActivityAggregateRow;
@@ -7,14 +8,18 @@ import com.fmp.accounting.reporting.infra.SubjectBalanceReportMapper;
 import com.fmp.accounting.reporting.infra.SubjectOpeningNetRow;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
+import com.fmp.accounting.shared.support.XlsxColumn;
+import com.fmp.accounting.shared.support.XlsxExportSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +27,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * 科目余额表查询服务（工单 03，概要设计 §7.7/§9.1）。
+ * 科目余额表查询服务（工单 03，概要设计 §7.7/§9.1；工单 04 增导出）。
  *
  * <p>口径：行 = 报表层级科目 × 期间 × 币种；期初 = 期间开始前 {@code debit − credit} 累计净额，
  * 期末 = 期初 + 本期净额；日/月同一来源 {@code subject_daily_activity}（只含有效凭证投影，
@@ -30,7 +35,8 @@ import java.util.TreeMap;
  * 按币种分行、一期不折算；范围内科目 × 币种只要有发生额或余额非零即出行（含零发生但余额非零的期间）。
  *
  * <p>聚合行数量受「日 ≤31 天 / 月 ≤12 个连续月」约束，行组装与分页在服务层内存完成
- * （分页前排序：科目编码、期间），SQL 只负责聚合与过滤。
+ * （分页前排序：科目编码、期间），SQL 只负责聚合与过滤；导出与分页共用同一组装口径
+ * （行已在内存，无需 keyset 分批，§10.3 导出端点归属）。
  */
 @Service
 public class SubjectBalanceReportService {
@@ -42,10 +48,26 @@ public class SubjectBalanceReportService {
 
     private static final int MAX_PAGE_SIZE = 200;
 
-    private final SubjectBalanceReportMapper mapper;
+    /** 科目余额表导出列 = 页面列（科目列输出「编码 名称」；公式前缀转义由 XlsxStreamer 公共件完成） */
+    private static final List<XlsxColumn> EXPORT_COLUMNS = List.of(
+            XlsxColumn.text("period", "会计期间"),
+            XlsxColumn.text("root", "一级科目"),
+            XlsxColumn.text("parent", "二级科目"),
+            XlsxColumn.text("subject", "三级科目"),
+            XlsxColumn.text("currency", "币种"),
+            XlsxColumn.text("opening_direction", "期初余额方向"),
+            XlsxColumn.decimal("opening_amount", "期初余额"),
+            XlsxColumn.decimal("debit_amount", "借方发生"),
+            XlsxColumn.decimal("credit_amount", "贷方发生"),
+            XlsxColumn.text("closing_direction", "期末余额方向"),
+            XlsxColumn.decimal("closing_amount", "期末余额"));
 
-    public SubjectBalanceReportService(SubjectBalanceReportMapper mapper) {
+    private final SubjectBalanceReportMapper mapper;
+    private final XlsxExportSupport exportSupport;
+
+    public SubjectBalanceReportService(SubjectBalanceReportMapper mapper, XlsxExportSupport exportSupport) {
         this.mapper = mapper;
+        this.exportSupport = exportSupport;
     }
 
     /**
@@ -64,6 +86,28 @@ public class SubjectBalanceReportService {
     public PageResponse<SubjectBalanceRow> page(String dimension, String from, String to,
                                                 Integer level, String subjectCode, String currency,
                                                 Integer page, Integer pageSize) {
+        // 分页合法性校验前置到全量聚合之前（非法分页直接 400，不执行聚合 SQL）
+        int p = page == null ? 1 : page;
+        int size = pageSize == null ? 20 : pageSize;
+        if (p < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw BizException.badRequest("REPORT_PAGE_INVALID",
+                    "page 最小为 1，pageSize 取值 1～" + MAX_PAGE_SIZE);
+        }
+
+        List<SubjectBalanceRow> rows = exportRows(dimension, from, to, level, subjectCode, currency).rows();
+        int fromIndex = Math.min((p - 1) * size, rows.size());
+        int toIndex = Math.min(fromIndex + size, rows.size());
+        return new PageResponse<>(rows.size(), p, size, rows.subList(fromIndex, toIndex));
+    }
+
+    /**
+     * 导出全部行（与分页同一查询口径：同条件聚合、同排序；行数受日 ≤31 天 / 月 ≤12 月
+     * 范围上限约束，聚合后已在内存，无需 keyset 分批），并带回解析后的期间起止
+     * （含缺省默认值）供导出文件名携带期间。参数校验与分页一致（缺 page/pageSize）。
+     */
+    @Transactional(readOnly = true)
+    public SubjectBalanceExport exportRows(String dimension, String from, String to,
+                                           Integer level, String subjectCode, String currency) {
         String dim = normalize(dimension);
         if (dim == null) {
             dim = "MONTH";
@@ -75,26 +119,26 @@ public class SubjectBalanceReportService {
         if (lvl < 1 || lvl > 3) {
             throw BizException.badRequest("REPORT_LEVEL_INVALID", "level 仅支持 1/2/3：" + lvl);
         }
-        int p = page == null ? 1 : page;
-        int size = pageSize == null ? 20 : pageSize;
-        if (p < 1 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw BizException.badRequest("REPORT_PAGE_INVALID",
-                    "page 最小为 1，pageSize 取值 1～" + MAX_PAGE_SIZE);
-        }
 
         LocalDate dateFrom;
         LocalDate dateTo;
         List<String> periodAxis;
+        String periodFrom;
+        String periodTo;
         if ("DAY".equals(dim)) {
             LocalDate[] range = resolveDayRange(from, to);
             dateFrom = range[0];
             dateTo = range[1];
             periodAxis = dayAxis(dateFrom, dateTo);
+            periodFrom = dateFrom.toString();
+            periodTo = dateTo.toString();
         } else {
             YearMonth[] range = resolveMonthRange(from, to);
             dateFrom = range[0].atDay(1);
             dateTo = range[1].atEndOfMonth();
             periodAxis = monthAxis(range[0], range[1]);
+            periodFrom = String.format("%04d-%02d", range[0].getYear(), range[0].getMonthValue());
+            periodTo = String.format("%04d-%02d", range[1].getYear(), range[1].getMonthValue());
         }
 
         List<SubjectActivityAggregateRow> activity =
@@ -106,10 +150,41 @@ public class SubjectBalanceReportService {
 
         rows.sort(Comparator.comparing(SubjectBalanceRow::subjectCode, String::compareTo)
                 .thenComparing(SubjectBalanceRow::period, String::compareTo));
+        return new SubjectBalanceExport(rows, periodFrom, periodTo);
+    }
 
-        int fromIndex = Math.min((p - 1) * size, rows.size());
-        int toIndex = Math.min(fromIndex + size, rows.size());
-        return new PageResponse<>(rows.size(), p, size, rows.subList(fromIndex, toIndex));
+    /**
+     * 导出写出：行值与列定义对齐——科目列输出「编码 名称」（与页面科目单元格一致，无则空单元格）、
+     * 方向列输出页面同款中文文案（借/贷/平）、金额两位小数十进制字符串转 BigDecimal 数值单元格。
+     * 不触库（行已在内存），在异步流线程执行，无需事务。
+     */
+    public void writeExport(OutputStream out, List<SubjectBalanceRow> rows) {
+        exportSupport.write(out, EXPORT_COLUMNS,
+                () -> rows.stream().map(SubjectBalanceReportService::toExportRow).iterator());
+    }
+
+    private static List<?> toExportRow(SubjectBalanceRow r) {
+        int lvl = r.level() == null ? 0 : r.level();
+        return Arrays.asList(
+                r.period(),
+                subjectCell(r.rootCode(), r.rootName()),
+                lvl == 2 ? subjectCell(r.subjectCode(), r.subjectName()) : subjectCell(r.parentCode(), r.parentName()),
+                lvl == 3 ? subjectCell(r.subjectCode(), r.subjectName()) : null,
+                r.currency(),
+                BalanceDirection.valueOf(r.openingDirection()).label(),
+                new BigDecimal(r.openingAmount()),
+                new BigDecimal(r.debitAmount()),
+                new BigDecimal(r.creditAmount()),
+                BalanceDirection.valueOf(r.closingDirection()).label(),
+                new BigDecimal(r.closingAmount()));
+    }
+
+    /** 科目单元格：「编码 名称」（与页面 subjectCell 展示一致；无编码为空单元格） */
+    private static String subjectCell(String code, String name) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        return name == null || name.isBlank() ? code : code + " " + name;
     }
 
     // ------------------------------------------------------------- 期间解析与校验（越界或颠倒 400）

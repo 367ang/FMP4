@@ -48,8 +48,9 @@
         </if>
     </sql>
 
-    <!-- 期间内发生额聚合：科目 × 币种 × 期间（§7.7 net_change = debit − credit 由服务层计算） -->
-    <select id="selectActivity" resultType="com.fmp.accounting.reporting.infra.SubjectActivityAggregateRow">
+    <!-- 期间内发生额聚合：科目 × 币种 × 期间（§7.7 net_change = debit − credit 由服务层计算）；
+         语句超时 60s（分页与导出共用，§10.3 导出语句设超时口径与工单 06 一致） -->
+    <select id="selectActivity" resultType="com.fmp.accounting.reporting.infra.SubjectActivityAggregateRow" timeout="60">
         SELECT <include refid="reportSubject"/>.id     AS subject_id,
                <include refid="reportSubject"/>.code   AS subject_code,
                <include refid="reportSubject"/>.name   AS subject_name,
@@ -71,8 +72,8 @@
         ORDER BY <include refid="reportSubject"/>.code, period
     </select>
 
-    <!-- 期初累计净额：期间开始日之前全部 debit − credit 之和（晚到历史数据自然反映） -->
-    <select id="selectOpening" resultType="com.fmp.accounting.reporting.infra.SubjectOpeningNetRow">
+    <!-- 期初累计净额：期间开始日之前全部 debit − credit 之和（晚到历史数据自然反映）；语句超时 60s -->
+    <select id="selectOpening" resultType="com.fmp.accounting.reporting.infra.SubjectOpeningNetRow" timeout="60">
         SELECT <include refid="reportSubject"/>.id     AS subject_id,
                <include refid="reportSubject"/>.code   AS subject_code,
                <include refid="reportSubject"/>.name   AS subject_name,

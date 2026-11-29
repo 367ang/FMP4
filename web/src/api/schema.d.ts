@@ -2112,6 +2112,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/subject-balances/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 科目余额表导出
+         * @description 与分页查询同一查询服务、同一筛选条件（日 ≤31 天 / 月 ≤12 个连续月）的流式 xlsx 导出，列与页面一致（科目列输出「编码 名称」、方向列输出借/贷/平、金额两位小数、日期/月份为文本）；先校验行数上限，超过 fmp.export.max-rows 返回 422 统一错误体（REPORT_EXPORT_TOO_LARGE）；Content-Disposition 文件名含报表名与期间。
+         */
+        get: operations["exportSubjectBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/releases": {
         parameters: {
             query?: never;
@@ -17980,6 +18000,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseSubjectBalanceRow"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exportSubjectBalances: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 维度：DAY 日 / MONTH 月，缺省 MONTH
+                 * @example MONTH
+                 */
+                dimension?: string;
+                /**
+                 * @description 期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @example 2026-01
+                 */
+                from?: string;
+                /**
+                 * @description 期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @example 2026-01
+                 */
+                to?: string;
+                /**
+                 * @description 报表科目级别 1/2/3，缺省 3
+                 * @example 3
+                 */
+                level?: number;
+                /**
+                 * @description 科目编码前缀过滤（选一级即看其子树）
+                 * @example 1002
+                 */
+                subjectCode?: string;
+                /**
+                 * @description 币种过滤
+                 * @example CNY
+                 */
+                currency?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamingResponseBody"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */

@@ -9,12 +9,14 @@ import type { SubjectBalanceRow } from '@/api/reports';
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
+import { useExport } from '@/components/export/useExport';
 import { ListToolbar, ServerPagination, DayRangePicker, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
 
 /**
- * 科目余额表页（工单 03，概要设计 §9.1）：日/月维度切换（日 ≤31 天、月 ≤12 个连续月，默认当月）、
+ * 科目余额表页（工单 03，概要设计 §9.1；工单 04 增导出）：日/月维度切换（日 ≤31 天、月 ≤12 个连续月，默认当月）、
  * 科目级别（一/二/三级）、科目编码前缀、币种筛选；条件进 URL search params、服务端分页；
- * 期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，金额右对齐仅格式化（AmountText）。
+ * 期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，金额右对齐仅格式化（AmountText）；
+ * 导出与在线查询同一组筛选参数（下载钩子，失败 ErrorAlert 展示 traceId）。
  */
 const LEVEL_OPTIONS = [
   { value: '1', label: '一级科目' },
@@ -93,6 +95,16 @@ function SubjectBalancePage() {
     });
   };
 
+  const { exporting, error: exportError, exportFile, clearError } = useExport();
+
+  // 导出参数 = 当前 URL 筛选条件（与列表查询同口径；后端先校验行数上限再流式写出）
+  const handleExport = () => {
+    const query = new URLSearchParams({ dimension, from, to, level });
+    if (state.extras.subjectCode) query.set('subjectCode', state.extras.subjectCode);
+    if (state.extras.currency) query.set('currency', state.extras.currency);
+    void exportFile(`/api/v1/reports/subject-balances/export?${query.toString()}`, '科目余额表导出.xlsx');
+  };
+
   const error = listQuery.error instanceof ApiError ? listQuery.error : undefined;
 
   const columns: TableProps<SubjectBalanceRow>['columns'] = [
@@ -160,7 +172,7 @@ function SubjectBalancePage() {
       <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
         科目余额表
       </Typography.Title>
-      <ListToolbar onSearch={applyDrafts} onReset={reset} loading={listQuery.isFetching}>
+      <ListToolbar onSearch={applyDrafts} onReset={reset} onExport={handleExport} exporting={exporting} loading={listQuery.isFetching}>
         <Space size={8} wrap>
           <Segmented
             aria-label="维度"
@@ -210,6 +222,17 @@ function SubjectBalancePage() {
       {error ? (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert code={error.code} message={error.message} traceId={error.traceId ?? undefined} />
+        </div>
+      ) : null}
+      {exportError ? (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={exportError.code}
+            message={exportError.message}
+            traceId={exportError.traceId ?? undefined}
+            closable
+            onClose={clearError}
+          />
         </div>
       ) : null}
       <Table<SubjectBalanceRow>
