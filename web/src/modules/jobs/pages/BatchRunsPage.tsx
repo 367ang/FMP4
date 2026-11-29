@@ -263,8 +263,9 @@ function BatchRunsPage() {
     },
   ];
 
-  /** 当前 Tab 的列表查询错误（统一错误体走 ErrorAlert 展示 traceId） */
+  /** 当前 Tab 的列表查询错误（工单 09b：归一化一次取变量，不重复调用） */
   const activeListError = activeTab === 'batches' ? batchesQuery.error : runsQuery.error;
+  const activeListApiError = activeListError ? toApiError(activeListError) : null;
 
   return (
     <Card>
@@ -285,12 +286,12 @@ function BatchRunsPage() {
         </div>
       )}
       {/* 列表查询错误统一走 ErrorAlert（统一错误体含 traceId） */}
-      {activeListError && (
+      {activeListApiError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
-            code={toApiError(activeListError).code}
-            message={toApiError(activeListError).message}
-            traceId={toApiError(activeListError).traceId ?? undefined}
+            code={activeListApiError.code}
+            message={activeListApiError.message}
+            traceId={activeListApiError.traceId ?? undefined}
           />
         </div>
       )}

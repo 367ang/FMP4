@@ -34,6 +34,8 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   PARTIAL_FAILED: { label: '部分失败', color: 'error' },
   FAILED: { label: '失败', color: 'error' },
   INTERRUPTED: { label: '已中断', color: 'warning' },
+  // —— 批次明细态（batch_item.status，P5-09b）：跳过为中性灰（幂等命中，非错误）——
+  SKIPPED: { label: '已跳过', color: 'default' },
   // —— 计划任务启停（scheduled_job.enabled，P5-10）：停用为中性灰（非错误态）——
   ENABLED: { label: '启用', color: 'success' },
   // —— 运行记录状态（job_run.status，P5-10）：编码与批次态一致，复用上方 ——

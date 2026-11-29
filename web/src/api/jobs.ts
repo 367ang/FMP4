@@ -105,15 +105,20 @@ export function pageBatchJobItems(
     id: number,
     params: { status?: string; page?: number; pageSize?: number },
 ) {
-    return httpClient.get<BatchItemPage>(`/api/v1/batch-jobs/${id}/items`, { query: params });
+    // 显式过滤 undefined 再拼接（不依赖 httpClient 的序列化行为）
+    const query: Record<string, string | number> = {};
+    if (params.status !== undefined) query.status = params.status;
+    if (params.page !== undefined) query.page = params.page;
+    if (params.pageSize !== undefined) query.pageSize = params.pageSize;
+    return httpClient.get<BatchItemPage>(`/api/v1/batch-jobs/${id}/items`, { query });
 }
 
 /**
  * 批次状态轮询（BatchStatusPoller 的 fetchStatus 注入）：将批次五态映射为轮询器四态；
  * 失败/中断时携带错误信息作 detail。
  *
- * <p>返回类型在此自行声明（结构兼容 {@link ../components/BatchStatusPoller} 的
- * BatchStatusResult），避免 api → components 的反向依赖（工单 09b）。
+ * <p>返回类型在此自行声明（结构兼容 components/BatchStatusPoller 的 BatchStatusResult，
+ * 不 import 其类型），避免 api → components 的反向依赖（工单 09b）。
  */
 export interface BatchPollResult {
     status: 'pending' | 'running' | 'success' | 'failure';

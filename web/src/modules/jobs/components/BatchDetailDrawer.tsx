@@ -20,7 +20,7 @@ export interface BatchDetailDrawerProps {
   onClose: () => void;
 }
 
-/** 明细状态筛选候选（文案取 StatusTag 字典，SKIPPED 未收录回显原码） */
+/** 明细状态筛选候选（文案取 StatusTag 字典） */
 const ITEM_STATUS_OPTIONS = ['PENDING', 'SUCCEEDED', 'FAILED', 'SKIPPED'].map((code) => ({
   value: code,
   label: STATUS_DICTIONARY[code]?.label ?? code,
