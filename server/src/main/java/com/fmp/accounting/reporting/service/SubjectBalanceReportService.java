@@ -86,14 +86,15 @@ public class SubjectBalanceReportService {
     public PageResponse<SubjectBalanceRow> page(String dimension, String from, String to,
                                                 Integer level, String subjectCode, String currency,
                                                 Integer page, Integer pageSize) {
-        List<SubjectBalanceRow> rows = exportRows(dimension, from, to, level, subjectCode, currency).rows();
-
+        // 分页合法性校验前置到全量聚合之前（非法分页直接 400，不执行聚合 SQL）
         int p = page == null ? 1 : page;
         int size = pageSize == null ? 20 : pageSize;
         if (p < 1 || size < 1 || size > MAX_PAGE_SIZE) {
             throw BizException.badRequest("REPORT_PAGE_INVALID",
                     "page 最小为 1，pageSize 取值 1～" + MAX_PAGE_SIZE);
         }
+
+        List<SubjectBalanceRow> rows = exportRows(dimension, from, to, level, subjectCode, currency).rows();
         int fromIndex = Math.min((p - 1) * size, rows.size());
         int toIndex = Math.min(fromIndex + size, rows.size());
         return new PageResponse<>(rows.size(), p, size, rows.subList(fromIndex, toIndex));
@@ -155,8 +156,8 @@ public class SubjectBalanceReportService {
     /**
      * 导出写出：行值与列定义对齐——科目列输出「编码 名称」（与页面科目单元格一致，无则空单元格）、
      * 方向列输出页面同款中文文案（借/贷/平）、金额两位小数十进制字符串转 BigDecimal 数值单元格。
+     * 不触库（行已在内存），在异步流线程执行，无需事务。
      */
-    @Transactional(readOnly = true)
     public void writeExport(OutputStream out, List<SubjectBalanceRow> rows) {
         exportSupport.write(out, EXPORT_COLUMNS,
                 () -> rows.stream().map(SubjectBalanceReportService::toExportRow).iterator());
