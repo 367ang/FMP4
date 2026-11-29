@@ -3,7 +3,7 @@ import { Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Typogra
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
-import { ApiError } from '@/api/client';
+import { ApiError, toApiError } from '@/api/client';
 import {
   createScheduledJob,
   fetchBatchStatus,
@@ -21,7 +21,7 @@ import DayRangePicker from '@/components/server-list/DayRangePicker';
 import ListToolbar from '@/components/server-list/ListToolbar';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { useUrlQueryState } from '@/components/server-list/useUrlQueryState';
-import { JOB_TYPE_OPTIONS, formatDateTime, toApiError, validateCronFormat, validateParamsJson } from '../jobCenterUtils';
+import { JOB_TYPE_OPTIONS, formatDateTime, validateCronFormat, validateParamsJson } from '../jobCenterUtils';
 
 /**
  * 计划任务页（P5-10，BR-A5）：列表（编码/任务类型/Cron/启停/参数摘要/下次·最近运行/更新时间）
@@ -241,6 +241,9 @@ function ScheduledJobsPage() {
     },
   ];
 
+  /** 当前 Tab 的列表查询错误（工单 09b：归一化一次取变量，不重复调用） */
+  const listError = listQuery.error ? toApiError(listQuery.error) : null;
+
   return (
     <Card>
       {messageContextHolder}
@@ -283,12 +286,12 @@ function ScheduledJobsPage() {
         </div>
       ) : null}
       {/* 列表查询错误统一走 ErrorAlert（统一错误体含 traceId） */}
-      {listQuery.error && (
+      {listError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
-            code={toApiError(listQuery.error).code}
-            message={toApiError(listQuery.error).message}
-            traceId={toApiError(listQuery.error).traceId ?? undefined}
+            code={listError.code}
+            message={listError.message}
+            traceId={listError.traceId ?? undefined}
           />
         </div>
       )}

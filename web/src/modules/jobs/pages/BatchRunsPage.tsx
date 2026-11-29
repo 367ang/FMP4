@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Input, Select, Space, Table, Tabs, Typography, message } from 'antd';
+import { Button, Card, Input, Select, Space, Table, Tabs, Tooltip, Typography, message } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
+import { toApiError } from '@/api/client';
 import {
   fetchBatchStatus,
   pageBatchJobs,
@@ -15,12 +16,13 @@ import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
 import StatusTag from '@/components/StatusTag';
+import { STATUS_DICTIONARY } from '@/components/StatusTag/statusDictionary';
 import DayRangePicker from '@/components/server-list/DayRangePicker';
 import ListToolbar from '@/components/server-list/ListToolbar';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { useUrlQueryState } from '@/components/server-list/useUrlQueryState';
 import BatchDetailDrawer from '../components/BatchDetailDrawer';
-import { JOB_TYPE_OPTIONS, formatDateTime, toApiError } from '../jobCenterUtils';
+import { JOB_TYPE_OPTIONS, formatDateTime } from '../jobCenterUtils';
 
 /**
  * 运行日志与批次页（P5-10，BR-A5）：「批次」Tab——批次列表（jobType/状态/四态统计/开始·完成
@@ -42,8 +44,8 @@ const RUN_STATUS_OPTIONS = ['RUNNING', 'SUCCEEDED', 'FAILED', 'INTERRUPTED'].map
 }));
 
 function statusOptionLabel(code: string): string {
-  // 与 StatusTag 字典同源（批次态/运行态编码一致）；此处仅用于筛选下拉，未命中回显原码
-  return { PENDING: '等待执行', RUNNING: '进行中', SUCCEEDED: '已成功', FAILED: '失败', INTERRUPTED: '已中断' }[code] ?? code;
+  // 文案直接取 StatusTag 字典（工单 09b：批次态/运行态编码一致，不再自写映射），未命中回显原码
+  return STATUS_DICTIONARY[code]?.label ?? code;
 }
 
 function BatchRunsPage() {
@@ -157,6 +159,14 @@ function BatchRunsPage() {
       ),
     },
     { title: '重跑次数', dataIndex: 'retryCount', key: 'retryCount', width: 90 },
+    {
+      // 错误信息摘要（工单 09b）：超长省略，Tooltip 显示全文
+      title: '错误信息',
+      dataIndex: 'errorMessage',
+      key: 'errorMessage',
+      ellipsis: { showTitle: false },
+      render: (v: string | null | undefined) => (v ? <Tooltip title={v}>{v}</Tooltip> : '—'),
+    },
     {
       title: '开始时间',
       dataIndex: 'startedAt',

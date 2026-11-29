@@ -4,7 +4,6 @@
  */
 import { httpClient } from './client';
 import type { components } from './schema';
-import type { BatchStatusResult } from '@/components/BatchStatusPoller';
 
 /** 计划任务（契约 components.schemas.ScheduledJobResponse） */
 export type ScheduledJob = components['schemas']['ScheduledJobResponse'];
@@ -26,6 +25,10 @@ export type BatchJobListRow = components['schemas']['BatchJobListResponse'];
 export type BatchJobListPage = components['schemas']['PageResponseBatchJobListResponse'];
 /** 批次详情（params、四态统计、最近一次运行、错误信息） */
 export type BatchJobDetail = components['schemas']['BatchJobDetailResponse'];
+/** 批次逐条明细行（工单 09b：itemKey/status/resultMessage/时间） */
+export type BatchItemRow = components['schemas']['BatchItemResponse'];
+/** 批次逐条明细分页响应 */
+export type BatchItemPage = components['schemas']['PageResponseBatchItemResponse'];
 
 /** 分页查询计划任务：dateFrom/dateTo 缺省默认当月（按 updated_at 过滤），服务端分页 */
 export function pageScheduledJobs(params: {
@@ -95,10 +98,29 @@ export function pageJobRuns(params: {
 }
 
 /**
- * 批次状态轮询（{@link BatchStatusPoller} 的 fetchStatus 注入）：
- * 将批次五态映射为轮询器四态；失败/中断时携带错误信息作 detail。
+ * 分页查询批次逐条明细（工单 09b，P4 规格「逐条失败原因在批次查询中可见」）：
+ * 可选 status 过滤（非法值 400），排序 updated_at 倒序、再按 id，服务端分页。
  */
-export async function fetchBatchStatus(batchId: string, signal?: AbortSignal): Promise<BatchStatusResult> {
+export function pageBatchJobItems(
+    id: number,
+    params: { status?: string; page?: number; pageSize?: number },
+) {
+    return httpClient.get<BatchItemPage>(`/api/v1/batch-jobs/${id}/items`, { query: params });
+}
+
+/**
+ * 批次状态轮询（BatchStatusPoller 的 fetchStatus 注入）：将批次五态映射为轮询器四态；
+ * 失败/中断时携带错误信息作 detail。
+ *
+ * <p>返回类型在此自行声明（结构兼容 {@link ../components/BatchStatusPoller} 的
+ * BatchStatusResult），避免 api → components 的反向依赖（工单 09b）。
+ */
+export interface BatchPollResult {
+    status: 'pending' | 'running' | 'success' | 'failure';
+    detail?: string;
+}
+
+export async function fetchBatchStatus(batchId: string, signal?: AbortSignal): Promise<BatchPollResult> {
     const detail = await getBatchJobDetail(Number(batchId), { signal });
     if (detail.status === 'SUCCEEDED') return { status: 'success' };
     if (detail.status === 'FAILED' || detail.status === 'INTERRUPTED') {
