@@ -13,7 +13,8 @@ import type { components } from '@/api/schema.d.ts';
 import { useSession } from '@/app/session/session-context';
 
 /**
- * 凭证分录明细抽屉（P4·12FE；VoucherListPage 与事件账务穿透共用）。
+ * 凭证分录明细抽屉（P4·12FE；P5-05 出现第二个使用方（科目明细账分录穿透），
+ * 按 AGENTS.md 组件放置规则由 accounting 模块提升为全局组件）。
  *
  * 凭证头（三态分离 + 冲销双向穿透：冲销凭证「原凭证」入口 / 原凭证回链红冲凭证号）+
  * 分录明细（科目快照/借贷方向/金额十进制字符串右对齐，红冲行负数红字由 AmountText 承载）。

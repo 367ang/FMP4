@@ -2092,6 +2092,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/subject-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 科目明细账
+         * @description 行 = 三级科目 × 会计月 × 币种（三级科目为最小维度），列含所属一级/二级科目、期初余额（方向 + 绝对金额）、借方发生、贷方发生、期末余额；口径与科目余额表三级行一致（只取 subject_daily_activity 有效凭证投影，期初 = 期间开始前净额累计）；按科目编码、期间排序。月范围 ≤12 个连续月，缺省当月；越界或颠倒返回 400。
+         */
+        get: operations["subjectLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/subject-ledger/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 科目明细账导出
+         * @description 与分页查询同一查询服务、同一筛选条件（月范围 ≤12 个连续月）的流式 xlsx 导出，列与页面一致（科目列输出「编码 名称」、期初/期末拆「方向 + 金额」两列、方向列输出借/贷/平、金额两位小数）；先校验行数上限，超过 fmp.export.max-rows 返回 422 统一错误体（REPORT_EXPORT_TOO_LARGE）；Content-Disposition 文件名含报表名与期间。
+         */
+        get: operations["exportSubjectLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/subject-ledger/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 科目明细账分录明细
+         * @description 某三级科目某月有效凭证（effective_status = EFFECTIVE，未复核/已回滚凭证不出现）的分录行：会计日期、凭证号、摘要（凭证头摘要，缺省回退分录 attrs 的 SUMMARY）、借贷方向、金额（十进制字符串，红冲行为负）、币种、voucherId（穿透到凭证明细抽屉）；按会计日期、凭证号、行号排序，服务端分页。科目穿透 = 余额表三级行 → 明细账 → 分录 → 凭证。
+         */
+        get: operations["subjectLedgerEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/subject-balances": {
         parameters: {
             query?: never;
@@ -7294,6 +7354,170 @@ export interface components {
             pageSize?: number;
             /** @description 当前页数据列表 */
             list?: components["schemas"]["ScheduledJobResponse"][];
+        };
+        /** @description 通用分页响应 */
+        PageResponseSubjectLedgerRow: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["SubjectLedgerRow"][];
+        };
+        /** @description 科目明细账行 */
+        SubjectLedgerRow: {
+            /**
+             * Format: int64
+             * @description 科目 ID
+             * @example 101
+             */
+            subjectId?: number;
+            /**
+             * @description 三级科目编码
+             * @example 1002.01
+             */
+            subjectCode?: string;
+            /**
+             * @description 三级科目名称
+             * @example 银行存款—工行
+             */
+            subjectName?: string;
+            /**
+             * @description 所属一级科目编码
+             * @example 1002
+             */
+            rootCode?: string;
+            /**
+             * @description 所属一级科目名称
+             * @example 银行存款
+             */
+            rootName?: string;
+            /**
+             * @description 所属二级科目编码
+             * @example 1002.01
+             */
+            parentCode?: string;
+            /**
+             * @description 所属二级科目名称
+             * @example 银行存款—工行
+             */
+            parentName?: string;
+            /**
+             * @description 币种（按币种分行，一期不折算）
+             * @example CNY
+             */
+            currency?: string;
+            /**
+             * @description 会计期间 yyyy-MM
+             * @example 2026-01
+             */
+            period?: string;
+            /**
+             * @description 期初余额方向：DEBIT 借 / CREDIT 贷 / ZERO 平
+             * @example DEBIT
+             */
+            openingDirection?: string;
+            /**
+             * @description 期初余额（绝对金额，十进制字符串）
+             * @example 1000.00
+             */
+            openingAmount?: string;
+            /**
+             * @description 借方发生额合计（红冲负数行为负，十进制字符串）
+             * @example 500.00
+             */
+            debitAmount?: string;
+            /**
+             * @description 贷方发生额合计（十进制字符串）
+             * @example 0.00
+             */
+            creditAmount?: string;
+            /**
+             * @description 期末余额方向：DEBIT 借 / CREDIT 贷 / ZERO 平
+             * @example DEBIT
+             */
+            closingDirection?: string;
+            /**
+             * @description 期末余额（绝对金额，十进制字符串）
+             * @example 1500.00
+             */
+            closingAmount?: string;
+        };
+        /** @description 通用分页响应 */
+        PageResponseSubjectLedgerEntryRow: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["SubjectLedgerEntryRow"][];
+        };
+        /** @description 科目明细账分录行 */
+        SubjectLedgerEntryRow: {
+            /**
+             * @description 会计日期 yyyy-MM-dd
+             * @example 2026-01-15
+             */
+            accountingDate?: string;
+            /**
+             * @description 凭证号
+             * @example SYS-202601-000001
+             */
+            voucherNo?: string;
+            /**
+             * @description 摘要（凭证头摘要，缺省回退分录 attrs 的 SUMMARY）
+             * @example 销售收款
+             */
+            summary?: string;
+            /**
+             * @description 方向：DEBIT 借 / CREDIT 贷
+             * @example DEBIT
+             */
+            direction?: string;
+            /**
+             * @description 金额（十进制字符串，红冲行为负）
+             * @example 500.00
+             */
+            amount?: string;
+            /**
+             * @description 币种
+             * @example CNY
+             */
+            currency?: string;
+            /**
+             * Format: int64
+             * @description 凭证 ID（穿透到凭证明细抽屉）
+             * @example 33
+             */
+            voucherId?: number;
         };
         /** @description 通用分页响应 */
         PageResponseSubjectBalanceRow: {
@@ -17911,6 +18135,236 @@ export interface operations {
                 };
                 content: {
                     "text/csv;charset=UTF-8": string;
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    subjectLedger: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 期间起点 yyyy-MM，缺省当月
+                 * @example 2026-01
+                 */
+                monthFrom?: string;
+                /**
+                 * @description 期间终点 yyyy-MM，缺省当月
+                 * @example 2026-01
+                 */
+                monthTo?: string;
+                /**
+                 * @description 三级科目编码或前缀过滤
+                 * @example 1002.01
+                 */
+                subjectCode?: string;
+                /**
+                 * @description 币种过滤
+                 * @example CNY
+                 */
+                currency?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseSubjectLedgerRow"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exportSubjectLedger: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 期间起点 yyyy-MM，缺省当月
+                 * @example 2026-01
+                 */
+                monthFrom?: string;
+                /**
+                 * @description 期间终点 yyyy-MM，缺省当月
+                 * @example 2026-01
+                 */
+                monthTo?: string;
+                /**
+                 * @description 三级科目编码或前缀过滤
+                 * @example 1002.01
+                 */
+                subjectCode?: string;
+                /**
+                 * @description 币种过滤
+                 * @example CNY
+                 */
+                currency?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamingResponseBody"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    subjectLedgerEntries: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 三级科目编码（精确匹配）
+                 * @example 1002.01
+                 */
+                subjectCode?: string;
+                /**
+                 * @description 会计月 yyyy-MM
+                 * @example 2026-01
+                 */
+                month?: string;
+                /**
+                 * @description 币种过滤
+                 * @example CNY
+                 */
+                currency?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseSubjectLedgerEntryRow"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */

@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Card, Input, Select, Space, Segmented, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { pageSubjectBalances } from '@/api/reports';
 import type { SubjectBalanceRow } from '@/api/reports';
@@ -11,39 +11,20 @@ import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
 import { useExport } from '@/components/export/useExport';
 import { ListToolbar, ServerPagination, DayRangePicker, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
+import { balanceCell, subjectCell } from '../components/subjectCells';
 
 /**
- * 科目余额表页（工单 03，概要设计 §9.1；工单 04 增导出）：日/月维度切换（日 ≤31 天、月 ≤12 个连续月，默认当月）、
- * 科目级别（一/二/三级）、科目编码前缀、币种筛选；条件进 URL search params、服务端分页；
- * 期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，金额右对齐仅格式化（AmountText）；
- * 导出与在线查询同一组筛选参数（下载钩子，失败 ErrorAlert 展示 traceId）。
+ * 科目余额表页（工单 03，概要设计 §9.1；工单 04 增导出；工单 05 增三级行科目穿透）：
+ * 日/月维度切换（日 ≤31 天、月 ≤12 个连续月，默认当月）、科目级别（一/二/三级）、科目编码前缀、
+ * 币种筛选；条件进 URL search params、服务端分页；期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，
+ * 金额右对齐仅格式化（AmountText）；导出与在线查询同一组筛选参数（下载钩子，失败 ErrorAlert 展示 traceId）；
+ * 三级行科目链接穿透到科目明细账（带科目编码与当前期间范围，工单 05 科目穿透第一跳）。
  */
 const LEVEL_OPTIONS = [
   { value: '1', label: '一级科目' },
   { value: '2', label: '二级科目' },
   { value: '3', label: '三级科目（末级）' },
 ];
-
-const DIRECTION_LABEL: Record<string, string> = { DEBIT: '借', CREDIT: '贷', ZERO: '平' };
-
-function balanceCell(direction: string | undefined, amount: string | null | undefined) {
-  return (
-    <Space size={4}>
-      <Typography.Text type="secondary">{DIRECTION_LABEL[direction ?? 'ZERO'] ?? '平'}</Typography.Text>
-      <AmountText value={amount ?? null} />
-    </Space>
-  );
-}
-
-function subjectCell(code: string | null | undefined, name: string | null | undefined) {
-  if (!code) return null;
-  return (
-    <span>
-      <Typography.Text>{code}</Typography.Text>{' '}
-      <Typography.Text type="secondary">{name}</Typography.Text>
-    </span>
-  );
-}
 
 function SubjectBalancePage() {
   const [searchParams] = useSearchParams();
@@ -132,7 +113,16 @@ function SubjectBalancePage() {
       title: '三级科目',
       key: 'subject',
       width: 180,
-      render: (_, row) => (row.level === 3 ? subjectCell(row.subjectCode, row.subjectName) : null),
+      render: (_, row) =>
+        // 三级行穿透（科目穿透第一跳）：带科目编码与当前期间范围跳科目明细账（明细账按月，日维度取所在月）
+        row.level === 3 && row.subjectCode ? (
+          <Link
+            aria-label={`穿透到科目明细账 ${row.subjectCode}`}
+            to={`/reports/subject-ledger?subjectCode=${encodeURIComponent(row.subjectCode)}&monthFrom=${from.slice(0, 7)}&monthTo=${to.slice(0, 7)}`}
+          >
+            {subjectCell(row.subjectCode, row.subjectName)}
+          </Link>
+        ) : null,
     },
     { title: '币种', dataIndex: 'currency', key: 'currency', width: 72 },
     {

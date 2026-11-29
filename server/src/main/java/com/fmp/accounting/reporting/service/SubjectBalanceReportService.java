@@ -95,9 +95,22 @@ public class SubjectBalanceReportService {
         }
 
         List<SubjectBalanceRow> rows = exportRows(dimension, from, to, level, subjectCode, currency).rows();
+        ensureResultLimit(rows.size());
         int fromIndex = Math.min((p - 1) * size, rows.size());
         int toIndex = Math.min(fromIndex + size, rows.size());
         return new PageResponse<>(rows.size(), p, size, rows.subList(fromIndex, toIndex));
+    }
+
+    /**
+     * 分页行数上限：聚合行超 {@code fmp.export.max-rows} 返回 422（与导出同一行数口径，
+     * 防止大范围全量聚合失控），语义为在线查询结果超限（REPORT_RESULT_TOO_LARGE）。
+     */
+    private void ensureResultLimit(long total) {
+        if (total > exportSupport.maxRows()) {
+            throw BizException.unprocessable("REPORT_RESULT_TOO_LARGE",
+                    "查询结果超过上限 " + exportSupport.maxRows() + " 行，请缩小查询范围",
+                    Map.of("total", total, "maxRows", exportSupport.maxRows()));
+        }
     }
 
     /**
@@ -179,8 +192,8 @@ public class SubjectBalanceReportService {
                 new BigDecimal(r.closingAmount()));
     }
 
-    /** 科目单元格：「编码 名称」（与页面 subjectCell 展示一致；无编码为空单元格） */
-    private static String subjectCell(String code, String name) {
+    /** 科目单元格：「编码 名称」（与页面 subjectCell 展示一致；无编码为空单元格；科目明细账导出复用） */
+    static String subjectCell(String code, String name) {
         if (code == null || code.isBlank()) {
             return null;
         }

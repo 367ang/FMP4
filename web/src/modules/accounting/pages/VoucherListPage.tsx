@@ -9,7 +9,7 @@ import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQ
 import StatusTag from '@/components/StatusTag';
 import { useExport } from '@/components/export/useExport';
 import type { components } from '@/api/schema.d.ts';
-import VoucherDetailDrawer from '../components/VoucherDetailDrawer';
+import VoucherDetailDrawer from '@/components/VoucherDetailDrawer';
 
 /**
  * 凭证列表页（P4·12FE，概要设计 §6.6 查询口径；P5-07 统一交互 N5）：
