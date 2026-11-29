@@ -34,6 +34,9 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   PARTIAL_FAILED: { label: '部分失败', color: 'error' },
   FAILED: { label: '失败', color: 'error' },
   INTERRUPTED: { label: '已中断', color: 'warning' },
+  // —— 计划任务启停（scheduled_job.enabled，P5-10）：停用为中性灰（非错误态）——
+  ENABLED: { label: '启用', color: 'success' },
+  // —— 运行记录状态（job_run.status，P5-10）：编码与批次态一致，复用上方 ——
   // —— 接入批次/接口行状态（ingest_request.status / interface_line.status，P3-W4-09）——
   RECEIVED: { label: '已接收', color: 'default' },
   VALIDATED: { label: '已校验', color: 'processing' },

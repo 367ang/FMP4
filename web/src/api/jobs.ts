@@ -1,0 +1,108 @@
+/**
+ * 任务中心 API（P5-10）：计划任务 / 运行日志 / 批次。
+ * 字段类型全部来自契约生成（{@link ./schema.d.ts}），不手写。
+ */
+import { httpClient } from './client';
+import type { components } from './schema';
+import type { BatchStatusResult } from '@/components/BatchStatusPoller';
+
+/** 计划任务（契约 components.schemas.ScheduledJobResponse） */
+export type ScheduledJob = components['schemas']['ScheduledJobResponse'];
+/** 计划任务分页响应 */
+export type ScheduledJobPage = components['schemas']['PageResponseScheduledJobResponse'];
+/** 计划任务创建命令 */
+export type ScheduledJobCreateRequest = components['schemas']['ScheduledJobCreateRequest'];
+/** 计划任务更新命令（携带 rowVersion，冲突 409） */
+export type ScheduledJobUpdateRequest = components['schemas']['ScheduledJobUpdateRequest'];
+/** 立即执行响应（202 + batchId） */
+export type RunNowResponse = components['schemas']['RunNowResponse'];
+/** 运行记录分页响应 */
+export type JobRunPage = components['schemas']['PageResponseJobRunResponse'];
+/** 运行记录行 */
+export type JobRunRow = components['schemas']['JobRunResponse'];
+/** 批次列表行（含 item 四态统计） */
+export type BatchJobListRow = components['schemas']['BatchJobListResponse'];
+/** 批次分页响应 */
+export type BatchJobListPage = components['schemas']['PageResponseBatchJobListResponse'];
+/** 批次详情（params、四态统计、最近一次运行、错误信息） */
+export type BatchJobDetail = components['schemas']['BatchJobDetailResponse'];
+
+/** 分页查询计划任务：dateFrom/dateTo 缺省默认当月（按 updated_at 过滤），服务端分页 */
+export function pageScheduledJobs(params: {
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    pageSize?: number;
+}) {
+    return httpClient.get<ScheduledJobPage>('/api/v1/scheduled-jobs', { query: params });
+}
+
+/** 创建计划任务（Cron 非法 / jobType 未注册 / params 非法 JSON 返回 400；job_code 重复 409） */
+export function createScheduledJob(command: ScheduledJobCreateRequest) {
+    return httpClient.post<ScheduledJob>('/api/v1/scheduled-jobs', { body: command });
+}
+
+/** 更新计划任务：原样携带 rowVersion，冲突返回 409 */
+export function updateScheduledJob(id: number, command: ScheduledJobUpdateRequest) {
+    return httpClient.put<ScheduledJob>(`/api/v1/scheduled-jobs/${id}`, { body: command });
+}
+
+/** 启停计划任务（CAS）：携带目标状态与 rowVersion，冲突返回 409 */
+export function setScheduledJobEnabled(
+    id: number,
+    command: components['schemas']['ScheduledJobEnableRequest'],
+) {
+    return httpClient.put<ScheduledJob>(`/api/v1/scheduled-jobs/${id}/enabled`, { body: command });
+}
+
+/** 立即执行：创建 PENDING 批次并返回 batchId（不影响 cron 排期；停用任务仍可立即执行） */
+export function runScheduledJobNow(id: number) {
+    return httpClient.post<RunNowResponse>(`/api/v1/scheduled-jobs/${id}/run-now`);
+}
+
+/** 分页查询批次列表：jobType/status/创建日期范围筛选，每行携带 item 四态统计（SQL 聚合） */
+export function pageBatchJobs(params: {
+    jobType?: string;
+    status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    pageSize?: number;
+}) {
+    return httpClient.get<BatchJobListPage>('/api/v1/batch-jobs', { query: params });
+}
+
+/** 批次详情：批次头全量 + item 四态统计 + 最近一次运行记录 */
+export function getBatchJobDetail(id: number, options: { signal?: AbortSignal } = {}) {
+    return httpClient.get<BatchJobDetail>(`/api/v1/batch-jobs/${id}`, options);
+}
+
+/** 触发重跑：INTERRUPTED/FAILED 批次重置回 PENDING（其他状态 409）；只补做仍需处理项 */
+export function rerunBatchJob(id: number) {
+    return httpClient.post<components['schemas']['BatchResponse']>(`/api/v1/batch-jobs/${id}/rerun`);
+}
+
+/** 分页查询运行日志：batchId/运行状态/创建日期范围筛选 */
+export function pageJobRuns(params: {
+    batchId?: number;
+    status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    pageSize?: number;
+}) {
+    return httpClient.get<JobRunPage>('/api/v1/job-runs', { query: params });
+}
+
+/**
+ * 批次状态轮询（{@link BatchStatusPoller} 的 fetchStatus 注入）：
+ * 将批次五态映射为轮询器四态；失败/中断时携带错误信息作 detail。
+ */
+export async function fetchBatchStatus(batchId: string, signal?: AbortSignal): Promise<BatchStatusResult> {
+    const detail = await getBatchJobDetail(Number(batchId), { signal });
+    if (detail.status === 'SUCCEEDED') return { status: 'success' };
+    if (detail.status === 'FAILED' || detail.status === 'INTERRUPTED') {
+        return { status: 'failure', detail: detail.errorMessage ?? undefined };
+    }
+    return { status: detail.status === 'RUNNING' ? 'running' : 'pending' };
+}
