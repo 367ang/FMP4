@@ -12207,6 +12207,131 @@
         }
       }
     },
+    "/api/v1/reports/subject-balances/export": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "科目余额表导出",
+        "description": "与分页查询同一查询服务、同一筛选条件（日 ≤31 天 / 月 ≤12 个连续月）的流式 xlsx 导出，列与页面一致（科目列输出「编码 名称」、方向列输出借/贷/平、金额两位小数、日期/月份为文本）；先校验行数上限，超过 fmp.export.max-rows 返回 422 统一错误体（REPORT_EXPORT_TOO_LARGE）；Content-Disposition 文件名含报表名与期间。",
+        "operationId": "exportSubjectBalances",
+        "parameters": [
+          {
+            "name": "dimension",
+            "in": "query",
+            "description": "维度：DAY 日 / MONTH 月，缺省 MONTH",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "MONTH"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-01"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-01"
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "报表科目级别 1/2/3，缺省 3",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 3
+          },
+          {
+            "name": "subjectCode",
+            "in": "query",
+            "description": "科目编码前缀过滤（选一级即看其子树）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": 1002
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "description": "币种过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CNY"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingResponseBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/releases": {
       "get": {
         "tags": [
