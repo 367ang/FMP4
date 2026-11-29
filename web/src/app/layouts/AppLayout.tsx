@@ -75,6 +75,7 @@ const MENU_ITEMS: MenuProps['items'] = [
     label: '查询报表',
     children: [
       { key: '/reports/subject-balances', label: '科目余额表' },
+      { key: '/reports/subject-ledger', label: '科目明细账' },
     ],
   },
   {

@@ -182,8 +182,44 @@ describe('SubjectBalancePage 科目余额表页', () => {
     }, 60000);
 });
 
-describe('SubjectBalancePage 导出（工单 04）', () => {
+describe('SubjectBalancePage 科目穿透（工单 05）', () => {
     afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('月维度三级行科目链接带科目编码与当前期间范围跳科目明细账', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => jsonResponse(pageBody([balanceRow()]))));
+
+        renderPage('/reports/subject-balances?dimension=MONTH&monthFrom=2026-01&monthTo=2026-02&level=3');
+        await screen.findAllByText('1002', {}, { timeout: 10000 });
+
+        const link = screen.getByRole('link', { name: '穿透到科目明细账 1002' });
+        expect(link.getAttribute('href')).toBe('/reports/subject-ledger?subjectCode=1002&monthFrom=2026-01&monthTo=2026-02');
+    }, 60000);
+
+    it('日维度三级行穿透取所在月', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockImplementation(async () =>
+            jsonResponse(pageBody([balanceRow({ period: '2026-01-15' })])),
+        ));
+
+        renderPage('/reports/subject-balances?dimension=DAY&dateFrom=2026-01-15&dateTo=2026-01-20&level=3');
+        const link = await screen.findByRole('link', { name: '穿透到科目明细账 1002' }, { timeout: 10000 });
+        // 明细账按月：日维度期间取所在月（dateFrom/dateTo → monthFrom/monthTo）
+        expect(link.getAttribute('href')).toBe('/reports/subject-ledger?subjectCode=1002&monthFrom=2026-01&monthTo=2026-01');
+    }, 60000);
+
+    it('非三级行无穿透链接', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockImplementation(async () =>
+            jsonResponse(pageBody([balanceRow({ period: '2026-01-15', level: 2, subjectCode: '1002.01' })])),
+        ));
+
+        renderPage('/reports/subject-balances?dimension=DAY&dateFrom=2026-01-15&dateTo=2026-01-20&level=2');
+        await screen.findAllByText('1002.01', {}, { timeout: 10000 });
+        expect(screen.queryByRole('link', { name: /穿透到科目明细账/ })).toBeNull();
+    }, 60000);
+});
+
+describe('SubjectBalancePage 导出（工单 04）', () => {    afterEach(() => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });
