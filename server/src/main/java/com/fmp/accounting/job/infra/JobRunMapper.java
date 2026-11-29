@@ -27,4 +27,18 @@ public interface JobRunMapper {
                       @Param("finishedAt") OffsetDateTime finishedAt);
 
     List<JobRun> selectByBatchId(@Param("batchId") long batchId);
+
+    /** 运行日志列表总数（工单 09：batchId/status/创建日期范围筛选）。 */
+    long countPage(@Param("batchId") Long batchId,
+                   @Param("status") String status,
+                   @Param("dateFrom") java.time.LocalDate dateFrom,
+                   @Param("dateTo") java.time.LocalDate dateTo);
+
+    /** 运行日志列表分页（按 id 倒序）。 */
+    List<JobRun> selectPage(@Param("batchId") Long batchId,
+                            @Param("status") String status,
+                            @Param("dateFrom") java.time.LocalDate dateFrom,
+                            @Param("dateTo") java.time.LocalDate dateTo,
+                            @Param("limit") int limit,
+                            @Param("offset") int offset);
 }

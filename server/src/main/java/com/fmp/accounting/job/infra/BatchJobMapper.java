@@ -53,8 +53,8 @@ public interface BatchJobMapper {
                       @Param("finishedAt") OffsetDateTime finishedAt);
 
     /**
-     * CAS 重跑重置：INTERRUPTED → PENDING，清空锁，retry_count+1。
-     * 仅允许从 INTERRUPTED 重置，保证不能重置正在运行的批次。
+     * CAS 重跑重置：INTERRUPTED / FAILED → PENDING，清空锁，retry_count+1（工单 09 放宽）。
+     * 仅允许从终态重置，保证不能重置正在运行的批次；FAILED 时调用方须同事务把失败明细回置 PENDING。
      */
     int resetForRerun(@Param("id") long id,
                       @Param("expectedVersion") int expectedVersion,
@@ -72,4 +72,18 @@ public interface BatchJobMapper {
                                  @Param("expectedVersion") int expectedVersion,
                                  @Param("now") OffsetDateTime now,
                                  @Param("errorMessage") String errorMessage);
+
+    /** 批次列表总数（工单 09：jobType/status/创建日期范围筛选）。 */
+    long countPage(@Param("jobType") String jobType,
+                   @Param("status") String status,
+                   @Param("dateFrom") java.time.LocalDate dateFrom,
+                   @Param("dateTo") java.time.LocalDate dateTo);
+
+    /** 批次列表分页（按 id 倒序），统计由 BatchItemMapper.countByBatchIds 聚合补齐。 */
+    List<BatchJob> selectPage(@Param("jobType") String jobType,
+                              @Param("status") String status,
+                              @Param("dateFrom") java.time.LocalDate dateFrom,
+                              @Param("dateTo") java.time.LocalDate dateTo,
+                              @Param("limit") int limit,
+                              @Param("offset") int offset);
 }

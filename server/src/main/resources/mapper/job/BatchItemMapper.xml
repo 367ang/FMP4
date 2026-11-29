@@ -43,6 +43,28 @@
         SELECT * FROM batch_item WHERE batch_id = #{batchId} AND item_key = #{itemKey}
     </select>
 
+    <!-- 状态聚合（工单 09）：按 batch_id + status 一次分组计数，批次列表/详情统计不读全量明细 -->
+    <select id="countByBatchIds" resultType="map">
+        SELECT batch_id, status, count(*) AS cnt
+        FROM batch_item
+        WHERE batch_id IN
+        <foreach collection="batchIds" item="batchId" open="(" separator="," close=")">
+            #{batchId}
+        </foreach>
+        GROUP BY batch_id, status
+    </select>
+
+    <!-- 重跑回置（工单 09）：仅 FAILED 项置回 PENDING，与 batch_job 重置同事务（红线 5：CAS 前置状态） -->
+    <update id="resetFailedToPending">
+        UPDATE batch_item
+        SET status         = 'PENDING',
+            result_message = NULL,
+            updated_at     = now(),
+            row_version    = row_version + 1
+        WHERE batch_id = #{batchId}
+          AND status = 'FAILED'
+    </update>
+
     <update id="finishWithCas">
         UPDATE batch_item
         SET status         = #{targetStatus},

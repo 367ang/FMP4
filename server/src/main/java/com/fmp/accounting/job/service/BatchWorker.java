@@ -53,7 +53,8 @@ public class BatchWorker {
 
     private final BatchJobService batchJobService;
     private final BatchItemService batchItemService;
-    private final Map<String, BatchHandler> handlers;
+    /** 已注册 handler 登记（与任务中心 jobType 校验共用单一来源） */
+    private final BatchHandlerRegistry handlerRegistry;
     /** 本实例 worker 标识（租约持有者；心跳与 finish 均按此匹配） */
     private final String workerId = BatchJobService.newWorkerId();
 
@@ -76,12 +77,11 @@ public class BatchWorker {
 
     public BatchWorker(BatchJobService batchJobService,
                        BatchItemService batchItemService,
-                       List<BatchHandler> handlerList,
+                       BatchHandlerRegistry handlerRegistry,
                        @Value("${fmp.job.worker.enabled:true}") boolean enabled) {
         this.batchJobService = batchJobService;
         this.batchItemService = batchItemService;
-        this.handlers = handlerList.stream()
-                .collect(java.util.stream.Collectors.toMap(BatchHandler::jobType, h -> h));
+        this.handlerRegistry = handlerRegistry;
         this.enabled = enabled;
     }
 
@@ -104,7 +104,7 @@ public class BatchWorker {
     /** 认领 → 编排 handler → 终态。逐类型认领（按本实例已注册 handler 的 jobType，确定性顺序）；
      *  认领失败（无可领/被互斥）静默试下一类型，全部无领即返回。 */
     void claimAndRun() {
-        for (String jobType : handlers.keySet().stream().sorted().collect(java.util.stream.Collectors.toList())) {
+        for (String jobType : handlerRegistry.registeredTypes().stream().sorted().collect(java.util.stream.Collectors.toList())) {
             BatchJobService.ClaimResult result = batchJobService.claim(jobType, workerId);
             if (result.claimed()) {
                 runClaimed(result.batchId(), jobType);
@@ -120,7 +120,7 @@ public class BatchWorker {
         if (job == null || job.getStatus() != BatchStatus.RUNNING) {
             return;
         }
-        BatchHandler handler = handlers.get(jobType);
+        BatchHandler handler = handlerRegistry.get(jobType);
         if (handler == null) {
             // 认领按 handler 类型循环，理论不可达；保留兜底防御（配置错误留痕）
             batchJobService.finish(batchId, workerId, job.getRowVersion(), BatchStatus.FAILED,

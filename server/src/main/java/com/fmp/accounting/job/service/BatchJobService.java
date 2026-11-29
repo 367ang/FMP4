@@ -38,15 +38,18 @@ public class BatchJobService {
     private final JobRunMapper runMapper;
     private final JobPermitMapper permitMapper;
     private final AdvisoryLockMapper advisoryLockMapper;
+    private final BatchItemService batchItemService;
 
     public BatchJobService(BatchJobMapper batchMapper,
                            JobRunMapper runMapper,
                            JobPermitMapper permitMapper,
-                           AdvisoryLockMapper advisoryLockMapper) {
+                           AdvisoryLockMapper advisoryLockMapper,
+                           BatchItemService batchItemService) {
         this.batchMapper = batchMapper;
         this.runMapper = runMapper;
         this.permitMapper = permitMapper;
         this.advisoryLockMapper = advisoryLockMapper;
+        this.batchItemService = batchItemService;
     }
 
     /**
@@ -164,7 +167,9 @@ public class BatchJobService {
     }
 
     /**
-     * 重跑：仅 INTERRUPTED 可重置回 PENDING。重跑不重建明细，靠 item_key 幂等跳过已处理项。
+     * 重跑：INTERRUPTED / FAILED 可重置回 PENDING（工单 09 放宽）。重跑不重建明细，
+     * 靠 item_key 幂等跳过已处理项；FAILED 批次的失败明细已是终态，必须与批次重置
+     * 同事务把它们 CAS 置回 PENDING，否则重跑不会补做（selectItemKeys 幂等声明跳过终态项）。
      */
     @Transactional(propagation = Propagation.REQUIRED)
     public boolean rerun(long batchId) {
@@ -173,6 +178,9 @@ public class BatchJobService {
             return false;
         }
         int rows = batchMapper.resetForRerun(batchId, job.getRowVersion(), OffsetDateTime.now());
+        if (rows == 1 && job.getStatus() == BatchStatus.FAILED) {
+            batchItemService.resetFailedToPending(batchId);
+        }
         return rows == 1;
     }
 
