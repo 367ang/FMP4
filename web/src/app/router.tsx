@@ -28,7 +28,8 @@ const ManualVoucherEntryPage = lazy(() => import('@/modules/accounting/pages/Man
 const VoucherListPage = lazy(() => import('@/modules/accounting/pages/VoucherListPage'));
 const EventAccountingPage = lazy(() => import('@/modules/accounting/pages/EventAccountingPage'));
 const ReportsPage = lazy(() => import('@/modules/reports/pages/ReportsPage'));
-const JobsPage = lazy(() => import('@/modules/jobs/pages/JobsPage'));
+const ScheduledJobsPage = lazy(() => import('@/modules/jobs/pages/ScheduledJobsPage'));
+const BatchRunsPage = lazy(() => import('@/modules/jobs/pages/BatchRunsPage'));
 
 function LazyOutlet() {
   return (
@@ -78,7 +79,10 @@ export const router = createBrowserRouter([
           { path: 'accounting/vouchers', element: <VoucherListPage /> },
           { path: 'accounting/event-accounting', element: <EventAccountingPage /> },
           { path: 'reports', element: <ReportsPage /> },
-          { path: 'jobs', element: <JobsPage /> },
+          // 任务中心两页（P5-10）：/jobs 重定向到计划任务页
+          { path: 'jobs', element: <Navigate to="/jobs/scheduled-jobs" replace /> },
+          { path: 'jobs/scheduled-jobs', element: <ScheduledJobsPage /> },
+          { path: 'jobs/batches', element: <BatchRunsPage /> },
         ],
       },
       { path: '*', element: <Navigate to="/" replace /> },

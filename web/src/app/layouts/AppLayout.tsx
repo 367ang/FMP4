@@ -70,7 +70,15 @@ const MENU_ITEMS: MenuProps['items'] = [
     ],
   },
   { key: '/reports', icon: <FileSearchOutlined />, label: '查询报表' },
-  { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
+  {
+    key: 'jobs-group',
+    icon: <ScheduleOutlined />,
+    label: '任务中心',
+    children: [
+      { key: '/jobs/scheduled-jobs', label: '计划任务' },
+      { key: '/jobs/batches', label: '运行日志与批次' },
+    ],
+  },
 ];
 
 interface MenuUnit {
