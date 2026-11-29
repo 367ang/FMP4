@@ -61,7 +61,7 @@ iam:
     clients:
       demo-client: ${UPSTREAM_DEMO_SECRET:demo-secret-key-do-not-log}
     client-interfaces:
-      demo-client: ${UPSTREAM_DEMO_INTERFACES:PAY_ORDER}
+      demo-client: ${UPSTREAM_DEMO_INTERFACES:PAY_ORDER,PAY_ORDER_CANCEL}
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
