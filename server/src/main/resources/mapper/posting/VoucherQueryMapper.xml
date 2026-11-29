@@ -16,10 +16,32 @@
         </where>
     </sql>
 
-    <select id="selectPage" resultType="map">
-        SELECT id, voucher_no, voucher_family, accounting_date, source_type,
-               review_status, effective_status, reversal_status, entry_kind,
-               reversal_of_voucher_id, summary, batch_id
+    <!-- VoucherListRow 为 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="voucherListRowMap" type="com.fmp.accounting.posting.infra.VoucherListRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="voucher_no" javaType="java.lang.String"/>
+            <arg column="voucher_family" javaType="java.lang.String"/>
+            <arg column="accounting_date" javaType="java.time.LocalDate"/>
+            <arg column="source_type" javaType="java.lang.String"/>
+            <arg column="review_status" javaType="java.lang.String"/>
+            <arg column="effective_status" javaType="java.lang.String"/>
+            <arg column="reversal_status" javaType="java.lang.String"/>
+            <arg column="entry_kind" javaType="java.lang.String"/>
+            <arg column="reversal_of_voucher_id" javaType="java.lang.Long"/>
+            <arg column="summary" javaType="java.lang.String"/>
+            <arg column="batch_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="listColumns">
+        id, voucher_no, voucher_family, accounting_date, source_type,
+        review_status, effective_status, reversal_status, entry_kind,
+        reversal_of_voucher_id, summary, batch_id
+    </sql>
+
+    <select id="selectPage" resultMap="voucherListRowMap">
+        SELECT <include refid="listColumns"/>
         FROM voucher
         <include refid="pageWhere"/>
         ORDER BY accounting_date DESC, id DESC
@@ -29,6 +51,17 @@
     <select id="countPage" resultType="long">
         SELECT count(*) FROM voucher
         <include refid="pageWhere"/>
+    </select>
+
+    <!-- 列表导出批次：与分页共用 pageWhere 与排序键；按 (accounting_date, id) 降序 keyset
+         分批（每批 2000 行），语句级超时兜底（§10.3 导出端点） -->
+    <select id="selectExportBatch" resultMap="voucherListRowMap" timeout="60">
+        SELECT <include refid="listColumns"/>
+        FROM voucher
+        <include refid="pageWhere"/>
+        <if test="keyDate != null">AND (accounting_date, id) &lt; (#{keyDate}, #{keyId})</if>
+        ORDER BY accounting_date DESC, id DESC
+        LIMIT #{limit}
     </select>
 
     <!-- P4-11 扩展列回填（reject_reason / voucher_template_id） -->
