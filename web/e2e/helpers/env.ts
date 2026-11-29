@@ -8,11 +8,15 @@
  *
  * <p>前置幂等（可重复执行，黄金样本口径）：
  * <ol>
+ *   <li>POST /api/v1/ingestion/config-packages/import 导入数据引擎配置包
+ *       （接口模板 + 数据规则，config/pay-order/interface*.json + data-rule*.json，
+ *       编码已存在全 SKIPPED；干净库缺失会导致上游推送 404 ING_INTERFACE_NOT_FOUND）；</li>
  *   <li>POST /api/v1/accounting-config-packages/import 导入 P4 会计配置包
  *       （config/pay-order/accounting-config.json，contentHash 校验，已导入全 SKIPPED）；</li>
  *   <li>事件来源 ES-PAY-ORDER-P4 / ES-PAY-ORDER-CANCEL-P4 冻结生成选数快照
  *       （导入不冻结来源，执行批 eventSourceReleaseId 必需）；</li>
- *   <li>末级科目 1002 / 2202（分录常量科目，须 level 3 + FROZEN + 生效）；</li>
+ *   <li>末级科目 1002 / 2202（分录常量科目）：按科目树判链，缺失层级按
+ *       一级 → 二级 → 三级 依次创建并冻结末级（level 3 + FROZEN + 生效）；</li>
  *   <li>凭证表 VT_PAY_P4 须 FROZEN（手工凭证后端权威校验）——后端未交付凭证表冻结端点
  *       （P2-04 缺口，IT 夹具同口径直接 SQL 置位），psql 兜底失败则 ATS-4 skip。</li>
  * </ol>
@@ -119,15 +123,16 @@ async function ensureSourceRelease(api: ApiLike, sourceId: number): Promise<numb
   return (JSON.parse(frozen.text) as ReleaseRow).releaseId;
 }
 
-interface SubjectRow {
+interface SubjectTreeNode {
   id: number;
   code: string;
   level: number;
   status: string;
-  parentId: number | null;
   rowVersion: number;
+  children?: SubjectTreeNode[];
 }
 
+/** 创建科目（后端规则：完整编码 = 上级编码 + 本级段，level = 上级 level + 1）。 */
 async function createSubject(
   api: ApiLike,
   codeSegment: string,
@@ -137,7 +142,7 @@ async function createSubject(
   attribute: string,
   direction: string,
   idempotencyKey: string,
-): Promise<number | null> {
+): Promise<SubjectTreeNode> {
   const res = await api('POST', '/api/v1/subjects', {
     parentId,
     code: codeSegment,
@@ -152,22 +157,30 @@ async function createSubject(
     remark: 'P4 ATS e2e 演示科目',
     requestId: 'e2e-subject-' + idempotencyKey,
   });
-  if (res.status === 201) return (JSON.parse(res.text) as { id: number }).id;
-  // 编码/名称冲突（共享 dev 库残留）：调用方按层级复用或放弃
-  return null;
+  if (res.status !== 201) {
+    throw new Error(
+      '科目创建失败（level ' + level + ' segment ' + codeSegment + '）：' +
+      res.status + ' ' + res.text.slice(0, 200),
+    );
+  }
+  const body = JSON.parse(res.text) as { id: number; code: string; rowVersion: number };
+  return { id: body.id, code: body.code, level, status: 'DRAFT', rowVersion: body.rowVersion };
 }
 
-async function freezeSubject(api: ApiLike, id: number, fullCode: string): Promise<void> {
-  const page = await api('GET', '/api/v1/subjects?code=' + encodeURIComponent(fullCode) + '&pageSize=50');
-  const rows = (listBody(page.text).list ?? []) as unknown as SubjectRow[];
-  const mine = rows.find((row) => row.id === id);
-  const res = await api('PUT', '/api/v1/subjects/' + id + '/freeze', { rowVersion: mine?.rowVersion ?? 0 });
+async function freezeSubject(api: ApiLike, node: SubjectTreeNode): Promise<void> {
+  const res = await api('PUT', '/api/v1/subjects/' + node.id + '/freeze', { rowVersion: node.rowVersion });
   if (res.status !== 200) {
-    throw new Error('科目 ' + fullCode + ' 冻结失败：' + res.status + ' ' + res.text.slice(0, 200));
+    throw new Error('科目 ' + node.code + ' 冻结失败：' + res.status + ' ' + res.text.slice(0, 200));
   }
 }
 
-/** 幂等构建末级科目链（完整编码 = 父编码 + 末段），叶子冻结；不可构建时抛错（journey skip）。 */
+/**
+ * 幂等构建末级科目链：GET /api/v1/subjects/tree 判断链是否已存在，缺失层级按
+ * 一级 → 二级 → 三级 依次创建（编码按段拼接：1002 = '1' + '00' + '2'，
+ * 2202 = '2' + '220' + '2'），末级（level 3）冻结；链已完整且叶子 FROZEN 时直接返回。
+ * 任一层创建/冻结失败均抛出带明确原因的错误——夹具失败应让测试显式失败，
+ * 不得静默（journey skip 仅用于探活失败，见 backendHealthy 约定）。
+ */
 async function ensureSubject(
   api: ApiLike,
   fullCode: string,
@@ -175,47 +188,41 @@ async function ensureSubject(
   attribute: string,
   direction: string,
 ): Promise<void> {
-  const page = await api('GET', '/api/v1/subjects?code=' + encodeURIComponent(fullCode) + '&pageSize=50');
-  const rows = (listBody(page.text).list ?? []) as unknown as SubjectRow[];
-  const leaf = rows.find((row) => row.code === fullCode && row.level === 3);
-  if (leaf && leaf.status === 'FROZEN') return;
-  if (leaf) {
-    throw new Error('科目 ' + fullCode + ' 已存在但非 FROZEN（level=' + leaf.level + ', status=' + leaf.status + '）——无法构建末级科目');
+  const tree = await api('GET', '/api/v1/subjects/tree');
+  if (tree.status !== 200) {
+    throw new Error('科目树查询失败：' + tree.status + ' ' + tree.text.slice(0, 200));
   }
-  const parentFull = fullCode.slice(0, -1);
-  const parentRows = rows.filter((row) => row.code === parentFull);
-  const parent = parentRows.find((row) => row.level === 2);
-  let parentId: number;
-  if (parent) {
-    parentId = parent.id;
-  } else {
-    const midId = await createSubject(
+  const roots = (JSON.parse(tree.text) as SubjectTreeNode[]) ?? [];
+  // 各级完整编码长度：一级 1 位、二级 3 位、三级 4 位（本级段 = 完整编码扣除上级编码）
+  const levelLengths = [1, 3, 4];
+  let parent: SubjectTreeNode | null = null;
+  let candidates = roots;
+  for (const level of [1, 2, 3]) {
+    const code = fullCode.slice(0, levelLengths[level - 1]);
+    const existing = candidates.find((node) => node.code === code && node.level === level);
+    if (existing) {
+      parent = existing;
+      candidates = existing.children ?? [];
+      continue;
+    }
+    const segment = parent ? code.slice(parent.code.length) : code;
+    const nodeLevel = level === 1 ? '一级' : '二级';
+    const label = level === 3 ? name : 'P4 ATS e2e ' + nodeLevel + '（' + code + '）';
+    parent = await createSubject(
       api,
-      parentFull,
-      'P4 ATS e2e 中类（' + fullCode + '）',
-      null,
-      2,
+      segment,
+      label,
+      parent?.id ?? null,
+      level,
       attribute,
       direction,
-      'mid-' + parentFull + '-' + name,
+      level + '-' + code,
     );
-    if (midId === null) {
-      throw new Error('科目 ' + parentFull + ' 编码被占用且不可复用，无法构建末级科目 ' + fullCode);
-    }
-    parentId = midId;
+    candidates = [];
   }
-  const leafId = await createSubject(
-    api,
-    fullCode.slice(-1),
-    name,
-    parentId,
-    3,
-    attribute,
-    direction,
-    'leaf-' + fullCode + '-' + name,
-  );
-  if (leafId === null) throw new Error('科目 ' + fullCode + ' 创建冲突，无法冻结末级科目');
-  await freezeSubject(api, leafId, fullCode);
+  const leaf = parent as SubjectTreeNode;
+  if (leaf.status === 'FROZEN') return;
+  await freezeSubject(api, leaf);
 }
 
 /**
@@ -269,14 +276,40 @@ function freezeVoucherTemplateViaSql(code: string): boolean {
 }
 
 /**
- * 幂等构建 P4 黄金口径环境（配置包导入 → 事件/来源快照 → 科目 → 凭证表冻结态）。
+ * 幂等导入数据引擎配置包（接口模板 + 数据规则，编码已存在 SKIPPED 不覆盖）。
+ * 干净库缺失时上游推送 /api/v1/ingestion/{interfaceCode}/records 返回 404。
+ */
+async function importIngestionPackage(
+  api: ApiLike,
+  packageDir: string,
+  interfaceFile: string,
+  dataRuleFile: string,
+): Promise<void> {
+  const interfaceTemplate = JSON.parse(fs.readFileSync(path.join(packageDir, interfaceFile), 'utf8'));
+  const dataRule = JSON.parse(fs.readFileSync(path.join(packageDir, dataRuleFile), 'utf8'));
+  const imported = await api('POST', '/api/v1/ingestion/config-packages/import', {
+    interfaceTemplate,
+    dataRule,
+  });
+  if (imported.status !== 200) {
+    throw new Error('数据引擎配置包导入失败（' + interfaceFile + '）：' + imported.status + ' ' + imported.text.slice(0, 300));
+  }
+}
+
+/**
+ * 幂等构建 P4 黄金口径环境（数据引擎配置包 → 会计配置包导入 → 事件/来源快照 → 科目 → 凭证表冻结态）。
  * 返回 voucherTemplateFrozen=false 时 ATS-4 应显式 skip。
  */
 export async function ensureEnvironment(api: ApiLike): Promise<Environment> {
-  // 1) P4 会计配置包导入（幂等锚点 = EV-PAY-ORDER-P4）
+  // 0) 数据引擎配置包（PAY_ORDER / PAY_ORDER_CANCEL 接口模板 + 数据规则，幂等锚点 = 编码已存在 SKIPPED）
   const packagePath =
     process.env.E2E_CONFIG_PACKAGE_PATH ??
     path.resolve(process.cwd(), '../config/pay-order/accounting-config.json');
+  const packageDir = path.dirname(packagePath);
+  await importIngestionPackage(api, packageDir, 'interface.json', 'data-rule.json');
+  await importIngestionPackage(api, packageDir, 'interface-cancel.json', 'data-rule-cancel.json');
+
+  // 1) P4 会计配置包导入（幂等锚点 = EV-PAY-ORDER-P4）
   const packageBody = fs.readFileSync(packagePath, 'utf8');
   const imported = await api('POST', '/api/v1/accounting-config-packages/import', JSON.parse(packageBody));
   if (imported.status !== 201) {
