@@ -31,4 +31,13 @@ public enum BalanceDirection {
         }
         return ZERO;
     }
+
+    /** 展示文案（与科目余额表页方向字典逐字一致：借/贷/平） */
+    public String label() {
+        return switch (this) {
+            case DEBIT -> "借";
+            case CREDIT -> "贷";
+            case ZERO -> "平";
+        };
+    }
 }
