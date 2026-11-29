@@ -6,17 +6,21 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { httpClient } from '@/api/client';
+import ErrorAlert from '@/components/ErrorAlert';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
 import StatusTag from '@/components/StatusTag';
+import { useExport } from '@/components/export/useExport';
+import type { components } from '@/api/schema.d.ts';
 import EventRecordDrawer from '../components/EventRecordDrawer';
 
 /**
- * 事件账务页（P4·12FE）：按事件 + 日期范围（默认当月、跨度最多 31 天）+ 状态/bizNo 过滤
- * 目标记录（筛选进 URL search params、服务端分页）；remark 完整随行展示；行打开记录抽屉——
- * 处理历史、批次运行态、原单穿透至接口行；冲销/回滚入口占位（创建/回滚经执行批，P4-06 已交付执行批页）。
+ * 事件账务页（P4·12FE；P5-06 类型由 OpenAPI 生成 + 导出按钮）：按事件 + 日期范围（默认当月、
+ * 跨度最多 31 天）+ 状态/bizNo 过滤目标记录（筛选进 URL search params、服务端分页）；
+ * remark 完整随行展示；导出与在线查询同一组筛选参数；行打开记录抽屉——处理历史、
+ * 批次运行态、原单穿透至接口行；冲销/回滚入口占位（创建/回滚经执行批，P4-06 已交付执行批页）。
  */
-type RecordRow = Record<string, unknown>;
+type RecordRow = components['schemas']['EventRecordListResponse'];
 
 function EventAccountingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -29,11 +33,12 @@ function EventAccountingPage() {
   const { page, pageSize } = parsePagination(searchParams);
 
   const [detailRecordId, setDetailRecordId] = useState<number | undefined>(undefined);
+  const { exporting, error: exportError, exportFile, clearError } = useExport();
 
   const eventsQuery = useQuery({
     queryKey: ['accountingEvents', 'event-accounting-options'],
     queryFn: () =>
-      httpClient.get<{ list?: { id?: number; code?: string; name?: string }[] }>('/api/v1/accounting-events', {
+      httpClient.get<components['schemas']['PageResponseAccountingEventResponse']>('/api/v1/accounting-events', {
         query: { page: 1, pageSize: 200 },
       }),
     staleTime: 5 * 60_000,
@@ -42,9 +47,12 @@ function EventAccountingPage() {
   const listQuery = useQuery({
     queryKey: ['eventRecords', eventId, dateFrom, dateTo, status, bizNo, page, pageSize],
     queryFn: () =>
-      httpClient.get<{ total?: number; list?: RecordRow[] }>(`/api/v1/accounting-events/${eventId}/records`, {
-        query: { dateFrom, dateTo, status: status || undefined, bizNo: bizNo || undefined, page, pageSize },
-      }),
+      httpClient.get<components['schemas']['PageResponseEventRecordListResponse']>(
+        `/api/v1/accounting-events/${eventId}/records`,
+        {
+          query: { dateFrom, dateTo, status: status || undefined, bizNo: bizNo || undefined, page, pageSize },
+        },
+      ),
     enabled: eventId != null,
     placeholderData: keepPreviousData,
   });
@@ -85,6 +93,15 @@ function EventAccountingPage() {
     setSearchParams(next);
   };
 
+  // 导出参数 = 当前 URL 筛选条件（与列表查询同口径；后端先 COUNT 校验上限再流式写出）
+  const handleExport = () => {
+    if (eventId == null) return;
+    const query = new URLSearchParams({ dateFrom, dateTo });
+    if (status) query.set('status', status);
+    if (bizNo) query.set('bizNo', bizNo);
+    void exportFile(`/api/v1/accounting-events/${eventId}/records/export?${query.toString()}`, '事件账务导出.xlsx');
+  };
+
   const columns: TableProps<RecordRow>['columns'] = [
     { title: '业务单号', dataIndex: 'biz_no', key: 'biz_no', width: 180 },
     { title: '会计日期', dataIndex: 'accounting_date', key: 'accounting_date', width: 110 },
@@ -100,15 +117,15 @@ function EventAccountingPage() {
       dataIndex: 'reversal_status',
       key: 'reversal_status',
       width: 100,
-      render: (v: string) => <StatusTag status={v} kind="reversal" />,
+      render: (v: string | null) => <StatusTag status={v ?? ''} kind="reversal" />,
     },
     {
       title: 'remark（完整）',
       dataIndex: 'remark',
       key: 'remark',
-      render: (v: unknown) => (
+      render: (v: string | null) => (
         <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
-          {v == null ? '—' : String(v)}
+          {v == null ? '—' : v}
         </Typography.Paragraph>
       ),
     },
@@ -175,10 +192,27 @@ function EventAccountingPage() {
             查询
           </Button>
         </Form.Item>
+        <Form.Item>
+          <Button loading={exporting} onClick={handleExport} disabled={eventId == null}>
+            导出
+          </Button>
+        </Form.Item>
       </Form>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
         查询日期跨度最多 31 天（§4.2）；remark 完整展示；处理历史与原单穿透见记录详情。创建/回滚入口经执行批页（P4-06）。
       </Typography.Paragraph>
+      {exportError && (
+        <div style={{ marginBottom: 8 }}>
+          <ErrorAlert
+            code={exportError.code}
+            message={exportError.message}
+            details={exportError.details ?? undefined}
+            traceId={exportError.traceId ?? undefined}
+            closable
+            onClose={clearError}
+          />
+        </div>
+      )}
       {eventId == null ? (
         <Typography.Text type="secondary">请先选择会计事件。</Typography.Text>
       ) : (

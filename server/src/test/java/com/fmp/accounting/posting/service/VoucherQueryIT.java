@@ -1,5 +1,7 @@
 package com.fmp.accounting.posting.service;
 
+import com.fmp.accounting.posting.api.VoucherEntryResponse;
+import com.fmp.accounting.posting.api.VoucherListResponse;
 import com.fmp.accounting.posting.domain.ReversalCommand;
 import com.fmp.accounting.shared.api.BizException;
 import org.junit.jupiter.api.Test;
@@ -48,25 +50,23 @@ class VoucherQueryIT extends AbstractPostingIT {
         long manual = postingService.post(manualDraft(date(15))).voucherId();
 
         // 无过滤：全部（含夹具其他凭证，至少 3 张本用例）
-        Map<String, Object> all = voucherQueryService.page(null, date(1), date(31), null, null, null, null, 1, 20);
-        assertThat(((Number) all.get("total")).longValue()).isGreaterThanOrEqualTo(3);
+        var all = voucherQueryService.page(null, date(1), date(31), null, null, null, null, 1, 20);
+        assertThat(all.total()).isGreaterThanOrEqualTo(3);
 
         // 按日期过滤（仅 1 月 5 日）
-        Map<String, Object> byDate = voucherQueryService.page(null, date(5), date(5), null, null, null, null, 1, 20);
-        assertThat(((Number) byDate.get("total")).longValue()).isGreaterThanOrEqualTo(1);
+        var byDate = voucherQueryService.page(null, date(5), date(5), null, null, null, null, 1, 20);
+        assertThat(byDate.total()).isGreaterThanOrEqualTo(1);
 
         // 按来源类型过滤：手工
-        Map<String, Object> manualOnly = voucherQueryService.page(null, date(1), date(31),
+        var manualOnly = voucherQueryService.page(null, date(1), date(31),
                 "MANUAL", null, null, null, 1, 20);
-        assertThat(((Number) manualOnly.get("total")).longValue()).isGreaterThanOrEqualTo(1);
+        assertThat(manualOnly.total()).isGreaterThanOrEqualTo(1);
 
         // 服务端分页：pageSize=2 第二页不与第一页重叠
-        Map<String, Object> p1 = voucherQueryService.page(null, date(1), date(31), null, null, null, null, 1, 2);
-        Map<String, Object> p2 = voucherQueryService.page(null, date(1), date(31), null, null, null, null, 2, 2);
-        var ids1 = ((List<Map<String, Object>>) (Object) p1.get("list")).stream()
-                .map(r -> r.get("id")).toList();
-        var ids2 = ((List<Map<String, Object>>) (Object) p2.get("list")).stream()
-                .map(r -> r.get("id")).toList();
+        var p1 = voucherQueryService.page(null, date(1), date(31), null, null, null, null, 1, 2);
+        var p2 = voucherQueryService.page(null, date(1), date(31), null, null, null, null, 2, 2);
+        var ids1 = p1.list().stream().map(VoucherListResponse::id).toList();
+        var ids2 = p2.list().stream().map(VoucherListResponse::id).toList();
         assertThat(ids1).doesNotContainAnyElementsOf(ids2);
         assertThat(v1).isNotNull();
         assertThat(v2).isNotNull();
@@ -94,16 +94,15 @@ class VoucherQueryIT extends AbstractPostingIT {
                 .reversalVoucherId();
 
         // 冲销凭证 → 原凭证
-        Map<String, Object> reversalDetail = voucherQueryService.detail(reversalVoucher);
-        assertThat(reversalDetail.get("entryKind")).isEqualTo("REVERSAL");
-        assertThat(((Number) reversalDetail.get("originalVoucherId")).longValue()).isEqualTo(original);
-        assertThat(reversalDetail.get("originalVoucherNo").toString()).startsWith("SYS-");
+        var reversalDetail = voucherQueryService.detail(reversalVoucher);
+        assertThat(reversalDetail.entryKind()).isEqualTo("REVERSAL");
+        assertThat(reversalDetail.originalVoucherId()).isEqualTo(original);
+        assertThat(reversalDetail.originalVoucherNo()).startsWith("SYS-");
 
         // 原凭证 → 有效红冲凭证
-        Map<String, Object> originalDetail = voucherQueryService.detail(original);
-        assertThat(originalDetail.get("reversalStatus")).isEqualTo("REVERSED");
-        assertThat(originalDetail.get("reversalVoucherNo").toString())
-                .isEqualTo(reversalDetail.get("voucherNo").toString());
+        var originalDetail = voucherQueryService.detail(original);
+        assertThat(originalDetail.reversalStatus()).isEqualTo("REVERSED");
+        assertThat(originalDetail.reversalVoucherNo()).isEqualTo(reversalDetail.voucherNo());
     }
 
     // ------------------------------------------------------------- 分录明细
@@ -111,10 +110,10 @@ class VoucherQueryIT extends AbstractPostingIT {
     @Test
     void 分录明细_科目方向金额() {
         long voucherId = postVoucher(5);
-        List<Map<String, Object>> entries = voucherQueryService.entries(voucherId);
+        List<VoucherEntryResponse> entries = voucherQueryService.entries(voucherId);
         assertThat(entries).hasSize(2);
-        assertThat(entries.get(0).get("direction")).isEqualTo("DEBIT");
-        assertThat(entries.get(1).get("direction")).isEqualTo("CREDIT");
-        assertThat(new BigDecimal(entries.get(0).get("amount").toString())).isEqualByComparingTo("100.00");
+        assertThat(entries.get(0).direction()).isEqualTo("DEBIT");
+        assertThat(entries.get(1).direction()).isEqualTo("CREDIT");
+        assertThat(new BigDecimal(entries.get(0).amount())).isEqualByComparingTo("100.00");
     }
 }

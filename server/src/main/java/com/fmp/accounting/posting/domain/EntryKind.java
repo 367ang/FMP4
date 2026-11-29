@@ -12,5 +12,13 @@ public enum EntryKind {
     NORMAL,
 
     /** 冲销凭证：反冲字段金额取相反数（允许为负），借贷方向不变（负数同向） */
-    REVERSAL
+    REVERSAL;
+
+    /** 展示文案（与前端 StatusTag 字典 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    public String label() {
+        return switch (this) {
+            case NORMAL -> "普通";
+            case REVERSAL -> "红冲凭证";
+        };
+    }
 }

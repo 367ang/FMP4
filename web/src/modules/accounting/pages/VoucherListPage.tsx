@@ -6,21 +6,21 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { httpClient } from '@/api/client';
+import ErrorAlert from '@/components/ErrorAlert';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
 import StatusTag from '@/components/StatusTag';
+import { useExport } from '@/components/export/useExport';
+import type { components } from '@/api/schema.d.ts';
 import VoucherDetailDrawer from '../components/VoucherDetailDrawer';
 
 /**
- * 凭证列表页（P4·12FE，概要设计 §6.6 查询口径）：凭证号/日期范围（默认当月、跨度最多 31 天）/
- * 来源/凭证种类/三态筛选（条件进 URL search params、服务端分页）；行打开分录明细抽屉——
- * 冲销双向穿透、复核/驳回操作（手工凭证 PENDING）、红冲/回滚状态中性灰、负数金额红字。
+ * 凭证列表页（P4·12FE，概要设计 §6.6 查询口径；P5-06 类型由 OpenAPI 生成 + 导出按钮）：
+ * 凭证号/日期范围（默认当月、跨度最多 31 天）/来源/凭证种类/三态筛选（条件进 URL search params、
+ * 服务端分页）；导出与在线查询同一组筛选参数；行打开分录明细抽屉——冲销双向穿透、
+ * 复核/驳回操作（手工凭证 PENDING）、红冲/回滚状态中性灰、负数金额红字。
  */
-type VoucherRow = Record<string, unknown>;
-
-function rowStr(row: VoucherRow, key: string): string {
-  return row[key] == null ? '—' : String(row[key]);
-}
+type VoucherRow = components['schemas']['VoucherListResponse'];
 
 function VoucherListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,11 +34,12 @@ function VoucherListPage() {
   const { page, pageSize } = parsePagination(searchParams);
 
   const [detailId, setDetailId] = useState<number | undefined>(undefined);
+  const { exporting, error: exportError, exportFile, clearError } = useExport();
 
   const listQuery = useQuery({
     queryKey: ['vouchers', voucherNo, dateFrom, dateTo, sourceType, entryKind, reviewStatus, effectiveStatus, page, pageSize],
     queryFn: () =>
-      httpClient.get<{ total?: number; list?: VoucherRow[] }>('/api/v1/vouchers', {
+      httpClient.get<components['schemas']['PageResponseVoucherListResponse']>('/api/v1/vouchers', {
         query: {
           voucherNo: voucherNo || undefined,
           dateFrom,
@@ -90,6 +91,17 @@ function VoucherListPage() {
     setSearchParams(next);
   };
 
+  // 导出参数 = 当前 URL 筛选条件（与列表查询同口径；后端先 COUNT 校验上限再流式写出）
+  const handleExport = () => {
+    const query = new URLSearchParams({ dateFrom, dateTo });
+    if (voucherNo) query.set('voucherNo', voucherNo);
+    if (sourceType) query.set('sourceType', sourceType);
+    if (entryKind) query.set('entryKind', entryKind);
+    if (reviewStatus) query.set('reviewStatus', reviewStatus);
+    if (effectiveStatus) query.set('effectiveStatus', effectiveStatus);
+    void exportFile(`/api/v1/vouchers/export?${query.toString()}`, '凭证列表导出.xlsx');
+  };
+
   const columns: TableProps<VoucherRow>['columns'] = [
     {
       title: '凭证号',
@@ -98,7 +110,7 @@ function VoucherListPage() {
       width: 200,
       render: (_, row) => (
         <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setDetailId(Number(row.id))}>
-          {rowStr(row, 'voucher_no')}
+          {row.voucher_no ?? '—'}
         </Button>
       ),
     },
@@ -191,10 +203,27 @@ function VoucherListPage() {
             查询
           </Button>
         </Form.Item>
+        <Form.Item>
+          <Button loading={exporting} onClick={handleExport}>
+            导出
+          </Button>
+        </Form.Item>
       </Form>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
         查询日期跨度最多 31 天（§4.2）；红冲/回滚状态为中性灰展示，红冲行金额为负数（红色）。
       </Typography.Paragraph>
+      {exportError && (
+        <div style={{ marginBottom: 8 }}>
+          <ErrorAlert
+            code={exportError.code}
+            message={exportError.message}
+            details={exportError.details ?? undefined}
+            traceId={exportError.traceId ?? undefined}
+            closable
+            onClose={clearError}
+          />
+        </div>
+      )}
       <Table<VoucherRow>
         size="small"
         rowKey={(row) => String(row.id)}

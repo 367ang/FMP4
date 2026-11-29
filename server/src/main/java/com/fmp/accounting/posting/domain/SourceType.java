@@ -10,5 +10,13 @@ public enum SourceType {
     SYSTEM,
 
     /** 手工录入：保存后 PENDING + INACTIVE，复核通过转 APPROVED + EFFECTIVE */
-    MANUAL
+    MANUAL;
+
+    /** 展示文案（与前端 StatusTag 字典 web/src/components/StatusTag/statusDictionary.ts 逐字一致） */
+    public String label() {
+        return switch (this) {
+            case SYSTEM -> "系统凭证";
+            case MANUAL -> "手工凭证";
+        };
+    }
 }
