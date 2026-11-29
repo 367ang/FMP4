@@ -1,0 +1,62 @@
+# P5 报表与检查 · 任务拆分包
+
+> 依据《[会计中台系统概要设计](../../design/会计中台系统概要设计.md)》（最高权威）、规格 [#18](https://github.com/367ang/FMP4/issues/18)、[ADR-0007](../../adr/0007-close-check-as-batch-items.md)/[0008](../../adr/0008-reconciliation-along-configured-mapping-chain.md)/[0009](../../adr/0009-scheduled-job-pins-release-at-batch-creation.md) 与 2026-11-29 grilling 全量决议拆分。
+> 对应实施计划 §4.6（P5-01～P5-07），准出 = ATS-1～5 自动化通过 + 全量报表勾稽与导出通过 + 无 S1/S2 + M5 验收签字。
+> 范围变更：N9 原始报文清理顺延二期（概要设计 §1.5）。
+
+## 任务包清单
+
+| # | 任务包 | 泳道 | 主要需求 |
+| --- | --- | --- | --- |
+| [01](issues/01-e2e-fixtures-self-sufficient.md) | e2e 夹具自足与串行执行 | 先行 | ATS 可重复（§13.3） |
+| [02](issues/02-export-and-list-kit.md) | 导出与统一交互公共件（prefactor） | 先行 | N5 |
+| [03](issues/03-subject-balances.md) | 报表骨架 + 科目余额表（tracer bullet） | A | BR-E3、BR-F1 |
+| [04](issues/04-subject-balances-export.md) | 科目余额表导出（tracer 闭合） | A | BR-E3、N5 |
+| [05](issues/05-subject-ledger.md) | 科目明细账 + 科目穿透 | A | BR-E2、BR-E3 |
+| [06](issues/06-query-contracts-and-exports.md) | 查询契约收紧 + 凭证/事件账务导出 | B | BR-E1、BR-E4、N5 |
+| [07](issues/07-unified-interaction-and-dictionary.md) | 统一交互落地 + 状态字典补齐 | B | N5、M4 移交 ③④ |
+| [08](issues/08-rule-guards.md) | 规则守卫 | B | ADR-0008 前提、§5.3 |
+| [09](issues/09-job-center-api.md) | 任务中心 API | B | BR-A5 |
+| [10](issues/10-job-center-pages.md) | 任务中心页面 | B | BR-A5、§4.1 |
+| [11](issues/11-scheduled-daily-generation.md) | 账务日生成 | B | BR-A5、ADR-0009 |
+| [12](issues/12-reconciliation-core.md) | 业财对账（跳 B + 结构差异 + 页面） | A | BR-E5、ADR-0008 |
+| [13](issues/13-reconciliation-hop-a-and-drill.md) | 业财对账补全（跳 A + 双向穿透 + 导出） | A | BR-E5、BR-F1 |
+| [14](issues/14-period-close-check.md) | 关账检查 | A | BR-D5、ADR-0007 |
+| [15](issues/15-wrapup.md) | 收口：ATS-5 + 勾稽回归 + 文档同步 + M5 材料 | 收口 | ATS-5、BR-F1、M5 |
+
+## 依赖链
+
+```text
+先行：01、02（02 的前后端两半可并行）
+泳道 A（reporting）：03(01,02) → 04 → 05 → 12 → 13 → 14
+泳道 B：06(02) → 07(06)；08 独立；09 → 10(02) → 11
+收口：15 阻塞于 04、07、08、11、14
+```
+
+连法取舍（已决）：12 阻塞于 05、11 阻塞于 10，均为「单人顺序 + 可演示」优先，而非技术上的硬依赖。
+
+## 开工方式（已决）
+
+- 逐张 `/implement`，每张之间清上下文；每张自带验收清单，阻塞边见各工单。
+- 三条泳道写域不重叠：A = `reporting` + 报表前端；B = `posting`/`accounting`/`rule`/`job` + 对应前端；公共件（02）先行落地后再开泳道。
+- 子智能体的模型从配置列表（`subagent-model-selection-settings`）中选择。
+- 每张工单完成即 `/code-review`；整合者复核最终 diff 并跑门禁。
+
+## 工单通用 DoD
+
+- 测试：新增或变更行为有单元/集成/端到端测试；账务口径分支有针对性用例；接缝按规格「Testing Decisions」（S1 HTTP 边界、S2 `BatchHandler` SPI、S3 `posting` 写服务仅作夹具、S4 页面测试、S5 Playwright）。
+- 契约：OpenAPI 先行，前端类型由 `gen:api` 生成，不手写字段类型；错误体统一 `code/message/details/traceId`。
+- 文档：改口径的工单在 DoD 内同步概要设计对应章节；术语变化同步 `GLOSSARY.md`。
+- 门禁：`cd server && mvn verify`、`cd web && pnpm lint && pnpm typecheck && pnpm test`；修改前先跑 lint；提交信息遵循 Conventional Commits（中文描述）。
+
+## 财务复核清单
+
+项目负责人已拍板、需财务复核的口径（不阻塞工单）：同期红冲对为提示项；对账差异四项为阻断异常（三项标注「出现即 S1」）；余额以「方向 + 绝对值」展示；接口失败行按接入月归期；计划任务自动使用最新冻结版本。
+
+## 移交与备注
+
+- N9 原始报文清理：顺延二期，文档已标注（概要设计 §1.3/§1.5/§7.8/§12.3/§13.4/§15.1、BRD、实施计划、audit README）。
+- 凭证表解冻端点（被事件冻结快照引用时的约束语义未定）：按变更流程单独立项，不在 P5。
+- `NO_POSTING`：无生产者、纯枚举预留，不做。
+- CI 的 e2e job 无后端，ATS 旅程在 CI 只会 skip 退出 0；P5 的 ATS 证据以干净 compose 栈完整运行为准，CI 接入归 P6-01。
+- M4 移交项归属：同期红冲对 → 12/13/14；查询契约收紧与凭证表下拉搜索 → 06/07；凭证表解冻 → 单独立项；`NO_POSTING` → 不做。
