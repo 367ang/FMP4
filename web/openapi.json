@@ -77,6 +77,10 @@
       "description": "任务中心 · 批次（创建、列表统计、详情、重跑）"
     },
     {
+      "name": "reports",
+      "description": "查询报表 · 科目余额表"
+    },
+    {
       "name": "vouchers",
       "description": "账务处理 · 凭证查询"
     },
@@ -11862,6 +11866,151 @@
         }
       }
     },
+    "/api/v1/reports/subject-balances": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "科目余额表",
+        "description": "行 = 科目 × 期间 × 币种；一/二级行 = 末级后代科目之和；期初 = 期间开始前净额累计、期末 = 期初 + 本期净额（净额>0 借、<0 贷、=0 平，余额以方向 + 绝对金额展示）；日/月同一科目日发生来源；按币种分行、一期不折算。日维度范围 ≤31 天、月维度 ≤12 个连续月，缺省默认当月/当月整月；越界或颠倒返回 400。",
+        "operationId": "subjectBalances",
+        "parameters": [
+          {
+            "name": "dimension",
+            "in": "query",
+            "description": "维度：DAY 日 / MONTH 月，缺省 MONTH",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "MONTH"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-01"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-01"
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "报表科目级别 1/2/3，缺省 3",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 3
+          },
+          {
+            "name": "subjectCode",
+            "in": "query",
+            "description": "科目编码前缀过滤（选一级即看其子树）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": 1002
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "description": "币种过滤",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CNY"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseSubjectBalanceRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/releases": {
       "get": {
         "tags": [
@@ -20482,6 +20631,131 @@
             "items": {
               "$ref": "#/components/schemas/ScheduledJobResponse"
             }
+          }
+        }
+      },
+      "PageResponseSubjectBalanceRow": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/SubjectBalanceRow"
+            }
+          }
+        }
+      },
+      "SubjectBalanceRow": {
+        "type": "object",
+        "description": "科目余额表行",
+        "properties": {
+          "subjectId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "科目 ID",
+            "example": 101
+          },
+          "subjectCode": {
+            "type": "string",
+            "description": "科目编码",
+            "example": "1002.01"
+          },
+          "subjectName": {
+            "type": "string",
+            "description": "科目名称",
+            "example": "银行存款—工行"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "科目级别（本行报表层级）",
+            "example": 3
+          },
+          "rootCode": {
+            "type": "string",
+            "description": "所属一级科目编码（一级行为自身）",
+            "example": "1002"
+          },
+          "rootName": {
+            "type": "string",
+            "description": "所属一级科目名称",
+            "example": "银行存款"
+          },
+          "parentCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "直接上级科目编码（一级行为空）",
+            "example": "1002.01"
+          },
+          "parentName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "直接上级科目名称",
+            "example": "银行存款—工行"
+          },
+          "currency": {
+            "type": "string",
+            "description": "币种（按币种分行，一期不折算）",
+            "example": "CNY"
+          },
+          "period": {
+            "type": "string",
+            "description": "会计期间：日维度 yyyy-MM-dd、月维度 yyyy-MM",
+            "example": "2026-01"
+          },
+          "openingDirection": {
+            "type": "string",
+            "description": "期初余额方向：DEBIT 借 / CREDIT 贷 / ZERO 平",
+            "example": "DEBIT"
+          },
+          "openingAmount": {
+            "type": "string",
+            "description": "期初余额（绝对金额，十进制字符串）",
+            "example": "1000.00"
+          },
+          "debitAmount": {
+            "type": "string",
+            "description": "借方发生额合计（红冲负数行为负，十进制字符串）",
+            "example": "500.00"
+          },
+          "creditAmount": {
+            "type": "string",
+            "description": "贷方发生额合计（十进制字符串）",
+            "example": "0.00"
+          },
+          "closingDirection": {
+            "type": "string",
+            "description": "期末余额方向：DEBIT 借 / CREDIT 贷 / ZERO 平",
+            "example": "DEBIT"
+          },
+          "closingAmount": {
+            "type": "string",
+            "description": "期末余额（绝对金额，十进制字符串）",
+            "example": "1500.00"
           }
         }
       },

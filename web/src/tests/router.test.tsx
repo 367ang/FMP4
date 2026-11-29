@@ -34,7 +34,6 @@ const MODULES: Array<{
   { path: '/ingestion', title: '数据引擎', load: () => import('@/modules/ingestion/pages/IngestionPage') },
   { path: '/rules', title: '会计引擎', load: () => import('@/modules/rules/pages/RulesPage') },
   { path: '/accounting', title: '账务处理', load: () => import('@/modules/accounting/pages/AccountingPage') },
-  { path: '/reports', title: '查询报表', load: () => import('@/modules/reports/pages/ReportsPage') },
 ];
 
 function buildSession(): SessionContextValue {

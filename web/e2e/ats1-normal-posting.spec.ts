@@ -7,8 +7,11 @@
  *
  * <p>完整运行需 compose 栈（docker compose -f deploy/docker/docker-compose.yml up）；
  * 后端不可达时本组用例显式 skip（pnpm e2e 退出 0）。
+ *
+ * <p>工单 03 增补：生成凭证后打开科目余额表（月维度 2026-01），断言 1002/2202 行存在、
+ * 借/贷发生 ≥ 1,000、期末方向正确且每行满足「期初 + 借 − 贷 = 期末」（共享库累积数据，用 ≥）。
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import {
   backendHealthy,
@@ -166,5 +169,47 @@ test.describe('ATS-1 正常入账', () => {
     await expect(drawer.getByText('原单穿透 · 接口行')).toBeVisible();
     await expect(drawer.getByText('PAY_ORDER')).toBeVisible();
     await expect(drawer.getByText('#' + prefix + '-0001').or(drawer.getByText(prefix + '-0001')).first()).toBeVisible();
+  });
+
+  test('科目余额表：1002/2202 当月发生 1,000、期末方向正确且勾稽恒等式成立', async ({ page }) => {
+    await loginViaUi(page);
+    // 月维度 = 凭证会计日期所在月（黄金样本凭证日期 = trans_date 所在月，与目标归期常量解耦）；级别默认三级
+    const voucherMonth = voucherDate.slice(0, 7);
+    await page.goto('/reports/subject-balances?dimension=MONTH&monthFrom=' + voucherMonth + '&monthTo=' + voucherMonth);
+    await expect(page.getByRole('heading', { name: '科目余额表' })).toBeVisible();
+
+    // 共享库会累积多次运行的数据：行按科目编码精确定位，发生额用 ≥ 断言
+    const drRow = page.getByRole('row').filter({ has: page.getByText(SUBJECT_DR, { exact: true }) }).first();
+    await expect(drRow).toBeVisible();
+    const crRow = page.getByRole('row').filter({ has: page.getByText(SUBJECT_CR, { exact: true }) }).first();
+    await expect(crRow).toBeVisible();
+
+    // 列序：序号/会计期间/一级/二级/三级/币种/期初余额/借方发生/贷方发生/期末余额
+    const cell = async (row: Locator, index: number) => (await row.locator('td').nth(index).innerText()).trim();
+    const parseAmount = (text: string) => {
+      const match = text.match(/([\d,]+\.\d{2})/);
+      expect(match, '单元格应包含金额：' + text).not.toBeNull();
+      return Number.parseFloat((match as RegExpMatchArray)[1].replace(/,/g, ''));
+    };
+    // 余额方向 + 绝对值展示 → 符号化金额
+    const signedAmount = (text: string) => {
+      const direction = text.includes('借') ? 1 : text.includes('贷') ? -1 : 0;
+      return direction * parseAmount(text);
+    };
+
+    // 1002：借方发生 ≥ 1,000、期末方向为借；2202：贷方发生 ≥ 1,000、期末方向为贷
+    expect(parseAmount(await cell(drRow, 7))).toBeGreaterThanOrEqual(1000);
+    expect((await cell(drRow, 9)).startsWith('借')).toBe(true);
+    expect(parseAmount(await cell(crRow, 8))).toBeGreaterThanOrEqual(1000);
+    expect((await cell(crRow, 9)).startsWith('贷')).toBe(true);
+
+    // 每行勾稽恒等式：期初 + 借 − 贷 = 期末
+    for (const row of [drRow, crRow]) {
+      const opening = signedAmount(await cell(row, 6));
+      const debit = parseAmount(await cell(row, 7));
+      const credit = parseAmount(await cell(row, 8));
+      const closing = signedAmount(await cell(row, 9));
+      expect(opening + debit - credit).toBeCloseTo(closing, 2);
+    }
   });
 });
