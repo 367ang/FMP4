@@ -127,6 +127,8 @@ function ManualVoucherForm({
   // 输入防抖 300ms 后重查，避免逐键请求
   const [templateSearch, setTemplateSearch] = useState('');
   const templateSearchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // 卸载时清理防抖定时器，避免卸载后 300ms 仍 setState
+  useEffect(() => () => clearTimeout(templateSearchTimer.current), []);
   const handleTemplateSearch = (keyword: string) => {
     if (templateSearchTimer.current) clearTimeout(templateSearchTimer.current);
     templateSearchTimer.current = setTimeout(() => setTemplateSearch(keyword.trim()), 300);

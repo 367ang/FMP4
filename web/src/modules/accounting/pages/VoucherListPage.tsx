@@ -1,11 +1,11 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Button, Card, Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
-import { DayRangePicker, ListToolbar, ServerPagination, useUrlQueryState } from '@/components/server-list';
+import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQueryState } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import { useExport } from '@/components/export/useExport';
 import type { components } from '@/api/schema.d.ts';
@@ -31,19 +31,8 @@ function VoucherListPage() {
   const reviewStatus = state.extras.reviewStatus ?? '';
   const effectiveStatus = state.extras.effectiveStatus ?? '';
 
-  // 筛选草稿态：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）；URL 条件变化（重置等）时同步
-  const [draftVoucherNo, setDraftVoucherNo] = useState(voucherNo);
-  const [draftSourceType, setDraftSourceType] = useState(sourceType);
-  const [draftEntryKind, setDraftEntryKind] = useState(entryKind);
-  const [draftReviewStatus, setDraftReviewStatus] = useState(reviewStatus);
-  const [draftEffectiveStatus, setDraftEffectiveStatus] = useState(effectiveStatus);
-  useEffect(() => {
-    setDraftVoucherNo(voucherNo);
-    setDraftSourceType(sourceType);
-    setDraftEntryKind(entryKind);
-    setDraftReviewStatus(reviewStatus);
-    setDraftEffectiveStatus(effectiveStatus);
-  }, [voucherNo, sourceType, entryKind, reviewStatus, effectiveStatus]);
+  // 草稿态筛选：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）
+  const { drafts, setDraft, search } = useDraftFilters(EXTRA_KEYS, state.extras, (extras) => setConditions({ extras }), reset);
 
   const [detailId, setDetailId] = useState<number | undefined>(undefined);
   const { exporting, error: exportError, exportFile, clearError } = useExport();
@@ -68,14 +57,12 @@ function VoucherListPage() {
   });
 
   const handleSearch = () => {
-    setConditions({
-      extras: {
-        voucherNo: draftVoucherNo.trim() || null,
-        sourceType: draftSourceType || null,
-        entryKind: draftEntryKind || null,
-        reviewStatus: draftReviewStatus || null,
-        effectiveStatus: draftEffectiveStatus || null,
-      },
+    search({
+      voucherNo: (drafts.voucherNo ?? '').trim() || null,
+      sourceType: drafts.sourceType || null,
+      entryKind: drafts.entryKind || null,
+      reviewStatus: drafts.reviewStatus || null,
+      effectiveStatus: drafts.effectiveStatus || null,
     });
   };
 
@@ -146,12 +133,12 @@ function VoucherListPage() {
       </Typography.Title>
       <ListToolbar onSearch={handleSearch} onReset={reset} onExport={handleExport} loading={listQuery.isFetching} exporting={exporting}>
         <Input
-          id="voucherNo"
+          aria-label="凭证号"
           placeholder="精确匹配"
           allowClear
           style={{ width: 180 }}
-          value={draftVoucherNo}
-          onChange={(e) => setDraftVoucherNo(e.target.value)}
+          value={drafts.voucherNo ?? ''}
+          onChange={(e) => setDraft('voucherNo', e.target.value)}
         />
         <DayRangePicker value={[state.dateFrom, state.dateTo]} onChange={([dateFrom, dateTo]) => setConditions({ dateFrom, dateTo })} />
         <Select
@@ -159,8 +146,8 @@ function VoucherListPage() {
           allowClear
           placeholder="全部"
           style={{ width: 110 }}
-          value={draftSourceType || undefined}
-          onChange={(v) => setDraftSourceType(v ?? '')}
+          value={drafts.sourceType || undefined}
+          onChange={(v) => setDraft('sourceType', v ?? '')}
           options={[{ value: 'SYSTEM', label: '系统凭证' }, { value: 'MANUAL', label: '手工凭证' }]}
         />
         <Select
@@ -168,8 +155,8 @@ function VoucherListPage() {
           allowClear
           placeholder="全部"
           style={{ width: 110 }}
-          value={draftEntryKind || undefined}
-          onChange={(v) => setDraftEntryKind(v ?? '')}
+          value={drafts.entryKind || undefined}
+          onChange={(v) => setDraft('entryKind', v ?? '')}
           options={[{ value: 'NORMAL', label: '普通' }, { value: 'REVERSAL', label: '红冲凭证' }]}
         />
         <Select
@@ -177,8 +164,8 @@ function VoucherListPage() {
           allowClear
           placeholder="全部"
           style={{ width: 120 }}
-          value={draftReviewStatus || undefined}
-          onChange={(v) => setDraftReviewStatus(v ?? '')}
+          value={drafts.reviewStatus || undefined}
+          onChange={(v) => setDraft('reviewStatus', v ?? '')}
           options={[
             { value: 'NOT_REQUIRED', label: '无需复核' },
             { value: 'PENDING', label: '待复核' },
@@ -191,8 +178,8 @@ function VoucherListPage() {
           allowClear
           placeholder="全部"
           style={{ width: 110 }}
-          value={draftEffectiveStatus || undefined}
-          onChange={(v) => setDraftEffectiveStatus(v ?? '')}
+          value={drafts.effectiveStatus || undefined}
+          onChange={(v) => setDraft('effectiveStatus', v ?? '')}
           options={[
             { value: 'INACTIVE', label: '未生效' },
             { value: 'EFFECTIVE', label: '已生效' },

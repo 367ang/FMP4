@@ -186,7 +186,7 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
       authenticated: true,
       hasRole: () => true,
     } as unknown as SessionContextValue;
-    const { container } = render(
+    render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SessionContext.Provider value={session}>
           <MemoryRouter initialEntries={['/accounting/vouchers']}>
@@ -197,7 +197,7 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
       </QueryClientProvider>,
     );
     await screen.findByText('MAN-20261101-0001');
-    const input = container.querySelector('#voucherNo') as HTMLInputElement;
+    const input = screen.getByLabelText('凭证号') as HTMLInputElement;
     await user.type(input, 'MAN-2026');
     await user.click(screen.getByRole('button', { name: /查\s*询/ }));
     await vi.waitFor(() => {

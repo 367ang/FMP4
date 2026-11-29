@@ -1,11 +1,11 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Button, Card, Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
-import { DayRangePicker, ListToolbar, ServerPagination, useUrlQueryState } from '@/components/server-list';
+import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQueryState } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import { useExport } from '@/components/export/useExport';
 import type { components } from '@/api/schema.d.ts';
@@ -29,13 +29,8 @@ function EventAccountingPage() {
   const status = state.extras.status ?? '';
   const bizNo = state.extras.bizNo ?? '';
 
-  // 筛选草稿态：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）；URL 条件变化（重置等）时同步
-  const [draftStatus, setDraftStatus] = useState(status);
-  const [draftBizNo, setDraftBizNo] = useState(bizNo);
-  useEffect(() => {
-    setDraftStatus(status);
-    setDraftBizNo(bizNo);
-  }, [status, bizNo]);
+  // 草稿态筛选：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）；事件选择仍即时落地
+  const { drafts, setDraft, search } = useDraftFilters(EXTRA_KEYS, state.extras, (extras) => setConditions({ extras }), reset);
 
   const [detailRecordId, setDetailRecordId] = useState<number | undefined>(undefined);
   const { exporting, error: exportError, exportFile, clearError } = useExport();
@@ -63,7 +58,10 @@ function EventAccountingPage() {
   });
 
   const handleSearch = () => {
-    setConditions({ extras: { status: draftStatus || null, bizNo: draftBizNo.trim() || null } });
+    search({
+      status: drafts.status || null,
+      bizNo: (drafts.bizNo ?? '').trim() || null,
+    });
   };
 
   const handleEventChange = (value?: number) => {
@@ -126,7 +124,8 @@ function EventAccountingPage() {
       <ListToolbar
         onSearch={handleSearch}
         onReset={reset}
-        onExport={eventId != null ? handleExport : undefined}
+        onExport={handleExport}
+        exportDisabled={eventId == null}
         loading={listQuery.isFetching}
         exporting={exporting}
       >
@@ -149,8 +148,8 @@ function EventAccountingPage() {
           allowClear
           placeholder="全部"
           style={{ width: 130 }}
-          value={draftStatus || undefined}
-          onChange={(v) => setDraftStatus(v ?? '')}
+          value={drafts.status || undefined}
+          onChange={(v) => setDraft('status', v ?? '')}
           options={[
             { value: 'NEW', label: '待生成' },
             { value: 'GENERATED', label: '已记账' },
@@ -164,8 +163,8 @@ function EventAccountingPage() {
           placeholder="精确匹配"
           allowClear
           style={{ width: 180 }}
-          value={draftBizNo}
-          onChange={(e) => setDraftBizNo(e.target.value)}
+          value={drafts.bizNo ?? ''}
+          onChange={(e) => setDraft('bizNo', e.target.value)}
         />
       </ListToolbar>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>

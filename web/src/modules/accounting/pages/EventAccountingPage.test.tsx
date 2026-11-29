@@ -227,6 +227,12 @@ describe('EventAccountingPage 统一交互（P5-07 N5）', () => {
     );
   });
 
+  it('未选事件时导出按钮为禁用态（占位不隐藏，评审收口）', async () => {
+    renderPage('/accounting/event-accounting');
+    expect(await screen.findByText('请先选择会计事件。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /导\s*出/ })).toBeDisabled();
+  });
+
   it('重置：清空筛选条件并恢复整月默认', async () => {
     const user = userEvent.setup();
     renderWithProbe('/accounting/event-accounting?eventId=2&status=GENERATED_ERROR&bizNo=P2026');

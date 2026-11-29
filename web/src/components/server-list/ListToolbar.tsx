@@ -13,6 +13,8 @@ export interface ListToolbarProps {
   onReset: () => void;
   /** 触发导出；不传则不显示导出按钮 */
   onExport?: () => void;
+  /** 导出禁用（如事件账务未选事件）：按钮渲染为禁用态（不渲染 = 行为退化，故仍占位） */
+  exportDisabled?: boolean;
   /** 查询中：查询按钮 loading、重置与导出禁用 */
   loading?: boolean;
   /** 导出中：导出按钮 loading */
@@ -21,7 +23,7 @@ export interface ListToolbarProps {
   children?: ReactNode;
 }
 
-function ListToolbar({ onSearch, onReset, onExport, loading, exporting, children }: ListToolbarProps) {
+function ListToolbar({ onSearch, onReset, onExport, exportDisabled, loading, exporting, children }: ListToolbarProps) {
   return (
     <Space wrap style={{ rowGap: 8, marginBottom: 16 }}>
       {children}
@@ -32,7 +34,7 @@ function ListToolbar({ onSearch, onReset, onExport, loading, exporting, children
         重置
       </Button>
       {onExport ? (
-        <Button onClick={onExport} loading={exporting} disabled={loading}>
+        <Button onClick={onExport} loading={exporting} disabled={exportDisabled || loading}>
           导出
         </Button>
       ) : null}

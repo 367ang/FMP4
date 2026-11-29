@@ -1,14 +1,14 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Button, Card, Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import StatusTag from '@/components/StatusTag';
-import { DayRangePicker, ListToolbar, ServerPagination } from '@/components/server-list';
+import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters } from '@/components/server-list';
 import { currentMonthRange, validateDateRange } from '@/components/server-list/queryParams';
 import BatchDetailDrawer from '../components/BatchDetailDrawer';
 import TargetTraceDrawer from '../components/TargetTraceDrawer';
@@ -211,33 +211,7 @@ function IngestionImportViewPage() {
 
   const applyTargetParams = applyBatchParams;
 
-  // 筛选草稿态：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）；URL 条件变化（重置等）时同步
-  const [draftBIface, setDraftBIface] = useState(bIface);
-  const [draftBStatus, setDraftBStatus] = useState(bStatus);
-  useEffect(() => {
-    setDraftBIface(bIface);
-    setDraftBStatus(bStatus);
-  }, [bIface, bStatus]);
-
-  const [draftTType, setDraftTType] = useState(tType);
-  const [draftTStatus, setDraftTStatus] = useState(tStatus);
-  const [draftTBizNo, setDraftTBizNo] = useState(tBizNo);
-  const [draftTKey, setDraftTKey] = useState(tKey);
-  useEffect(() => {
-    setDraftTType(tType);
-    setDraftTStatus(tStatus);
-    setDraftTBizNo(tBizNo);
-    setDraftTKey(tKey);
-  }, [tType, tStatus, tBizNo, tKey]);
-
-  const handleBatchSearch = () => {
-    applyBatchParams({
-      [KEY_B_IFACE]: draftBIface.trim() || null,
-      [KEY_B_STATUS]: draftBStatus || null,
-      [KEY_B_PAGE]: null,
-    });
-  };
-
+  // 草稿态筛选（双区各一实例，共用草稿同步口径；URL 键保持双区独立）
   const handleBatchReset = () => {
     applyBatchParams({
       [KEY_B_IFACE]: null,
@@ -248,15 +222,12 @@ function IngestionImportViewPage() {
     });
   };
 
-  const handleTargetSearch = () => {
-    applyTargetParams({
-      [KEY_T_TYPE]: draftTType || null,
-      [KEY_T_STATUS]: draftTStatus || null,
-      [KEY_T_BIZ_NO]: draftTBizNo.trim() || null,
-      [KEY_T_KEY]: draftTKey.trim() || null,
-      [KEY_T_PAGE]: null,
-    });
-  };
+  const batchFilters = useDraftFilters(
+    [KEY_B_IFACE, KEY_B_STATUS],
+    { [KEY_B_IFACE]: bIface, [KEY_B_STATUS]: bStatus },
+    (extras) => applyBatchParams({ ...extras, [KEY_B_PAGE]: null }),
+    handleBatchReset,
+  );
 
   const handleTargetReset = () => {
     applyTargetParams({
@@ -269,6 +240,13 @@ function IngestionImportViewPage() {
       [KEY_T_PAGE]: null,
     });
   };
+
+  const targetFilters = useDraftFilters(
+    [KEY_T_TYPE, KEY_T_STATUS, KEY_T_BIZ_NO, KEY_T_KEY],
+    { [KEY_T_TYPE]: tType, [KEY_T_STATUS]: tStatus, [KEY_T_BIZ_NO]: tBizNo, [KEY_T_KEY]: tKey },
+    (extras) => applyTargetParams({ ...extras, [KEY_T_PAGE]: null }),
+    handleTargetReset,
+  );
 
   const batchColumns: TableProps<BatchSummaryRow>['columns'] = [
     { title: '批次 ID', dataIndex: 'batchId', key: 'batchId', width: 90 },
@@ -347,7 +325,11 @@ function IngestionImportViewPage() {
 
       {/* 上半区：批次列表（接收侧） */}
       <Typography.Title level={5}>接收批次</Typography.Title>
-      <ListToolbar onSearch={handleBatchSearch} onReset={handleBatchReset} loading={batchesQuery.isFetching}>
+      <ListToolbar
+        onSearch={() => batchFilters.search()}
+        onReset={batchFilters.reset}
+        loading={batchesQuery.isFetching}
+      >
         <Select
           aria-label="接口"
           placeholder="全部接口"
@@ -355,8 +337,8 @@ function IngestionImportViewPage() {
           showSearch
           optionFilterProp="label"
           style={{ width: 200 }}
-          value={draftBIface || undefined}
-          onChange={(value) => setDraftBIface(value ?? '')}
+          value={batchFilters.drafts[KEY_B_IFACE] || undefined}
+          onChange={(value) => batchFilters.setDraft(KEY_B_IFACE, value ?? '')}
           options={(interfacesQuery.data?.list ?? []).map((item) => ({
             value: item.code ?? '',
             label: `${item.code ?? ''} ${item.name ?? ''}`,
@@ -368,8 +350,8 @@ function IngestionImportViewPage() {
           placeholder="全部状态"
           allowClear
           style={{ width: 140 }}
-          value={draftBStatus || undefined}
-          onChange={(value) => setDraftBStatus(value ?? '')}
+          value={batchFilters.drafts[KEY_B_STATUS] || undefined}
+          onChange={(value) => batchFilters.setDraft(KEY_B_STATUS, value ?? '')}
           options={BATCH_STATUS_OPTIONS}
         />
         <DayRangePicker
@@ -407,14 +389,23 @@ function IngestionImportViewPage() {
       <Typography.Title level={5} style={{ marginTop: 32 }}>
         目标记录
       </Typography.Title>
-      <ListToolbar onSearch={handleTargetSearch} onReset={handleTargetReset} loading={targetRecordsQuery.isFetching}>
+      <ListToolbar
+        onSearch={() =>
+          targetFilters.search({
+            [KEY_T_BIZ_NO]: (targetFilters.drafts[KEY_T_BIZ_NO] ?? '').trim() || null,
+            [KEY_T_KEY]: (targetFilters.drafts[KEY_T_KEY] ?? '').trim() || null,
+          })
+        }
+        onReset={targetFilters.reset}
+        loading={targetRecordsQuery.isFetching}
+      >
         <Select
           aria-label="目标类型"
           placeholder="全部类型"
           allowClear
           style={{ width: 180 }}
-          value={draftTType || undefined}
-          onChange={(value) => setDraftTType(value ?? '')}
+          value={targetFilters.drafts[KEY_T_TYPE] || undefined}
+          onChange={(value) => targetFilters.setDraft(KEY_T_TYPE, value ?? '')}
           options={TARGET_TYPE_OPTIONS}
         />
         <Select
@@ -422,8 +413,8 @@ function IngestionImportViewPage() {
           placeholder="全部状态"
           allowClear
           style={{ width: 140 }}
-          value={draftTStatus || undefined}
-          onChange={(value) => setDraftTStatus(value ?? '')}
+          value={targetFilters.drafts[KEY_T_STATUS] || undefined}
+          onChange={(value) => targetFilters.setDraft(KEY_T_STATUS, value ?? '')}
           options={TARGET_STATUS_OPTIONS}
         />
         <Input
@@ -431,16 +422,16 @@ function IngestionImportViewPage() {
           placeholder="精确匹配"
           allowClear
           style={{ width: 180 }}
-          value={draftTBizNo}
-          onChange={(e) => setDraftTBizNo(e.target.value)}
+          value={targetFilters.drafts[KEY_T_BIZ_NO] ?? ''}
+          onChange={(e) => targetFilters.setDraft(KEY_T_BIZ_NO, e.target.value)}
         />
         <Input
           aria-label="业务唯一键"
           placeholder="精确匹配"
           allowClear
           style={{ width: 220 }}
-          value={draftTKey}
-          onChange={(e) => setDraftTKey(e.target.value)}
+          value={targetFilters.drafts[KEY_T_KEY] ?? ''}
+          onChange={(e) => targetFilters.setDraft(KEY_T_KEY, e.target.value)}
         />
         <DayRangePicker
           value={[accountingFrom, accountingTo]}
