@@ -15003,7 +15003,7 @@ export interface operations {
         parameters: {
             query?: {
                 jobType?: string;
-                status?: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "INTERRUPTED";
+                status?: string;
                 dateFrom?: string;
                 dateTo?: string;
                 page?: number;

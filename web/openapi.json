@@ -9199,14 +9199,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "PENDING",
-                "RUNNING",
-                "SUCCEEDED",
-                "FAILED",
-                "INTERRUPTED"
-              ]
+              "type": "string"
             }
           },
           {
