@@ -78,6 +78,21 @@ function mockList(rows: unknown[] = [jobEnabled, jobDisabled], total = rows.leng
 const frozenEvent = { id: 5, code: 'EV-PAY', name: '支付单入账', status: 'FROZEN' };
 const draftEvent = { id: 6, code: 'EV-DRAFT', name: '草稿事件', status: 'DRAFT' };
 
+/** 结构化参数的账务生成计划（编辑回显与类型切换用例） */
+const jobAccounting = {
+  id: 3,
+  jobCode: 'ACCOUNTING_DAILY_2',
+  jobType: 'ACCOUNTING_GENERATION',
+  cron: '0 0 2 * * *',
+  params: '{"eventId":5,"dateWindow":"TODAY"}',
+  enabled: true,
+  nextRunAt: null,
+  lastRunAt: null,
+  rowVersion: 1,
+  createdAt: '2026-11-29T09:00:00+08:00',
+  updatedAt: '2026-11-29T10:00:00+08:00',
+};
+
 beforeEach(() => {
   mockedGet.mockReset();
   mockedPost.mockReset();
@@ -166,6 +181,37 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
     });
     // 非账务生成类型：不请求会计事件端点（P5-11）
     expect(mockedGet.mock.calls.some((call) => call[0] === '/api/v1/accounting-events')).toBe(false);
+  });
+
+  it('编辑会计类型计划切换任务类型：清空结构化参数残留，提交不携带原 params', async () => {
+    const user = userEvent.setup();
+    mockedPut.mockResolvedValueOnce({ ...jobAccounting, rowVersion: 2 });
+    mockList([jobEnabled, jobDisabled, jobAccounting]);
+    renderPage();
+    await screen.findAllByText('INGESTION_SYNC');
+
+    // 打开结构化参数计划的编辑表单：会计事件已从 params 还原
+    const row = screen.getByText('ACCOUNTING_DAILY_2').closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: '编辑' }));
+    const modal = document.querySelector('.ant-modal-content') as HTMLElement;
+    expect(await within(modal).findByText('EV-PAY 支付单入账')).toBeInTheDocument();
+
+    // 切换任务类型为接口同步 → 结构化字段与参数残留一并清空
+    await user.click(within(modal).getAllByRole('combobox')[0]);
+    const dropdown = await vi.waitFor(() => {
+      const el = document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    await user.click(within(dropdown).getByText('接口同步（INGESTION_SYNC）'));
+    await user.click(modal.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement);
+
+    // 提交不再携带上一类型生成的 params（切到该类型的空白参数）
+    await vi.waitFor(() => {
+      expect(mockedPut).toHaveBeenCalledWith('/api/v1/scheduled-jobs/3', expect.objectContaining({
+        body: expect.objectContaining({ jobType: 'INGESTION_SYNC', params: undefined }),
+      }));
+    });
   });
 
   it('账务生成结构化表单：会计事件下拉（仅已冻结）+ 日期窗口生成 params JSON', async () => {

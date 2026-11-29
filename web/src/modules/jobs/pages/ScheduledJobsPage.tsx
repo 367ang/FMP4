@@ -430,7 +430,14 @@ function ScheduledJobsPage() {
             rules={[{ required: true, message: '请选择任务类型' }]}
             extra="须有已注册 BatchHandler，否则批次无人认领"
           >
-            <Select options={JOB_TYPE_OPTIONS} placeholder="选择任务类型" />
+            <Select
+              options={JOB_TYPE_OPTIONS}
+              placeholder="选择任务类型"
+              onChange={() => {
+                // 切换类型即清空参数残留（结构化字段与 JSON 文本互不复用，避免原样提交上一类型的参数）
+                form.setFieldsValue({ eventId: undefined, dateWindow: undefined, params: undefined });
+              }}
+            />
           </Form.Item>
           <Form.Item
             label="Cron 表达式"

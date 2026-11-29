@@ -7953,7 +7953,7 @@ export interface components {
              */
             batchId?: number;
             /**
-             * @description 任务类型（本表批次均为账务生成）
+             * @description 任务类型（据实返回：本表承载账务生成与执行回滚两类批次）
              * @example ACCOUNTING_GENERATION
              */
             jobType?: string;
