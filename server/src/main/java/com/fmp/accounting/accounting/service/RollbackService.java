@@ -67,9 +67,9 @@ public class RollbackService {
                 request.operator());
         long batchId = batchLauncher.launch(JOB_TYPE, params.toJson(), null);
 
-        var batch = new AccountingBatch(batchId, releaseId, request.eventId(),
+        var batch = new AccountingBatch(batchId, releaseId, null, request.eventId(),
                 request.accountingDateFrom(), request.accountingDateTo(),
-                request.requestId(), request.operator(), null);
+                request.requestId(), request.operator(), null, null);
         accountingBatchMapper.insert(batch);
         return batch;
     }

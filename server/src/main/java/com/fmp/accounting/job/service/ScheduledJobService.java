@@ -71,12 +71,13 @@ public class ScheduledJobService {
         return job;
     }
 
-    /** 创建计划任务：Cron 校验、jobType 校验、params JSON 校验、job_code 唯一。 */
+    /** 创建计划任务：Cron 校验、jobType 校验、params 校验（JSON 合法 + handler 业务校验）、job_code 唯一。 */
     @Transactional
     public ScheduledJobResponse create(ScheduledJobCreateRequest request) {
         requireCron(request.cron());
         requireRegisteredJobType(request.jobType());
         requireValidParams(request.params());
+        requireHandlerValidParams(request.jobType(), request.params());
         if (scheduledJobMapper.selectByCode(request.jobCode()) != null) {
             throw BizException.conflict("JOB_JOB_CODE_DUPLICATED", "任务编码已存在：" + request.jobCode());
         }
@@ -97,6 +98,7 @@ public class ScheduledJobService {
         requireCron(request.cron());
         requireRegisteredJobType(request.jobType());
         requireValidParams(request.params());
+        requireHandlerValidParams(request.jobType(), request.params());
         ScheduledJob sameCode = scheduledJobMapper.selectByCode(request.jobCode());
         if (sameCode != null && sameCode.getId() != id) {
             throw BizException.conflict("JOB_JOB_CODE_DUPLICATED", "任务编码已存在：" + request.jobCode());
@@ -160,5 +162,10 @@ public class ScheduledJobService {
         } catch (Exception e) {
             throw BizException.badRequest("JOB_PARAMS_INVALID", "params 须为合法 JSON 文本");
         }
+    }
+
+    /** handler 业务参数校验（工单 11）：非法参数在配置时即 400，而非计划运行时才失败。 */
+    private void requireHandlerValidParams(String jobType, String params) {
+        handlerRegistry.validateParams(jobType, params);
     }
 }

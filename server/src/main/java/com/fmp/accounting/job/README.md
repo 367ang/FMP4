@@ -11,6 +11,11 @@
 
 `api/` `/api/v1/scheduled-jobs`（列表（默认当月按 updated_at、跨度 ≤31 天）/详情/创建/更新（携带 rowVersion，冲突 409）/启停（CAS）/run-now 返回 `202 + batchId`；Cron 非法 400、job_code 重复 409、jobType 未注册 400，工单 09） · `/api/v1/batch-jobs`（创建（jobType 校验）/列表（jobType/status/日期筛选 + item 四态统计 SQL 聚合）/详情（统计、最近运行、错误信息、params 与时间）/重跑） · `/api/v1/job-runs`（运行日志列表，默认当月、≤31 天、分页，工单 09） · `service/` 通用批处理运行时：`BatchJobService`（认领/租约/并发许可/重试，P1 已有）、`BatchWorker`（运行循环，P3-11）、`JobScheduler`（cron 到期创建批次，P3-11；`createBatchFor` 供 run-now 复用）、`BatchRuntime`（launch/status/rerun 门面，P3-11）、`BatchItemService`（明细幂等声明与终态）、`BatchHandlerRegistry`（已注册 jobType 登记，worker 认领与入口校验共用）、`ScheduledJobService`/`BatchJobQueryService`/`JobRunQueryService`（任务中心查询用例，工单 09） · `domain/` 任务类型、批次状态机、互斥与并发许可模型 · `infra/` 对应 Mapper。
 
+- **参数入口校验（工单 11）**：`BatchHandler` 新增 default `validateParams(params)`，
+  计划任务创建/更新与 `POST /api/v1/batch-jobs` 在建批前经 `BatchHandlerRegistry` 按 jobType
+  调用，非法参数配置时即 400（如账务生成批的相对窗口 `dateWindow` 校验，ADR-0009）；
+  其它 handler 保持默认空实现。
+
 ## P3-11 运行时结构（issue #15）
 
 - **调度器 `JobScheduler`**：固定间隔扫描 `scheduled_job` 中 enabled 且 `next_run_at` 到期的行，

@@ -32,6 +32,17 @@ public interface BatchHandler {
     void prepare(long batchId, String params);
 
     /**
+     * 批次参数校验钩子（工单 11）：计划任务创建/更新与批次创建入口在建批前按 jobType 调用，
+     * 非法参数即 400 拒绝——坏参数在配置时被发现，而不是半夜计划运行才失败。
+     * 默认不校验（无业务参数约束的 handler 保持空实现）。
+     *
+     * @param params 批次参数（JSON 文本，可能为 null/空白）
+     * @throws com.fmp.accounting.shared.api.BizException 参数非法时抛 400（业务模块自带错误码）
+     */
+    default void validateParams(String params) {
+    }
+
+    /**
      * 选出本批次待处理 item 键（确定性顺序，如按业务主键升序）。
      * 运行循环逐键经 batch_item 幂等声明后调用 {@link #processItem}。
      */

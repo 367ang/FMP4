@@ -4,6 +4,7 @@ import com.fmp.accounting.accounting.api.AccountingBatchCreateRequest;
 import com.fmp.accounting.accounting.domain.AccountingBatch;
 import com.fmp.accounting.accounting.domain.BatchParams;
 import com.fmp.accounting.accounting.infra.AccountingBatchMapper;
+import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.batch.BatchLauncher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,13 +45,26 @@ public class AccountingBatchService {
 
         BatchParams params = new BatchParams(
                 request.accountingEventReleaseId(), request.eventSourceReleaseId(), request.eventId(),
-                request.accountingDateFrom(), request.accountingDateTo(), request.reversal());
+                request.accountingDateFrom(), request.accountingDateTo(),
+                Boolean.TRUE.equals(request.reversal()), null);
         long batchId = batchLauncher.launch(JOB_TYPE, params.toJson(), null);
 
-        var batch = new AccountingBatch(batchId, request.accountingEventReleaseId(), request.eventId(),
+        var batch = new AccountingBatch(batchId, request.accountingEventReleaseId(),
+                request.eventSourceReleaseId(), request.eventId(),
                 request.accountingDateFrom(), request.accountingDateTo(),
-                request.requestId(), request.createdBy(), null);
+                request.requestId(), request.createdBy(), null, null);
         accountingBatchMapper.insert(batch);
         return batch;
+    }
+
+    /**
+     * 执行批业务详情（工单 11 / §10.3）：只读 accounting_batch 自身字段，
+     * 不存在 404（统一错误体）。批次状态/统计走 job 的 batch-jobs 详情（模块边界）。
+     */
+    @Transactional(readOnly = true)
+    public AccountingBatch getById(long batchId) {
+        return accountingBatchMapper.selectByBatchId(batchId)
+                .orElseThrow(() -> BizException.notFound("ACC_ACCOUNTING_BATCH_NOT_FOUND",
+                        "执行批业务扩展行不存在：" + batchId));
     }
 }
