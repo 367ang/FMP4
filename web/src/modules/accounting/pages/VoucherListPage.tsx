@@ -12,7 +12,7 @@ import { parsePagination } from '@/components/server-list/queryParams';
 import StatusTag from '@/components/StatusTag';
 import { useExport } from '@/components/export/useExport';
 import type { components } from '@/api/schema.d.ts';
-import VoucherDetailDrawer from '../components/VoucherDetailDrawer';
+import VoucherDetailDrawer from '@/components/VoucherDetailDrawer';
 
 /**
  * 凭证列表页（P4·12FE，概要设计 §6.6 查询口径；P5-06 类型由 OpenAPI 生成 + 导出按钮）：
