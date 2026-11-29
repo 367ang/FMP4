@@ -1,5 +1,7 @@
 package com.fmp.accounting.job.api;
 
+import com.fmp.accounting.job.domain.BatchJob;
+import com.fmp.accounting.job.domain.BatchStatus;
 import com.fmp.accounting.job.service.BatchRuntime;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -13,7 +15,7 @@ public record BatchJobListResponse(
         @Schema(description = "批次 ID", example = "101") Long id,
         @Schema(description = "任务类型", example = "ACCOUNTING_GENERATION") String jobType,
         @Schema(description = "批次状态：PENDING/RUNNING/SUCCEEDED/FAILED/INTERRUPTED", example = "SUCCEEDED")
-        com.fmp.accounting.job.domain.BatchStatus status,
+        BatchStatus status,
         @Schema(description = "重跑次数", example = "0") Integer retryCount,
         @Schema(description = "来源计划任务 ID（手工发起为空）", example = "1", nullable = true) Long scheduledJobId,
         @Schema(description = "开始时间", nullable = true) OffsetDateTime startedAt,
@@ -22,8 +24,8 @@ public record BatchJobListResponse(
         @Schema(description = "更新时间") OffsetDateTime updatedAt,
         @Schema(description = "item 四态统计") BatchRuntime.ItemStatistics itemStatistics) {
 
-    public static BatchJobListResponse from(com.fmp.accounting.job.domain.BatchJob job,
-                                     BatchRuntime.ItemStatistics itemStatistics) {
+    public static BatchJobListResponse from(BatchJob job,
+                                            BatchRuntime.ItemStatistics itemStatistics) {
         return new BatchJobListResponse(job.getId(), job.getJobType(), job.getStatus(),
                 job.getRetryCount(), job.getScheduledJobId(), job.getStartedAt(), job.getFinishedAt(),
                 job.getCreatedAt(), job.getUpdatedAt(), itemStatistics);

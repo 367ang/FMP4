@@ -2,14 +2,17 @@ package com.fmp.accounting.job.api;
 
 import com.fmp.accounting.job.domain.BatchJob;
 import com.fmp.accounting.job.domain.BatchStatus;
+import com.fmp.accounting.job.domain.BatchStatus;
 import com.fmp.accounting.job.service.BatchHandlerRegistry;
 import com.fmp.accounting.job.service.BatchJobQueryService;
 import com.fmp.accounting.job.service.BatchJobService;
+import com.fmp.accounting.job.service.JobQuerySupport;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -78,7 +81,7 @@ public class BatchJobController {
             description = "只创建 PENDING 批次并返回 202（执行由 worker 认领）；"
                     + "jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。")
     @PostMapping
-    public ResponseEntity<BatchResponse> create(@jakarta.validation.Valid @RequestBody CreateBatchRequest req) {
+    public ResponseEntity<BatchResponse> create(@Valid @RequestBody CreateBatchRequest req) {
         if (!handlerRegistry.isRegistered(req.jobType())) {
             throw BizException.badRequest("JOB_TYPE_NOT_REGISTERED",
                     "jobType 未注册 BatchHandler：" + req.jobType());
@@ -94,14 +97,15 @@ public class BatchJobController {
     @GetMapping
     public PageResponse<BatchJobListResponse> page(
             @RequestParam(value = "jobType", required = false) String jobType,
-            @RequestParam(value = "status", required = false) BatchStatus status,
+            @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "dateFrom", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam(value = "dateTo", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
-        return batchJobQueryService.page(jobType, status, dateFrom, dateTo, page, pageSize);
+        return batchJobQueryService.page(jobType, JobQuerySupport.parseStatus(status),
+                dateFrom, dateTo, page, pageSize);
     }
 
     @Operation(summary = "批次详情",
@@ -117,13 +121,14 @@ public class BatchJobController {
                     + "已完成明细靠 item_key 幂等跳过；其他状态返回 409（统一错误体）。")
     @PostMapping("/{id}/rerun")
     public ResponseEntity<BatchResponse> rerun(@PathVariable("id") long id) {
-        BatchJob job = batchJobService.getById(id);
-        if (job == null) {
-            throw BizException.notFound("JOB_BATCH_NOT_FOUND", "批次不存在：" + id);
-        }
         if (!batchJobService.rerun(id)) {
+            // CAS 失败后重查区分：不存在 → 404；存在但状态不允许 → 409（消除先查后改的漂移窗口）
+            BatchJob current = batchJobService.getById(id);
+            if (current == null) {
+                throw BizException.notFound("JOB_BATCH_NOT_FOUND", "批次不存在：" + id);
+            }
             throw BizException.conflict("JOB_BATCH_NOT_RERUNNABLE",
-                    "批次当前状态不允许重跑：" + job.getStatus());
+                    "批次当前状态不允许重跑：" + current.getStatus());
         }
         return ResponseEntity.accepted().body(BatchResponse.from(batchJobService.getById(id)));
     }

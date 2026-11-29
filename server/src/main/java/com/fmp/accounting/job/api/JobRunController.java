@@ -1,5 +1,6 @@
 package com.fmp.accounting.job.api;
 
+import com.fmp.accounting.job.service.JobQuerySupport;
 import com.fmp.accounting.job.service.JobRunQueryService;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,7 +37,8 @@ public class JobRunController {
             @RequestParam(value = "dateTo", required = false) LocalDate dateTo,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
-        return jobRunQueryService.page(batchId, status, dateFrom, dateTo, page, pageSize)
+        return jobRunQueryService.page(batchId, JobQuerySupport.parseStatus(status),
+                dateFrom, dateTo, page, pageSize)
                 .map(JobRunResponse::from);
     }
 }

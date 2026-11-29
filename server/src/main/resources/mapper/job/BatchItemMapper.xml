@@ -54,7 +54,9 @@
         GROUP BY batch_id, status
     </select>
 
-    <!-- 重跑回置（工单 09）：仅 FAILED 项置回 PENDING，与 batch_job 重置同事务（红线 5：CAS 前置状态） -->
+    <!-- 重跑回置（工单 09）：仅 FAILED 项置回 PENDING。行级安全性由批次级
+         resetForRerun 的 CAS（前置状态 + row_version）与本回置同事务执行共同保证：
+         批次未成功重置则整个事务回滚，不会出现孤立回置 -->
     <update id="resetFailedToPending">
         UPDATE batch_item
         SET status         = 'PENDING',

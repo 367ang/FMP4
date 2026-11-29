@@ -26,9 +26,6 @@ import java.time.YearMonth;
 @Service
 public class ScheduledJobService {
 
-    private static final int MAX_SPAN_DAYS = 31;
-    private static final int MAX_PAGE_SIZE = 200;
-
     private final ScheduledJobMapper scheduledJobMapper;
     private final JobScheduler jobScheduler;
     private final BatchHandlerRegistry handlerRegistry;
@@ -49,10 +46,8 @@ public class ScheduledJobService {
      */
     @Transactional(readOnly = true)
     public PageResponse<ScheduledJobResponse> page(LocalDate dateFrom, LocalDate dateTo, int page, int pageSize) {
-        LocalDate[] range = requireRange(dateFrom, dateTo);
-        PageRequest pageRequest = new PageRequest();
-        pageRequest.setPage(Math.max(page, 1));
-        pageRequest.setPageSize(Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE));
+        LocalDate[] range = JobQuerySupport.requireRange(dateFrom, dateTo);
+        PageRequest pageRequest = JobQuerySupport.clampPage(page, pageSize);
         long total = scheduledJobMapper.countPage(range[0], range[1]);
         var list = scheduledJobMapper.selectPage(range[0], range[1],
                 pageRequest.getPageSize(), pageRequest.offset());
@@ -137,24 +132,6 @@ public class ScheduledJobService {
         return jobScheduler.createBatchFor(requireExisting(id));
     }
 
-    /** 日期范围校验（跨度 ≤31 天）+ 默认当月。 */
-    private LocalDate[] requireRange(LocalDate dateFrom, LocalDate dateTo) {
-        LocalDate[] range = new LocalDate[2];
-        if (dateFrom == null && dateTo == null) {
-            YearMonth month = YearMonth.now();
-            range[0] = month.atDay(1);
-            range[1] = month.atEndOfMonth();
-            return range;
-        }
-        if (dateFrom != null && dateTo != null
-                && dateTo.toEpochDay() - dateFrom.toEpochDay() >= MAX_SPAN_DAYS) {
-            throw BizException.badRequest("JOB_QUERY_SPAN_TOO_LARGE",
-                    "查询日期跨度最多 31 天（§4.2）：" + dateFrom + " ~ " + dateTo);
-        }
-        range[0] = dateFrom;
-        range[1] = dateTo;
-        return range;
-    }
 
     /** Cron 表达式校验（Spring 6 字段格式），非法 400。 */
     private void requireCron(String cron) {

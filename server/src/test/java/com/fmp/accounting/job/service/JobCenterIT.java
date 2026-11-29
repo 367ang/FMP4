@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -28,6 +29,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 任务中心集成测试（工单 09，S2 服务/BatchWorker 级，真实 PostgreSQL）。
@@ -45,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * INTERRUPTED（与 JobFrameworkIT 同款），保证 tick 认领到本类批次。
  */
 @SpringBootTest
+@AutoConfigureMockMvc(addFilters = false)
 class JobCenterIT {
 
     /** 测试专用 handler：固定 jobType 便于建计划与清库；失败键可编程。 */
@@ -114,6 +120,8 @@ class JobCenterIT {
     private BatchWorker batchWorker;
     @Autowired
     private TestJobHandler handler;
+    @Autowired
+    private org.springframework.test.web.servlet.MockMvc mockMvc;
 
     @BeforeAll
     static void drainStaleBatches(@Autowired JdbcTemplate jdbc) {
@@ -272,6 +280,33 @@ class JobCenterIT {
                     assertThat(e.getStatus().value()).isEqualTo(409);
                     assertThat(e.getCode()).isEqualTo("JOB_JOB_CODE_DUPLICATED");
                 });
+    }
+
+    // ===== 终态批次不可重跑（真实库 + HTTP 统一错误体）与 status 非法值 400 =====
+
+    @Test
+    void SUCCEEDED批次重跑返回409统一错误体() throws Exception {
+        long batchId = batchRuntime.launch(TestJobHandler.TYPE, null, null);
+        batchWorker.tick();
+        assertThat(batchJobService.getById(batchId).getStatus()).isEqualTo(BatchStatus.SUCCEEDED);
+
+        // 真实库终态批次走 rerun 端点：409 统一错误体（code/message），批次保持 SUCCEEDED
+        mockMvc.perform(post("/api/v1/batch-jobs/" + batchId + "/rerun"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("JOB_BATCH_NOT_RERUNNABLE"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+        assertThat(batchJobService.getById(batchId).getStatus()).isEqualTo(BatchStatus.SUCCEEDED);
+        Integer retryCount = jdbc.queryForObject(
+                "SELECT retry_count FROM batch_job WHERE id = ?", Integer.class, batchId);
+        assertThat(retryCount).isZero();
+    }
+
+    @Test
+    void 批次列表status非法值返回400统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/batch-jobs").param("status", "BOGUS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
     // ===== 查询跨度超限拒绝 =====
