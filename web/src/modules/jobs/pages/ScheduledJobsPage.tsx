@@ -4,6 +4,7 @@ import type { TableProps } from 'antd';
 import { useState } from 'react';
 
 import { ApiError } from '@/api/client';
+import { pageAccountingEvents, type AccountingEventRow } from '@/api/accountingBatches';
 import {
   createScheduledJob,
   fetchBatchStatus,
@@ -29,13 +30,27 @@ import { JOB_TYPE_OPTIONS, formatDateTime, toApiError, validateCronFormat, valid
  * 任务类型下拉、参数 JSON 文本）；启停开关走 CAS（409 提示刷新）；「立即执行」二次确认展示影响
  * 范围后 run-now，返回 batchId 轮询至终态并失效列表与运行日志缓存（后端未做 requestId 幂等，
  * 提交期间禁用按钮防重）。
+ *
+ * 账务日生成结构化表单（P5-11 / ADR-0009）：jobType 为 ACCOUNTING_GENERATION 时改用结构化
+ * 字段——会计事件（下拉，仅已冻结）+ 日期窗口（TODAY/YESTERDAY）——提交时生成 params JSON
+ * （计划任务本身不持有版本与绝对日期）；其它 jobType 保持 JSON 文本框。
  */
+
+/** 账务生成任务类型（结构化表单开关） */
+const ACCOUNTING_JOB_TYPE = 'ACCOUNTING_GENERATION';
+/** 日期窗口候选（ADR-0009：仅 TODAY/YESTERDAY 两个窗口，其余不做） */
+const DATE_WINDOW_OPTIONS = [
+  { value: 'TODAY', label: '当天（TODAY）' },
+  { value: 'YESTERDAY', label: '前一天（YESTERDAY）' },
+];
 
 interface ScheduledJobFormValues {
   jobCode: string;
   jobType: string;
   cron: string;
   params?: string;
+  eventId?: number;
+  dateWindow?: string;
   enabled?: boolean;
 }
 
@@ -53,6 +68,29 @@ function ScheduledJobsPage() {
   const [form] = Form.useForm<ScheduledJobFormValues>();
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
+  /** 当前表单任务类型（结构化表单开关） */
+  const formJobType = Form.useWatch('jobType', form);
+  const isAccountingType = formJobType === ACCOUNTING_JOB_TYPE;
+  /** 编辑中的账务生成计划：从 params 还原结构化字段（eventId/dateWindow） */
+  const editingWindow = (() => {
+    if (!editing || editing.jobType !== ACCOUNTING_JOB_TYPE || !editing.params) return null;
+    try {
+      const parsed = JSON.parse(editing.params) as { eventId?: number; dateWindow?: string };
+      return parsed ?? null;
+    } catch {
+      return null;
+    }
+  })();
+
+  // 会计事件下拉数据源（仅账务生成类型的表单打开时请求；只列已冻结事件）
+  const eventsQuery = useQuery({
+    queryKey: ['accountingEventsForJobForm'],
+    queryFn: () => pageAccountingEvents({ page: 1, pageSize: 200 }),
+    enabled: formOpen && isAccountingType,
+  });
+  const eventOptions = (eventsQuery.data?.list ?? [])
+    .filter((event: AccountingEventRow) => event.status === 'FROZEN')
+    .map((event) => ({ value: event.id as number, label: `${event.code ?? ''} ${event.name ?? ''}`.trim() }));
 
   const listQuery = useQuery({
     queryKey: ['scheduledJobs', state.dateFrom, state.dateTo, state.page, state.pageSize],
@@ -149,9 +187,17 @@ function ScheduledJobsPage() {
     onError: (error: unknown) => setActionError(toApiError(error)),
   });
 
+  /**
+   * 提交：账务生成类型由结构化字段生成 params JSON（eventId + dateWindow，ADR-0009），
+   * 其它类型沿用 JSON 文本框原值。
+   */
   const handleFormSubmit = (values: ScheduledJobFormValues) => {
-    if (editing) updateMutation.mutate(values);
-    else createMutation.mutate(values);
+    const params = values.jobType === ACCOUNTING_JOB_TYPE
+      ? JSON.stringify({ eventId: values.eventId, dateWindow: values.dateWindow })
+      : values.params?.trim() || undefined;
+    const next = { ...values, params };
+    if (editing) updateMutation.mutate(next);
+    else createMutation.mutate(next);
   };
 
   const columns: TableProps<ScheduledJob>['columns'] = [
@@ -362,6 +408,8 @@ function ScheduledJobsPage() {
                   jobType: editing.jobType,
                   cron: editing.cron,
                   params: editing.params ?? undefined,
+                  eventId: editingWindow?.eventId,
+                  dateWindow: editingWindow?.dateWindow,
                   enabled: editing.enabled ?? true,
                 }
               : { enabled: true }
@@ -400,21 +448,48 @@ function ScheduledJobsPage() {
           >
             <Input placeholder="0 0 1 * * *" />
           </Form.Item>
-          <Form.Item
-            label="批次参数（JSON 文本）"
-            name="params"
-            rules={[
-              {
-                validator: (_, value?: string) => {
-                  const error = validateParamsJson(value);
-                  return error ? Promise.reject(new Error(error)) : Promise.resolve();
+          {isAccountingType ? (
+            <>
+              <Form.Item
+                label="会计事件"
+                name="eventId"
+                rules={[{ required: true, message: '请选择会计事件' }]}
+                extra="仅列出已冻结的会计事件；计划任务不持有版本，批次创建时固定当时最新冻结版本（ADR-0009）"
+              >
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  options={eventOptions}
+                  loading={eventsQuery.isFetching}
+                  placeholder="选择已冻结的会计事件"
+                />
+              </Form.Item>
+              <Form.Item
+                label="日期窗口"
+                name="dateWindow"
+                rules={[{ required: true, message: '请选择日期窗口' }]}
+                extra="批次创建时解析为绝对日期：TODAY = 当天、YESTERDAY = 前一天"
+              >
+                <Select options={DATE_WINDOW_OPTIONS} placeholder="选择日期窗口" />
+              </Form.Item>
+            </>
+          ) : (
+            <Form.Item
+              label="批次参数（JSON 文本）"
+              name="params"
+              rules={[
+                {
+                  validator: (_, value?: string) => {
+                    const error = validateParamsJson(value);
+                    return error ? Promise.reject(new Error(error)) : Promise.resolve();
+                  },
                 },
-              },
-            ]}
-            extra='透传 handler 的 JSON 文本，可为相对窗口，如 {"dateFrom":"TODAY"}'
-          >
-            <Input.TextArea rows={3} placeholder='{"dateFrom":"TODAY"}' />
-          </Form.Item>
+              ]}
+              extra="透传 handler 的 JSON 文本"
+            >
+              <Input.TextArea rows={3} placeholder='{"key":"value"}' />
+            </Form.Item>
+          )}
           <Form.Item label="是否启用" name="enabled" valuePropName="checked" extra="停用后不再按 Cron 排期，仍可立即执行">
             <Switch />
           </Form.Item>

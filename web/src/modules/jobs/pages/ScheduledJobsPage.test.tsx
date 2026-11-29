@@ -68,10 +68,15 @@ function renderPage(initialEntry = '/jobs/scheduled-jobs') {
 function mockList(rows: unknown[] = [jobEnabled, jobDisabled], total = rows.length) {
   mockedGet.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
     if (path === '/api/v1/scheduled-jobs') return Promise.resolve({ total, page: options?.query?.page, pageSize: options?.query?.pageSize, list: rows });
+    if (path === '/api/v1/accounting-events') return Promise.resolve({ total: 2, page: 1, pageSize: 200, list: [frozenEvent, draftEvent] });
     if (/^\/api\/v1\/batch-jobs\/\d+$/.test(path)) return Promise.resolve({ id: Number(path.split('/').pop()), jobType: 'ACCOUNTING_GENERATION', status: 'SUCCEEDED', retryCount: 0 });
     return Promise.reject(new Error(`未预期的请求 ${path}`));
   });
 }
+
+/** 会计事件下拉夹具：一冻结一草稿（下拉仅列已冻结，P5-11） */
+const frozenEvent = { id: 5, code: 'EV-PAY', name: '支付单入账', status: 'FROZEN' };
+const draftEvent = { id: 6, code: 'EV-DRAFT', name: '草稿事件', status: 'DRAFT' };
 
 beforeEach(() => {
   mockedGet.mockReset();
@@ -139,25 +144,84 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
 
     await user.click(screen.getByRole('button', { name: '新建计划任务' }));
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
-    await user.type(within(modal).getByLabelText('任务编码'), 'ACCOUNTING_DAILY');
-    // 任务类型下拉选择
+    await user.type(within(modal).getByLabelText('任务编码'), 'INGESTION_NIGHTLY');
+    // 任务类型下拉选择（接口同步：JSON 文本框路径）
     await user.click(within(modal).getAllByRole('combobox')[0]);
     const dropdown = await vi.waitFor(() => {
       const el = document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
-    await user.click(within(dropdown).getByText('账务生成（ACCOUNTING_GENERATION）'));
+    await user.click(within(dropdown).getByText('接口同步（INGESTION_SYNC）'));
     await user.type(within(modal).getByLabelText('Cron 表达式'), '0 0 1 * * *');
     await user.click(modal.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement);
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/scheduled-jobs', expect.objectContaining({
-        body: expect.objectContaining({ jobCode: 'ACCOUNTING_DAILY', jobType: 'ACCOUNTING_GENERATION', cron: '0 0 1 * * *' }),
+        body: expect.objectContaining({ jobCode: 'INGESTION_NIGHTLY', jobType: 'INGESTION_SYNC', cron: '0 0 1 * * *' }),
       }));
     });
     await vi.waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['scheduledJobs'] });
+    });
+    // 非账务生成类型：不请求会计事件端点（P5-11）
+    expect(mockedGet.mock.calls.some((call) => call[0] === '/api/v1/accounting-events')).toBe(false);
+  });
+
+  it('账务生成结构化表单：会计事件下拉（仅已冻结）+ 日期窗口生成 params JSON', async () => {
+    const user = userEvent.setup();
+    mockedPost.mockResolvedValueOnce(jobDisabled);
+    renderPage();
+    await screen.findAllByText('INGESTION_SYNC');
+
+    await user.click(screen.getByRole('button', { name: '新建计划任务' }));
+    const modal = document.querySelector('.ant-modal-content') as HTMLElement;
+    await user.type(within(modal).getByLabelText('任务编码'), 'ACCOUNTING_DAILY');
+    // 选择任务类型 = 账务生成 → 结构化字段出现并请求会计事件端点
+    await user.click(within(modal).getAllByRole('combobox')[0]);
+    let dropdown = await vi.waitFor(() => {
+      const el = document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    await user.click(within(dropdown).getByText('账务生成（ACCOUNTING_GENERATION）'));
+    expect(await within(modal).findByText('会计事件')).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(mockedGet.mock.calls.some((call) => call[0] === '/api/v1/accounting-events')).toBe(true);
+    });
+
+    // 会计事件下拉：仅已冻结（EV-PAY 可选，草稿事件不出现）
+    await user.click(within(modal).getAllByRole('combobox')[1]);
+    dropdown = await vi.waitFor(() => {
+      const el = document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(within(dropdown).queryByText('EV-DRAFT 草稿事件')).not.toBeInTheDocument();
+    await user.click(within(dropdown).getByText('EV-PAY 支付单入账'));
+
+    // 日期窗口 = 当天（TODAY）
+    await user.click(within(modal).getAllByRole('combobox')[2]);
+    dropdown = await vi.waitFor(() => {
+      const el = document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    await user.click(within(dropdown).getByText('当天（TODAY）'));
+
+    await user.type(within(modal).getByLabelText('Cron 表达式'), '0 0 1 * * *');
+    await user.click(modal.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement);
+
+    // 结构化字段生成 params JSON（计划任务本身不持有版本与绝对日期，ADR-0009）
+    await vi.waitFor(() => {
+      expect(mockedPost).toHaveBeenCalledWith('/api/v1/scheduled-jobs', expect.objectContaining({
+        body: expect.objectContaining({
+          jobCode: 'ACCOUNTING_DAILY',
+          jobType: 'ACCOUNTING_GENERATION',
+          cron: '0 0 1 * * *',
+          params: '{"eventId":5,"dateWindow":"TODAY"}',
+        }),
+      }));
     });
   });
 

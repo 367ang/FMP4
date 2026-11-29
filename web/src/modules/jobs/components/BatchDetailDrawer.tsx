@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Descriptions, Drawer, Skeleton, Space, Tag, Typography } from 'antd';
 
+import { getAccountingBatchDetail } from '@/api/accountingBatches';
 import { getBatchJobDetail } from '@/api/jobs';
 import StatusTag from '@/components/StatusTag';
 import { formatDateTime } from '../jobCenterUtils';
@@ -8,6 +9,11 @@ import { formatDateTime } from '../jobCenterUtils';
 /**
  * 批次详情抽屉（P5-10）：批次头全量 + item 四态统计 + 最近一次运行记录与错误信息。
  * 只读穿透视图；重跑入口在列表行操作（ConfirmDangerModal 二次确认）。
+ *
+ * 账务生成批（P5-11 / ADR-0009）：jobType 为 ACCOUNTING_GENERATION 时追加请求
+ * GET /api/v1/accounting-batches/{id}（accounting_batch 自身字段），展示日期窗口、
+ * 解析后的会计日期范围、release_id 与版本来源（计划/手动，按 batch-jobs 详情的
+ * scheduledJobId 判定；其它类型不请求该端点）。
  */
 export interface BatchDetailDrawerProps {
   /** 批次 ID；null 时关闭 */
@@ -22,6 +28,17 @@ function BatchDetailDrawer({ batchId, onClose }: BatchDetailDrawerProps) {
     enabled: batchId != null,
   });
   const detail = detailQuery.data;
+  const isAccountingBatch = detail?.jobType === 'ACCOUNTING_GENERATION';
+
+  // 账务生成批的业务扩展信息（日期窗口/固定版本）；非会计类型不请求
+  const accountingQuery = useQuery({
+    queryKey: ['accountingBatchDetail', batchId],
+    queryFn: () => getAccountingBatchDetail(batchId as number),
+    enabled: batchId != null && isAccountingBatch,
+  });
+  const accounting = accountingQuery.data;
+  /** 版本来源：计划（来源计划任务非空）/手动（手工发起） */
+  const versionSource = detail?.scheduledJobId != null ? '计划' : '手动';
 
   // params 为 JSON 文本：可解析则缩进美化，原样兜底
   let prettyParams: string | null = null;
@@ -76,6 +93,39 @@ function BatchDetailDrawer({ batchId, onClose }: BatchDetailDrawerProps) {
               {prettyParams ?? '—'}
             </pre>
           </div>
+
+          {isAccountingBatch ? (
+            <div>
+              <Typography.Text strong>账务生成批次</Typography.Text>
+              <Descriptions size="small" column={1} bordered style={{ marginTop: 4 }}>
+                <Descriptions.Item label="日期窗口">
+                  {accounting?.dateWindow ?? '—'}
+                </Descriptions.Item>
+                <Descriptions.Item label="会计日期范围">
+                  {accounting
+                    ? `${accounting.accountingDateFrom ?? '—'} ~ ${accounting.accountingDateTo ?? '—'}`
+                    : '—'}
+                </Descriptions.Item>
+                <Descriptions.Item label="会计事件">
+                  {accounting?.accountingEventId != null ? (
+                    <Typography.Text code>#{accounting.accountingEventId}</Typography.Text>
+                  ) : (
+                    '—'
+                  )}
+                </Descriptions.Item>
+                <Descriptions.Item label="固定版本 release_id">
+                  {accounting?.releaseId != null ? (
+                    <Typography.Text code>#{accounting.releaseId}</Typography.Text>
+                  ) : (
+                    '—'
+                  )}
+                </Descriptions.Item>
+                <Descriptions.Item label="版本来源">
+                  <Tag color={detail?.scheduledJobId != null ? 'blue' : 'default'}>{versionSource}</Tag>
+                </Descriptions.Item>
+              </Descriptions>
+            </div>
+          ) : null}
 
           {detail.errorMessage ? (
             <Alert type="error" showIcon message="批次错误信息" description={
