@@ -41,12 +41,12 @@
       "description": "主数据 · 值集"
     },
     {
-      "name": "scheduled-jobs",
-      "description": "任务中心 · 计划任务（Cron、任务类型、参数、启停、立即执行）"
-    },
-    {
       "name": "accounting-batches",
       "description": "会计引擎 · 执行批"
+    },
+    {
+      "name": "scheduled-jobs",
+      "description": "任务中心 · 计划任务（Cron、任务类型、参数、启停、立即执行）"
     },
     {
       "name": "voucher-templates",
@@ -9303,7 +9303,7 @@
           "batch-jobs"
         ],
         "summary": "创建批次",
-        "description": "只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）。",
+        "description": "只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）；params 经对应 handler 业务校验，非法返回 400（工单 11）。",
         "operationId": "create_9",
         "requestBody": {
           "content": {
@@ -13902,6 +13902,79 @@
                   "items": {
                     "$ref": "#/components/schemas/ViewColumn"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-batches/{id}": {
+      "get": {
+        "tags": [
+          "accounting-batches"
+        ],
+        "summary": "执行批业务详情",
+        "description": "返回 accounting_batch 自身字段（accounting 事件/日期范围/release_id/request_id/created_by/创建时间与日期窗口，工单 11）；只读，不存在 404（统一错误体）。批次状态、item 统计与来源计划任务（scheduledJobId → 版本来源计划/手动）经 GET /api/v1/batch-jobs/{id} 获取，前端组合两者。",
+        "operationId": "get_10",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingBatchDetailResponse"
                 }
               }
             }
@@ -21932,6 +22005,71 @@
             "items": {
               "$ref": "#/components/schemas/AccountingClassResponse"
             }
+          }
+        }
+      },
+      "AccountingBatchDetailResponse": {
+        "type": "object",
+        "description": "执行批业务详情（accounting_batch 自身字段；状态/统计经 GET /api/v1/batch-jobs/{id}）",
+        "properties": {
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID（batch_job 主键，1:1）",
+            "example": 101
+          },
+          "jobType": {
+            "type": "string",
+            "description": "任务类型（本表批次均为账务生成）",
+            "example": "ACCOUNTING_GENERATION"
+          },
+          "accountingEventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "会计事件",
+            "example": 1
+          },
+          "accountingDateFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期范围起（含；窗口批为批次创建时解析的绝对日期）",
+            "example": "2026-11-29"
+          },
+          "accountingDateTo": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期范围止（含）",
+            "example": "2026-11-29"
+          },
+          "releaseId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次固定的会计事件级发布快照（红线 4）",
+            "example": 2
+          },
+          "requestId": {
+            "type": "string",
+            "description": "创建幂等键（计划批由 handler 生成 sched-{batchId}）",
+            "example": "acc-batch-20261101-001"
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "创建人（计划批为 system）",
+            "example": "fin-user-01"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间",
+            "example": "2026-11-29T10:00:00+08:00"
+          },
+          "dateWindow": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "相对日期窗口（TODAY/YESTERDAY；手动批为空）",
+            "example": "TODAY"
           }
         }
       },
