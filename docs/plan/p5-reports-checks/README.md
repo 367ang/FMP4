@@ -49,6 +49,22 @@
 - 文档：改口径的工单在 DoD 内同步概要设计对应章节；术语变化同步 `GLOSSARY.md`。
 - 门禁：`cd server && mvn verify`、`cd web && pnpm lint && pnpm typecheck && pnpm test`；修改前先跑 lint；提交信息遵循 Conventional Commits（中文描述）。
 
+## 本机运行基线（无 Docker）
+
+- 集成测试直连本地 PostgreSQL：命令前内联 `DB_URL=jdbc:postgresql://localhost:5432/<专用库> DB_USERNAME=$USER EVENT_SOURCE_IT_LOCAL_PG=true`；Flyway 首次启动自动迁移空库。并行工单各用独立库（posting 夹具会整表清理属主表）；Testcontainers 门禁的用例在本机跳过。
+- e2e（同一时间只能跑一份：后端固定 8080、Vite 固定 5173）：
+
+```bash
+dropdb --if-exists fmp_p5_e2e && createdb fmp_p5_e2e          # 干净库：夹具自足的验证前提
+cd server && mvn -q -DskipTests package
+JAVA_HOME=/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home \
+DB_URL=jdbc:postgresql://localhost:5432/fmp_p5_e2e DB_USERNAME=$USER \
+nohup $JAVA_HOME/bin/java -jar target/*.jar > /tmp/p5-backend.log 2>&1 &   # 等 /actuator/health UP
+cd web && pnpm e2e                                            # 跑完按 PID 停后端
+```
+
+- 导出 OpenAPI 契约：后端用独立端口启动（`SERVER_PORT=18090`），`API_SOURCE=http://localhost:18090/v3/api-docs scripts/refresh-openapi.sh && cd web && pnpm gen:api`。
+
 ## 财务复核清单
 
 项目负责人已拍板、需财务复核的口径（不阻塞工单）：同期红冲对为提示项；对账差异四项为阻断异常（三项标注「出现即 S1」）；余额以「方向 + 绝对值」展示；接口失败行按接入月归期；计划任务自动使用最新冻结版本。
