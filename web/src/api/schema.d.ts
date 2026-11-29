@@ -2052,6 +2052,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/subject-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 科目余额表
+         * @description 行 = 科目 × 期间 × 币种；一/二级行 = 末级后代科目之和；期初 = 期间开始前净额累计、期末 = 期初 + 本期净额（净额>0 借、<0 贷、=0 平，余额以方向 + 绝对金额展示）；日/月同一科目日发生来源；按币种分行、一期不折算。日维度范围 ≤31 天、月维度 ≤12 个连续月，缺省默认当月/当月整月；越界或颠倒返回 400。
+         */
+        get: operations["subjectBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/releases": {
         parameters: {
             query?: never;
@@ -6924,6 +6944,114 @@ export interface components {
             pageSize?: number;
             /** @description 当前页数据列表 */
             list?: components["schemas"]["ScheduledJobResponse"][];
+        };
+        /** @description 通用分页响应 */
+        PageResponseSubjectBalanceRow: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["SubjectBalanceRow"][];
+        };
+        /** @description 科目余额表行 */
+        SubjectBalanceRow: {
+            /**
+             * Format: int64
+             * @description 科目 ID
+             * @example 101
+             */
+            subjectId?: number;
+            /**
+             * @description 科目编码
+             * @example 1002.01
+             */
+            subjectCode?: string;
+            /**
+             * @description 科目名称
+             * @example 银行存款—工行
+             */
+            subjectName?: string;
+            /**
+             * Format: int32
+             * @description 科目级别（本行报表层级）
+             * @example 3
+             */
+            level?: number;
+            /**
+             * @description 所属一级科目编码（一级行为自身）
+             * @example 1002
+             */
+            rootCode?: string;
+            /**
+             * @description 所属一级科目名称
+             * @example 银行存款
+             */
+            rootName?: string;
+            /**
+             * @description 直接上级科目编码（一级行为空）
+             * @example 1002.01
+             */
+            parentCode?: string | null;
+            /**
+             * @description 直接上级科目名称
+             * @example 银行存款—工行
+             */
+            parentName?: string | null;
+            /**
+             * @description 币种（按币种分行，一期不折算）
+             * @example CNY
+             */
+            currency?: string;
+            /**
+             * @description 会计期间：日维度 yyyy-MM-dd、月维度 yyyy-MM
+             * @example 2026-01
+             */
+            period?: string;
+            /**
+             * @description 期初余额方向：DEBIT 借 / CREDIT 贷 / ZERO 平
+             * @example DEBIT
+             */
+            openingDirection?: string;
+            /**
+             * @description 期初余额（绝对金额，十进制字符串）
+             * @example 1000.00
+             */
+            openingAmount?: string;
+            /**
+             * @description 借方发生额合计（红冲负数行为负，十进制字符串）
+             * @example 500.00
+             */
+            debitAmount?: string;
+            /**
+             * @description 贷方发生额合计（十进制字符串）
+             * @example 0.00
+             */
+            creditAmount?: string;
+            /**
+             * @description 期末余额方向：DEBIT 借 / CREDIT 贷 / ZERO 平
+             * @example DEBIT
+             */
+            closingDirection?: string;
+            /**
+             * @description 期末余额（绝对金额，十进制字符串）
+             * @example 1500.00
+             */
+            closingAmount?: string;
         };
         /** @description 通用分页响应 */
         PageResponseMappingDefResponse: {
@@ -17047,6 +17175,95 @@ export interface operations {
                 };
                 content: {
                     "text/csv;charset=UTF-8": string;
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    subjectBalances: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 维度：DAY 日 / MONTH 月，缺省 MONTH
+                 * @example MONTH
+                 */
+                dimension?: string;
+                /**
+                 * @description 期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @example 2026-01
+                 */
+                from?: string;
+                /**
+                 * @description 期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @example 2026-01
+                 */
+                to?: string;
+                /**
+                 * @description 报表科目级别 1/2/3，缺省 3
+                 * @example 3
+                 */
+                level?: number;
+                /**
+                 * @description 科目编码前缀过滤（选一级即看其子树）
+                 * @example 1002
+                 */
+                subjectCode?: string;
+                /**
+                 * @description 币种过滤
+                 * @example CNY
+                 */
+                currency?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseSubjectBalanceRow"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
