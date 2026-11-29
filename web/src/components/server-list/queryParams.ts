@@ -9,6 +9,14 @@ export const DATE_FORMAT = 'YYYY-MM-DD';
 /** 列表默认当月、日期跨度最多 31 天，见 §4.2 */
 export const MAX_DATE_RANGE_DAYS = 31;
 
+/** 报表月维度最多 12 个连续月，见 §4.2 */
+export const MAX_MONTH_RANGE_MONTHS = 12;
+
+/** 报表月范围格式与参数名（yyyy-MM，N5） */
+export const MONTH_FORMAT = 'YYYY-MM';
+export const MONTH_FROM_PARAM = 'monthFrom';
+export const MONTH_TO_PARAM = 'monthTo';
+
 export const PAGE_PARAM = 'page';
 export const PAGE_SIZE_PARAM = 'pageSize';
 export const DATE_FROM_PARAM = 'dateFrom';
@@ -43,6 +51,21 @@ export function isValidDateString(s: string): boolean {
   return !Number.isNaN(d.getTime()) && formatDate(d) === s;
 }
 
+/** 校验 yyyy-MM 是否为格式合法的月份 */
+export function isValidMonthString(s: string): boolean {
+  if (!/^\d{4}-\d{2}$/.test(s)) return false;
+  const [, m] = s.split('-').map(Number);
+  return m >= 1 && m <= 12;
+}
+
+/** 当前月（yyyy-MM），报表月范围默认期间的基础（单月 = 当月，即整月口径） */
+export function currentMonth(today: Date = new Date()): string {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${y}-${pad(m + 1)}`;
+}
+
 /** 将 Date 格式化为 yyyy-MM-dd（本地时区） */
 export function formatDate(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -68,6 +91,27 @@ export function validateDateRange(
   const days = Math.floor((toMs - fromMs) / 86_400_000) + 1;
   if (days > maxDays) {
     return `日期跨度最多 ${maxDays} 天（当前 ${days} 天），请缩小查询范围`;
+  }
+  return null;
+}
+
+/**
+ * 校验月区间跨度（[monthFrom, monthTo]，yyyy-MM，含两端，单位：月）。
+ * 返回值口径同 {@link validateDateRange}：null 合法，否则错误提示文案。
+ */
+export function validateMonthRange(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  maxMonths: number = MAX_MONTH_RANGE_MONTHS,
+): string | null {
+  if (!from || !to) return '请选择完整的起止月份';
+  if (!isValidMonthString(from) || !isValidMonthString(to)) return '月份格式须为 yyyy-MM';
+  if (from > to) return '开始月份不能晚于结束月份';
+  const [fy, fm] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  const months = (ty - fy) * 12 + (tm - fm) + 1;
+  if (months > maxMonths) {
+    return `月份跨度最多 ${maxMonths} 个月（当前 ${months} 个月），请缩小查询范围`;
   }
   return null;
 }
