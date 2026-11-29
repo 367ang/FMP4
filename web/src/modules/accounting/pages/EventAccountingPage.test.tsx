@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
@@ -140,9 +140,11 @@ describe('EventAccountingPage 事件账务页（12FE）', () => {
 
     // 处理历史 append-only，完整 remark
     expect(within(drawer).getByText(/分类条件多命中（零命中\/多命中执行时记失败）/)).toBeInTheDocument();
-    // 批次运行态（GET /batch-jobs/{id} 组合）
+    // 批次运行态（GET /batch-jobs/{id} 组合）；状态走 StatusTag 全局字典（P5-07 收回颜色旁路）
     expect(within(drawer).getByText('#33')).toBeInTheDocument();
-    expect(within(drawer).getAllByText('SUCCEEDED').length).toBeGreaterThan(0);
+    expect(within(drawer).getAllByText('已成功').length).toBeGreaterThan(0);
+    const succeededTag = within(drawer).getAllByText('已成功')[0];
+    expect(succeededTag.className).toContain('ant-tag-success');
     // 原单穿透：接口编码/行号/业务单号/行状态
     expect(within(drawer).getByText('PAY_ORDER')).toBeInTheDocument();
     expect(within(drawer).getAllByText('已同步').length).toBeGreaterThan(0);
@@ -173,3 +175,79 @@ describe('EventAccountingPage 事件账务页（12FE）', () => {
     });
   });
 });
+
+describe('EventAccountingPage 统一交互（P5-07 N5）', () => {
+  /** 计算当月起止（与 queryParams.currentMonthRange 同口径，供断言） */
+  function currentMonthRange(): [string, string] {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const first = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return [first, `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${last.getDate().toString().padStart(2, '0')}`];
+  }
+
+  function renderWithProbe(initialEntry: string) {
+    return render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <EventAccountingPage />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('默认期间为整月（替换「月初～今天」）：查询请求携带当月 1 日至月末', async () => {
+    renderPage('/accounting/event-accounting?eventId=2');
+    await screen.findByText('P20261101001');
+    const [from, to] = currentMonthRange();
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/v1/accounting-events/2/records',
+      expect.objectContaining({
+        query: expect.objectContaining({ dateFrom: from, dateTo: to }),
+      }),
+    );
+  });
+
+  it('bizNo 条件经查询按钮进 URL；请求携带该条件', async () => {
+    const user = userEvent.setup();
+    renderWithProbe('/accounting/event-accounting?eventId=2');
+    await screen.findByText('P20261101001');
+
+    await user.type(screen.getByLabelText('业务单号'), 'P2026');
+    await user.click(screen.getAllByRole('button', { name: /查\s*询/ })[0]);
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="location-search"]')?.textContent).toContain('bizNo=P2026');
+    });
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/v1/accounting-events/2/records',
+      expect.objectContaining({
+        query: expect.objectContaining({ bizNo: 'P2026' }),
+      }),
+    );
+  });
+
+  it('重置：清空筛选条件并恢复整月默认', async () => {
+    const user = userEvent.setup();
+    renderWithProbe('/accounting/event-accounting?eventId=2&status=GENERATED_ERROR&bizNo=P2026');
+    await screen.findByText('P20261101001');
+
+    await user.click(screen.getByRole('button', { name: /重\s*置/ }));
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).not.toContain('status=GENERATED_ERROR');
+      expect(search).not.toContain('bizNo=P2026');
+      expect(search).not.toContain('eventId=2');
+      const [from, to] = currentMonthRange();
+      expect(search).toContain(`dateFrom=${from}`);
+      expect(search).toContain(`dateTo=${to}`);
+    });
+    // 草稿态同步清空（§4.2：重置清空条件并恢复默认期间）
+    expect((screen.getByLabelText('业务单号') as HTMLInputElement).value).toBe('');
+  });
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}

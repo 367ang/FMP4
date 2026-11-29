@@ -212,6 +212,63 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
   });
 });
 
+describe('VoucherListPage 统一交互（P5-07 N5）', () => {
+  /** 计算当月起止（与 queryParams.currentMonthRange 同口径，供断言） */
+  function currentMonthRange(): [string, string] {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const first = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return [first, `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${last.getDate().toString().padStart(2, '0')}`];
+  }
+
+  it('默认期间为整月（替换「月初～今天」）：查询请求携带当月 1 日至月末', async () => {
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+    const [from, to] = currentMonthRange();
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/v1/vouchers',
+      expect.objectContaining({
+        query: expect.objectContaining({ dateFrom: from, dateTo: to }),
+      }),
+    );
+  });
+
+  it('重置：清空筛选条件并恢复整月默认、回到第 1 页', async () => {
+    const user = userEvent.setup();
+    const session = {
+      user: { id: 1, username: 'reviewer01', displayName: '复核员', roles: ['ROLE_ADMIN'] },
+      ready: true,
+      authenticated: true,
+      hasRole: () => true,
+    } as unknown as SessionContextValue;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SessionContext.Provider value={session}>
+          <MemoryRouter initialEntries={['/accounting/vouchers?voucherNo=MAN-2026&sourceType=MANUAL&page=3&pageSize=50']}>
+            <VoucherListPage />
+            <LocationProbe />
+          </MemoryRouter>
+        </SessionContext.Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getByRole('button', { name: /重\s*置/ }));
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).not.toContain('voucherNo=MAN-2026');
+      expect(search).not.toContain('sourceType=MANUAL');
+      expect(search).not.toContain('page=3');
+      // 公共件口径：重置恢复默认期间与第 1 页，保留当前 pageSize
+      expect(search).toContain('pageSize=50');
+      const [from, to] = currentMonthRange();
+      expect(search).toContain(`dateFrom=${from}`);
+      expect(search).toContain(`dateTo=${to}`);
+    });
+  });
+});
+
 describe('VoucherListPage 导出（P5-06）', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

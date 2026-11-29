@@ -243,13 +243,13 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
 
     renderPage();
 
-    // 状态选择「已拒绝」后查询
-    const statusSelect = (screen.getByLabelText('批次状态') as HTMLElement).closest('.ant-select') as HTMLElement;
+    // 状态选择「已拒绝」后查询（antd Select 会把 aria-label 同时落在容器与内部搜索输入上，取容器）
+    const statusSelect = document.querySelector('.ant-select[aria-label="批次状态"]') as HTMLElement;
     fireEvent.mouseDown(statusSelect.querySelector('.ant-select-selector') as HTMLElement);
     fireEvent.click(await screen.findByText('已拒绝', {}, { timeout: 10000 }));
-    // antd 下拉动画期点击 option 偶发不选中：短暂等待后再提交查询
+    // antd 下拉动画期点击 option 偶发不选中：短暂等待后再提交查询（ListToolbar 的批次区「查询」按钮）
     await new Promise((resolve) => setTimeout(resolve, 300));
-    fireEvent.click(screen.getByRole('button', { name: '查询批次' }));
+    fireEvent.click(screen.getAllByRole('button', { name: /查\s*询/ })[0]);
 
     await waitFor(() => {
       const batchCalls = fetchMock.mock.calls.filter(([input]) =>
@@ -257,6 +257,29 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
       );
       const lastUrl = String(batchCalls[batchCalls.length - 1]?.[0]);
       expect(lastUrl).toContain('status=REJECTED');
+    }, { timeout: 10000 });
+  }, 60000);
+
+  it('重置：清空批次区筛选条件并恢复整月默认（ListToolbar 统一交互）', async () => {
+    const fetchMock = stubFetchByRoute();
+    vi.stubGlobal('fetch', fetchMock);
+    const [from, to] = currentMonth();
+
+    renderPage('/ingestion/import-view?bStatus=REJECTED&bIface=PAY_ORDER&receivedFrom=2026-01-01&receivedTo=2026-01-31');
+
+    await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /重\s*置/ })[0]);
+
+    await waitFor(() => {
+      const batchCalls = fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes('/api/v1/ingestion/batches?'),
+      );
+      const lastUrl = String(batchCalls[batchCalls.length - 1]?.[0]);
+      expect(lastUrl).not.toContain('status=REJECTED');
+      expect(lastUrl).not.toContain('interfaceCode=PAY_ORDER');
+      expect(lastUrl).toContain(`receivedFrom=${from}`);
+      expect(lastUrl).toContain(`receivedTo=${to}`);
     }, { timeout: 10000 });
   }, 60000);
 

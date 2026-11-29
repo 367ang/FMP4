@@ -1,15 +1,14 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Card, DatePicker, Form, Input, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import StatusTag from '@/components/StatusTag';
-import ServerPagination from '@/components/server-list/ServerPagination';
+import { DayRangePicker, ListToolbar, ServerPagination } from '@/components/server-list';
 import { currentMonthRange, validateDateRange } from '@/components/server-list/queryParams';
 import BatchDetailDrawer from '../components/BatchDetailDrawer';
 import TargetTraceDrawer from '../components/TargetTraceDrawer';
@@ -40,8 +39,6 @@ const TARGET_STATUS_OPTIONS = [
   { value: 'GENERATED_ERROR', label: '生成失败' },
   { value: 'REV_GENERATED', label: '已红冲' },
 ];
-
-const DATE_FORMAT = 'YYYY-MM-DD';
 
 /** URL 查询参数键（刷新/分享可还原，§4.2） */
 const KEY_B_IFACE = 'bIface';
@@ -108,26 +105,14 @@ function errorProps(error: unknown) {
   return { message: error instanceof Error ? error.message : String(error) };
 }
 
-interface BatchFilterValues {
-  interfaceCode?: string;
-  status?: string;
-  receivedRange?: [Dayjs, Dayjs];
-}
-
-interface TargetFilterValues {
-  targetType?: string;
-  accountingStatus?: string;
-  bizNo?: string;
-  sourceRecordKey?: string;
-  accountingRange?: [Dayjs, Dayjs];
-}
-
 /**
- * 导入数据查看页（P3-W4-09 / issue #13）：批次列表（接收侧）与目标记录列表（目标侧）双区，
- * 筛选条件全部进 URL search params（刷新/分享可还原）；日期默认当月且跨度最多 31 天；
- * 批次行点击查看详情（行级状态、结构化 errorDetails、traceId）；目标行点击开穿透抽屉
- * （来源行原始报文、line_values、source_record_key、来源哈希、source_version、数据规则版本、
- * 处理历史时间线）。类型全部来自 OpenAPI 生成，金额仅格式化展示（穿透抽屉内 AmountText）。
+ * 导入数据查看页（P3-W4-09 / issue #13；P5-07 统一交互 N5）：批次列表（接收侧）与目标记录列表
+ * （目标侧）双区，各自接入 ListToolbar（查询/重置）+ DayRangePicker（默认整月、≤31 天），
+ * 筛选条件全部进 URL search params（刷新/分享可还原；本页双区各持独立日期与分页参数，故沿用
+ * 既有 URL 键而非 useUrlQueryState 单日期/单分页口径）；批次行点击查看详情（行级状态、
+ * 结构化 errorDetails、traceId）；目标行点击开穿透抽屉（来源行原始报文、line_values、
+ * source_record_key、来源哈希、source_version、数据规则版本、处理历史时间线）。
+ * 类型全部来自 OpenAPI 生成，金额仅格式化展示（穿透抽屉内 AmountText）。
  */
 function IngestionImportViewPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -226,19 +211,29 @@ function IngestionImportViewPage() {
 
   const applyTargetParams = applyBatchParams;
 
-  const handleBatchSearch = (values: BatchFilterValues) => {
-    const range = values.receivedRange;
-    const from = range?.[0]?.format(DATE_FORMAT) ?? receivedFrom;
-    const to = range?.[1]?.format(DATE_FORMAT) ?? receivedTo;
-    const err = validateDateRange(from, to);
-    if (err) {
-      return;
-    }
+  // 筛选草稿态：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）；URL 条件变化（重置等）时同步
+  const [draftBIface, setDraftBIface] = useState(bIface);
+  const [draftBStatus, setDraftBStatus] = useState(bStatus);
+  useEffect(() => {
+    setDraftBIface(bIface);
+    setDraftBStatus(bStatus);
+  }, [bIface, bStatus]);
+
+  const [draftTType, setDraftTType] = useState(tType);
+  const [draftTStatus, setDraftTStatus] = useState(tStatus);
+  const [draftTBizNo, setDraftTBizNo] = useState(tBizNo);
+  const [draftTKey, setDraftTKey] = useState(tKey);
+  useEffect(() => {
+    setDraftTType(tType);
+    setDraftTStatus(tStatus);
+    setDraftTBizNo(tBizNo);
+    setDraftTKey(tKey);
+  }, [tType, tStatus, tBizNo, tKey]);
+
+  const handleBatchSearch = () => {
     applyBatchParams({
-      [KEY_B_IFACE]: values.interfaceCode?.trim() || null,
-      [KEY_B_STATUS]: values.status || null,
-      [KEY_RECEIVED_FROM]: from,
-      [KEY_RECEIVED_TO]: to,
+      [KEY_B_IFACE]: draftBIface.trim() || null,
+      [KEY_B_STATUS]: draftBStatus || null,
       [KEY_B_PAGE]: null,
     });
   };
@@ -253,21 +248,12 @@ function IngestionImportViewPage() {
     });
   };
 
-  const handleTargetSearch = (values: TargetFilterValues) => {
-    const range = values.accountingRange;
-    const from = range?.[0]?.format(DATE_FORMAT) ?? accountingFrom;
-    const to = range?.[1]?.format(DATE_FORMAT) ?? accountingTo;
-    const err = validateDateRange(from, to);
-    if (err) {
-      return;
-    }
+  const handleTargetSearch = () => {
     applyTargetParams({
-      [KEY_T_TYPE]: values.targetType || null,
-      [KEY_T_STATUS]: values.accountingStatus || null,
-      [KEY_T_BIZ_NO]: values.bizNo?.trim() || null,
-      [KEY_T_KEY]: values.sourceRecordKey?.trim() || null,
-      [KEY_ACCOUNTING_FROM]: from,
-      [KEY_ACCOUNTING_TO]: to,
+      [KEY_T_TYPE]: draftTType || null,
+      [KEY_T_STATUS]: draftTStatus || null,
+      [KEY_T_BIZ_NO]: draftTBizNo.trim() || null,
+      [KEY_T_KEY]: draftTKey.trim() || null,
       [KEY_T_PAGE]: null,
     });
   };
@@ -361,64 +347,42 @@ function IngestionImportViewPage() {
 
       {/* 上半区：批次列表（接收侧） */}
       <Typography.Title level={5}>接收批次</Typography.Title>
-      <Form<BatchFilterValues>
-        layout="inline"
-        onFinish={handleBatchSearch}
-        initialValues={{
-          interfaceCode: bIface,
-          status: bStatus || undefined,
-          receivedRange: [dayjs(receivedFrom, DATE_FORMAT), dayjs(receivedTo, DATE_FORMAT)],
-        }}
-        style={{ rowGap: 8, marginBottom: 16 }}
-      >
-        <Form.Item label="接口" name="interfaceCode">
-          <Select
-            placeholder="全部接口"
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            style={{ width: 200 }}
-            options={(interfacesQuery.data?.list ?? []).map((item) => ({
-              value: item.code ?? '',
-              label: `${item.code ?? ''} ${item.name ?? ''}`,
-            }))}
-            loading={interfacesQuery.isLoading}
-          />
-        </Form.Item>
-        <Form.Item label="批次状态" name="status">
-          <Select placeholder="全部状态" allowClear style={{ width: 140 }} options={BATCH_STATUS_OPTIONS} />
-        </Form.Item>
-        <Form.Item
-          label="接收日期"
-          name="receivedRange"
-          rules={[
-            {
-              validator: (_, value: [Dayjs, Dayjs] | undefined) => {
-                if (!value || value.length !== 2) return Promise.resolve();
-                const err = validateDateRange(value[0].format(DATE_FORMAT), value[1].format(DATE_FORMAT));
-                return err ? Promise.reject(new Error(err)) : Promise.resolve();
-              },
-            },
-          ]}
-        >
-          <DatePicker.RangePicker format={DATE_FORMAT} allowClear={false} />
-        </Form.Item>
-        <Form.Item>
-          <Space>
-            <Button type="primary" htmlType="submit" loading={batchesQuery.isFetching} aria-label="查询批次">
-              查询
-            </Button>
-            <Button
-              htmlType="button"
-              onClick={handleBatchReset}
-              disabled={batchesQuery.isFetching}
-              aria-label="重置批次"
-            >
-              重置
-            </Button>
-          </Space>
-        </Form.Item>
-      </Form>
+      <ListToolbar onSearch={handleBatchSearch} onReset={handleBatchReset} loading={batchesQuery.isFetching}>
+        <Select
+          aria-label="接口"
+          placeholder="全部接口"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          style={{ width: 200 }}
+          value={draftBIface || undefined}
+          onChange={(value) => setDraftBIface(value ?? '')}
+          options={(interfacesQuery.data?.list ?? []).map((item) => ({
+            value: item.code ?? '',
+            label: `${item.code ?? ''} ${item.name ?? ''}`,
+          }))}
+          loading={interfacesQuery.isLoading}
+        />
+        <Select
+          aria-label="批次状态"
+          placeholder="全部状态"
+          allowClear
+          style={{ width: 140 }}
+          value={draftBStatus || undefined}
+          onChange={(value) => setDraftBStatus(value ?? '')}
+          options={BATCH_STATUS_OPTIONS}
+        />
+        <DayRangePicker
+          value={[receivedFrom, receivedTo]}
+          onChange={([from, to]) =>
+            applyBatchParams({
+              [KEY_RECEIVED_FROM]: from,
+              [KEY_RECEIVED_TO]: to,
+              [KEY_B_PAGE]: null,
+            })
+          }
+        />
+      </ListToolbar>
       <Table<BatchSummaryRow>
         size="small"
         rowKey={(row) => row.batchId ?? ''}
@@ -443,61 +407,52 @@ function IngestionImportViewPage() {
       <Typography.Title level={5} style={{ marginTop: 32 }}>
         目标记录
       </Typography.Title>
-      <Form<TargetFilterValues>
-        layout="inline"
-        onFinish={handleTargetSearch}
-        initialValues={{
-          targetType: tType || undefined,
-          accountingStatus: tStatus || undefined,
-          bizNo: tBizNo,
-          sourceRecordKey: tKey,
-          accountingRange: [dayjs(accountingFrom, DATE_FORMAT), dayjs(accountingTo, DATE_FORMAT)],
-        }}
-        style={{ rowGap: 8, marginBottom: 16 }}
-      >
-        <Form.Item label="目标类型" name="targetType">
-          <Select placeholder="全部类型" allowClear style={{ width: 180 }} options={TARGET_TYPE_OPTIONS} />
-        </Form.Item>
-        <Form.Item label="入账状态" name="accountingStatus">
-          <Select placeholder="全部状态" allowClear style={{ width: 140 }} options={TARGET_STATUS_OPTIONS} />
-        </Form.Item>
-        <Form.Item label="业务单号" name="bizNo">
-          <Input placeholder="精确匹配" allowClear style={{ width: 180 }} />
-        </Form.Item>
-        <Form.Item label="业务唯一键" name="sourceRecordKey">
-          <Input placeholder="精确匹配" allowClear style={{ width: 220 }} />
-        </Form.Item>
-        <Form.Item
-          label="会计日期"
-          name="accountingRange"
-          rules={[
-            {
-              validator: (_, value: [Dayjs, Dayjs] | undefined) => {
-                if (!value || value.length !== 2) return Promise.resolve();
-                const err = validateDateRange(value[0].format(DATE_FORMAT), value[1].format(DATE_FORMAT));
-                return err ? Promise.reject(new Error(err)) : Promise.resolve();
-              },
-            },
-          ]}
-        >
-          <DatePicker.RangePicker format={DATE_FORMAT} allowClear={false} />
-        </Form.Item>
-        <Form.Item>
-          <Space>
-            <Button type="primary" htmlType="submit" loading={targetRecordsQuery.isFetching} aria-label="查询目标记录">
-              查询
-            </Button>
-            <Button
-              htmlType="button"
-              onClick={handleTargetReset}
-              disabled={targetRecordsQuery.isFetching}
-              aria-label="重置目标记录"
-            >
-              重置
-            </Button>
-          </Space>
-        </Form.Item>
-      </Form>
+      <ListToolbar onSearch={handleTargetSearch} onReset={handleTargetReset} loading={targetRecordsQuery.isFetching}>
+        <Select
+          aria-label="目标类型"
+          placeholder="全部类型"
+          allowClear
+          style={{ width: 180 }}
+          value={draftTType || undefined}
+          onChange={(value) => setDraftTType(value ?? '')}
+          options={TARGET_TYPE_OPTIONS}
+        />
+        <Select
+          aria-label="入账状态"
+          placeholder="全部状态"
+          allowClear
+          style={{ width: 140 }}
+          value={draftTStatus || undefined}
+          onChange={(value) => setDraftTStatus(value ?? '')}
+          options={TARGET_STATUS_OPTIONS}
+        />
+        <Input
+          aria-label="业务单号"
+          placeholder="精确匹配"
+          allowClear
+          style={{ width: 180 }}
+          value={draftTBizNo}
+          onChange={(e) => setDraftTBizNo(e.target.value)}
+        />
+        <Input
+          aria-label="业务唯一键"
+          placeholder="精确匹配"
+          allowClear
+          style={{ width: 220 }}
+          value={draftTKey}
+          onChange={(e) => setDraftTKey(e.target.value)}
+        />
+        <DayRangePicker
+          value={[accountingFrom, accountingTo]}
+          onChange={([from, to]) =>
+            applyTargetParams({
+              [KEY_ACCOUNTING_FROM]: from,
+              [KEY_ACCOUNTING_TO]: to,
+              [KEY_T_PAGE]: null,
+            })
+          }
+        />
+      </ListToolbar>
       <Table<TargetRecordRow>
         size="small"
         rowKey={(row) => row.id ?? ''}
