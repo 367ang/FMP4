@@ -19,7 +19,7 @@ import java.time.OffsetDateTime;
 public record AccountingBatchDetailResponse(
         @Schema(description = "批次 ID（batch_job 主键，1:1）", example = "101")
         Long batchId,
-        @Schema(description = "任务类型（本表批次均为账务生成）", example = "ACCOUNTING_GENERATION")
+        @Schema(description = "任务类型（据实返回：本表承载账务生成与执行回滚两类批次）", example = "ACCOUNTING_GENERATION")
         String jobType,
         @Schema(description = "会计事件", example = "1")
         Long accountingEventId,
@@ -40,7 +40,7 @@ public record AccountingBatchDetailResponse(
 
     public static AccountingBatchDetailResponse from(AccountingBatch batch) {
         return new AccountingBatchDetailResponse(
-                batch.batchId(), AccountingBatchService.JOB_TYPE, batch.accountingEventId(),
+                batch.batchId(), batch.batchKind(), batch.accountingEventId(),
                 batch.accountingDateFrom(), batch.accountingDateTo(), batch.releaseId(),
                 batch.requestId(), batch.createdBy(), batch.createdAt(), batch.dateWindow());
     }

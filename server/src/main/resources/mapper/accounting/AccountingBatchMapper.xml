@@ -7,6 +7,7 @@
     <resultMap id="accountingBatchMap" type="com.fmp.accounting.accounting.domain.AccountingBatch">
         <constructor>
             <idArg column="batch_id" javaType="java.lang.Long"/>
+            <arg column="batch_kind" javaType="java.lang.String"/>
             <arg column="release_id" javaType="java.lang.Long"/>
             <arg column="source_release_id" javaType="java.lang.Long"/>
             <arg column="accounting_event_id" javaType="java.lang.Long"/>
@@ -19,26 +20,29 @@
         </constructor>
     </resultMap>
 
+    <sql id="columns">
+        batch_id, batch_kind, release_id, source_release_id, accounting_event_id, accounting_date_from,
+        accounting_date_to, request_id, created_by, created_at, date_window
+    </sql>
+
     <select id="selectByRequestId" resultMap="accountingBatchMap">
-        SELECT batch_id, release_id, source_release_id, accounting_event_id, accounting_date_from,
-               accounting_date_to, request_id, created_by, created_at, date_window
+        SELECT <include refid="columns"/>
         FROM accounting_batch
         WHERE request_id = #{requestId}
     </select>
 
     <select id="selectByBatchId" resultMap="accountingBatchMap">
-        SELECT batch_id, release_id, source_release_id, accounting_event_id, accounting_date_from,
-               accounting_date_to, request_id, created_by, created_at, date_window
+        SELECT <include refid="columns"/>
         FROM accounting_batch
         WHERE batch_id = #{batchId}
     </select>
 
     <insert id="insert" parameterType="com.fmp.accounting.accounting.domain.AccountingBatch">
         INSERT INTO accounting_batch (
-            batch_id, release_id, source_release_id, accounting_event_id, accounting_date_from,
+            batch_id, batch_kind, release_id, source_release_id, accounting_event_id, accounting_date_from,
             accounting_date_to, request_id, created_by, date_window
         ) VALUES (
-            #{batchId}, #{releaseId}, #{sourceReleaseId}, #{accountingEventId}, #{accountingDateFrom},
+            #{batchId}, #{batchKind}, #{releaseId}, #{sourceReleaseId}, #{accountingEventId}, #{accountingDateFrom},
             #{accountingDateTo}, #{requestId}, #{createdBy}, #{dateWindow}
         )
     </insert>

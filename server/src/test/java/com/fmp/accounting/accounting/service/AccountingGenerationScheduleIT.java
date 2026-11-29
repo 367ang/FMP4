@@ -1,6 +1,7 @@
 package com.fmp.accounting.accounting.service;
 
 import com.fmp.accounting.accounting.api.AccountingBatchCreateRequest;
+import com.fmp.accounting.accounting.api.RollbackRequest;
 import com.fmp.accounting.job.api.ScheduledJobCreateRequest;
 import com.fmp.accounting.job.api.ScheduledJobResponse;
 import com.fmp.accounting.job.domain.BatchStatus;
@@ -55,6 +56,8 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
     private JdbcTemplate jdbc;
     @Autowired
     private AccountingBatchService batchService;
+    @Autowired
+    private RollbackService rollbackService;
     @Autowired
     private ScheduledJobService scheduledJobService;
     @Autowired
@@ -207,12 +210,18 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
                 """, code, code);
     }
 
-    /** 创建相对窗口计划任务并立即触发（run-now 与调度到期共用 JobScheduler.createBatchFor）→ tick 同步处理 */
-    private long runScheduledWindowBatch(String window) {
+    /** 创建相对窗口计划任务并立即触发（run-now 与调度到期共用 JobScheduler.createBatchFor）→ tick 同步处理。
+     *  createdAtOverride 非空时把批次行的 created_at 调整为该时刻（模拟深夜建批、次日凌晨认领），
+     *  验证窗口以批次创建时刻为基准解析（ADR-0009）。 */
+    private long runScheduledWindowBatch(String window, java.time.OffsetDateTime createdAtOverride) {
         ScheduledJobResponse job = scheduledJobService.create(new ScheduledJobCreateRequest(
                 "daily-it-" + uuid(), AccountingBatchService.JOB_TYPE, "0 0 1 * * *",
                 "{\"dateWindow\":\"" + window + "\",\"eventId\":" + FORWARD_EVENT_ID + "}", true));
         long batchId = scheduledJobService.runNow(job.id());
+        if (createdAtOverride != null) {
+            jdbc.update("UPDATE batch_job SET created_at = ? WHERE id = ?",
+                    java.sql.Timestamp.from(createdAtOverride.toInstant()), batchId);
+        }
         batchWorker.tick();
         return batchId;
     }
@@ -239,7 +248,7 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
     @Test
     void 当日窗口_触发后解析绝对日期并固定最新冻结版本() {
         seedFixture(LocalDate.now());
-        long batchId = runScheduledWindowBatch("TODAY");
+        long batchId = runScheduledWindowBatch("TODAY", null);
 
         // 批次执行成功（选数按解析出的当日窗口命中目标记录并落账）
         assertThat(batchJobService.getById(batchId).getStatus()).isEqualTo(BatchStatus.SUCCEEDED);
@@ -262,7 +271,7 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
     @Test
     void 昨日窗口_解析为昨天() {
         seedFixture(LocalDate.now().minusDays(1));
-        long batchId = runScheduledWindowBatch("YESTERDAY");
+        long batchId = runScheduledWindowBatch("YESTERDAY", null);
 
         assertThat(batchJobService.getById(batchId).getStatus()).isEqualTo(BatchStatus.SUCCEEDED);
         Map<String, Object> row = batchRow(batchId);
@@ -271,18 +280,33 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
         assertThat(row.get("date_window")).isEqualTo("YESTERDAY");
     }
 
+    @Test
+    void 窗口以批次创建时刻为基准解析_深夜建批次日认领导期正确() {
+        // 模拟「23:59 建批、00:00 认领」：批次 created_at 调为昨天 23:59，TODAY 须解析为那天而非认领日
+        seedFixture(LocalDate.now().minusDays(1));
+        java.time.OffsetDateTime createdAt = LocalDate.now().minusDays(1).atTime(23, 59)
+                .atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime();
+        long batchId = runScheduledWindowBatch("TODAY", createdAt);
+
+        assertThat(batchJobService.getById(batchId).getStatus()).isEqualTo(BatchStatus.SUCCEEDED);
+        Map<String, Object> row = batchRow(batchId);
+        assertThat(row.get("accounting_date_from")).isEqualTo(java.sql.Date.valueOf(LocalDate.now().minusDays(1)));
+        assertThat(row.get("accounting_date_to")).isEqualTo(java.sql.Date.valueOf(LocalDate.now().minusDays(1)));
+        assertThat(row.get("date_window")).isEqualTo("TODAY");
+    }
+
     // ===== (b) 重新冻结新版本：下一次计划运行用新版本，首次批次行不变 =====
 
     @Test
     void 重新冻结新版本_下一次运行用新版本_首次批次行不变() {
         seedFixture(LocalDate.now());
-        long firstBatch = runScheduledWindowBatch("TODAY");
+        long firstBatch = runScheduledWindowBatch("TODAY", null);
         long v1 = (long) batchRow(firstBatch).get("release_id");
 
         // 重新冻结新版本（夹具每次调用即 version_no + 1）→ 下一次计划运行使用新版本
         long v2 = forwardEventRelease();
         assertThat(v2).isNotEqualTo(v1);
-        long secondBatch = runScheduledWindowBatch("TODAY");
+        long secondBatch = runScheduledWindowBatch("TODAY", null);
 
         assertThat(batchJobService.getById(secondBatch).getStatus()).isEqualTo(BatchStatus.SUCCEEDED);
         assertThat((long) batchRow(secondBatch).get("release_id")).isEqualTo(v2);
@@ -295,7 +319,7 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
     @Test
     void 重跑沿用原版本() {
         seedFixture(LocalDate.now());
-        long batchId = runScheduledWindowBatch("TODAY");
+        long batchId = runScheduledWindowBatch("TODAY", null);
         long v1 = (long) batchRow(batchId).get("release_id");
 
         // 模拟中断后重跑：期间规则重新冻结了新版本
@@ -361,7 +385,7 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
     @Test
     void 批次详情端点_返回固化字段与日期窗口() throws Exception {
         seedFixture(LocalDate.now());
-        long batchId = runScheduledWindowBatch("TODAY");
+        long batchId = runScheduledWindowBatch("TODAY", null);
 
         mockMvc.perform(get("/api/v1/accounting-batches/" + batchId))
                 .andExpect(status().isOk())
@@ -392,6 +416,22 @@ class AccountingGenerationScheduleIT extends AbstractPostingIT {
         mockMvc.perform(get("/api/v1/accounting-batches/999999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ACC_ACCOUNTING_BATCH_NOT_FOUND"));
+    }
+
+    /** 回滚批同样写 accounting_batch：详情端点据实返回真实任务类型（batch_kind），无日期窗口 */
+    @Test
+    void 批次详情端点_回滚批返回真实任务类型() throws Exception {
+        sourceRelease();
+        forwardEventRelease();
+        long batchId = rollbackService.create(new RollbackRequest(
+                "ERROR", FORWARD_EVENT_ID, LocalDate.of(2099, 12, 1), LocalDate.of(2099, 12, 31),
+                null, "rollback-" + uuid(), OPERATOR)).batchId();
+
+        mockMvc.perform(get("/api/v1/accounting-batches/" + batchId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jobType").value("ACCOUNTING_ROLLBACK"))
+                .andExpect(jsonPath("$.dateWindow").doesNotExist())
+                .andExpect(jsonPath("$.accountingEventId").value((int) FORWARD_EVENT_ID));
     }
 
     /** 当前库中该事件的最新冻结版本 release_id（version_no 倒序） */

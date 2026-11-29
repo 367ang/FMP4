@@ -11,11 +11,13 @@ import java.time.OffsetDateTime;
  *
  * <p>{@code sourceReleaseId} 为批次固定的来源快照（选数筛选条件）：手动批为创建请求显式版本，
  * 窗口批（工单 11 / ADR-0009）为 prepare 解析出的当时最新来源快照。{@code dateWindow} 为相对
- * 日期窗口（TODAY/YESTERDAY）：窗口批在批次创建（prepare）时解析为绝对日期并固定当时最新
- * 冻结版本后，把窗口原样留痕于本列；手动批为 null。
+ * 日期窗口（TODAY/YESTERDAY）：窗口批在 prepare 以批次创建时刻为基准解析并固化后，把窗口
+ * 原样留痕于本列；手动批为 null。{@code batchKind} 为批次业务类型（本表承载账务生成与
+ * 执行回滚两类，详情端点据实返回）。
  */
 public record AccountingBatch(
         Long batchId,
+        String batchKind,
         Long releaseId,
         Long sourceReleaseId,
         Long accountingEventId,

@@ -49,7 +49,7 @@ public class AccountingBatchService {
                 Boolean.TRUE.equals(request.reversal()), null);
         long batchId = batchLauncher.launch(JOB_TYPE, params.toJson(), null);
 
-        var batch = new AccountingBatch(batchId, request.accountingEventReleaseId(),
+        var batch = new AccountingBatch(batchId, JOB_TYPE, request.accountingEventReleaseId(),
                 request.eventSourceReleaseId(), request.eventId(),
                 request.accountingDateFrom(), request.accountingDateTo(),
                 request.requestId(), request.createdBy(), null, null);

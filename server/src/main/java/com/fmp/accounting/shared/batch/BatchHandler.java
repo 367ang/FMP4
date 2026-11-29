@@ -26,10 +26,11 @@ public interface BatchHandler {
     /**
      * 批次开始处理前的准备钩子（如写业务扩展批次行）。极简实现可为空操作。
      *
-     * @param batchId batch_job 主键（业务模块不得读写该表，仅作关联标识）
+     * @param context 批次上下文（batchId、批次创建时刻、来源计划任务；业务模块不得读 batch_job，
+     *                相对日期窗口等以批次创建时刻为基准的解析经此取得）
      * @param params  批次参数（创建批次时给定，JSON 文本）
      */
-    void prepare(long batchId, String params);
+    void prepare(BatchContext context, String params);
 
     /**
      * 批次参数校验钩子（工单 11）：计划任务创建/更新与批次创建入口在建批前按 jobType 调用，

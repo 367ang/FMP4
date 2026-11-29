@@ -19,8 +19,8 @@ import java.util.Map;
  *
  * <p>相对日期窗口（工单 11 / ADR-0009）：{@code dateWindow}（TODAY/YESTERDAY）与绝对日期
  * {@code dateFrom}/{@code dateTo} 二选一，窗口批不传 {@code releaseId}——计划任务本身不持有
- * 版本与日期，批次创建（prepare）时一次性解析为绝对日期与当时最新冻结版本并固化进
- * {@code accounting_batch}；本对象仅承载配置形态，运行时一律读扩展行上的固化值。
+ * 版本与日期，prepare 以批次创建时刻为基准解析为绝对日期与当时最新冻结版本，在 worker 首次
+ * 认领时固化进 {@code accounting_batch}；本对象仅承载配置形态，运行时一律读扩展行上的固化值。
  */
 public record BatchParams(
         Long releaseId,

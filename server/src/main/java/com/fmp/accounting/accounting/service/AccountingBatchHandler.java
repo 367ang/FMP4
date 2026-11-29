@@ -6,6 +6,7 @@ import com.fmp.accounting.accounting.domain.ReversalAttributes;
 import com.fmp.accounting.accounting.infra.AccountingBatchMapper;
 import com.fmp.accounting.accounting.infra.ReleaseSnapshotMapper;
 import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.batch.BatchContext;
 import com.fmp.accounting.shared.batch.BatchHandler;
 import com.fmp.accounting.shared.batch.BatchItemResult;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -13,16 +14,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
  * 执行批业务处理器（BatchHandler SPI 实现，P4-06；概要设计 §8.1）。
  *
- * <p>job 模块 worker 认领批次后回调本处理器：prepare 解析相对日期窗口并固定版本
- * （工单 11 / ADR-0009：窗口批在批次创建时刻解析为绝对日期 = 今天或昨天、release_id =
- * 该事件当时最新的冻结版本，同事务写入 {@code accounting_batch}；重跑检测到扩展行已存在即沿用，
- * 版本与日期不变，红线 4）、选数经 {@link EventSelectionService}（冻结快照 + NEW + 日期范围 +
- * keyset）、逐条经 {@link ReversalProcessor}（冲销路径，按事件快照 reverseBaseOriginal 判定）
+ * <p>job 模块 worker 认领批次后回调本处理器：prepare 以批次创建时刻为基准解析相对日期窗口
+ * 并固定版本（工单 11 / ADR-0009：窗口批按 {@code BatchContext.createdAt()} 换算绝对日期、
+ * release_id = 该事件当时最新的冻结版本，在 worker 首次认领时写入 {@code accounting_batch}
+ * 固化；重跑检测到扩展行已存在即沿用，版本与日期不变，红线 4）、选数经
+ * {@link EventSelectionService}（冻结快照 + NEW + 日期范围 + keyset）、
+ * 逐条经 {@link ReversalProcessor}（冲销路径，按事件快照 reverseBaseOriginal 判定）
  * 或 {@link ForwardProcessor}（正向路径：分类匹配/分录取值/落账）。
  *
  * <p>幂等三防线（§6.5/§8.2）：目标记录 NEW+row_version CAS、有效红冲唯一
@@ -95,34 +98,40 @@ public class AccountingBatchHandler implements BatchHandler {
 
     /**
      * 批次准备钩子：手动批（绝对日期 + 显式版本）的扩展行已在创建事务写入，此处空操作；
-     * 窗口批（计划任务，ADR-0009）在此一次性解析并写入扩展行——绝对日期（今天或昨天，服务器
-     * 日期）与该事件当时最新的冻结版本（事件级快照与来源快照各取最新），此后 selectItemKeys/
+     * 窗口批（计划任务，ADR-0009）在此写入扩展行并固化——以批次创建时刻
+     * （{@code context.createdAt()}，经服务器默认时区换算的日期）解析相对窗口为绝对日期，
+     * 并固定该事件当时最新的冻结版本（事件级快照与来源快照各取最新）。此后 selectItemKeys/
      * processItem 只读扩展行上的固化值，重跑沿用同一行 → 版本与日期不变（红线 4）。
      * 事件无冻结版本时抛错，批次以明确错误失败（INTERRUPTED，错误信息可见）。
      */
     @Override
-    public void prepare(long batchId, String params) {
+    public void prepare(BatchContext context, String params) {
         BatchParams configured = BatchParams.fromJson(params);
         if (configured.dateWindow() == null) {
             return;
         }
         // 重跑幂等：扩展行已在首次运行固化，沿用（版本与日期不变）
-        if (accountingBatchMapper.selectByBatchId(batchId).isPresent()) {
+        if (accountingBatchMapper.selectByBatchId(context.batchId()).isPresent()) {
             return;
         }
 
+        // 窗口基准 = 批次创建时刻（服务器默认时区换算的日期），不用运行时 now()：
+        // 避免「23:59 建批、00:00 认领」把 TODAY 解析成第二天导致日生成归错期
+        LocalDate createdDate = context.createdAt().atZoneSameInstant(ZoneId.systemDefault()).toLocalDate();
         LocalDate windowDate = BatchParams.WINDOW_YESTERDAY.equals(configured.dateWindow())
-                ? LocalDate.now().minusDays(1)
-                : LocalDate.now();
-        Long releaseId = latestReleaseId("accounting_event", configured.eventId());
+                ? createdDate.minusDays(1)
+                : createdDate;
+        Long releaseId = releaseSnapshotMapper.selectLatestReleaseId("accounting_event", configured.eventId());
         if (releaseId == null) {
             throw BizException.notFound("ACC_BATCH_EVENT_NOT_FROZEN",
                     "会计事件无冻结版本，无法生成（eventId=" + configured.eventId() + "）");
         }
         Long sourceReleaseId = resolveLatestSourceReleaseId(releaseId);
 
-        var batch = new AccountingBatch(batchId, releaseId, sourceReleaseId, configured.eventId(),
-                windowDate, windowDate, "sched-" + batchId, "system", null, configured.dateWindow());
+        var batch = new AccountingBatch(context.batchId(), AccountingBatchService.JOB_TYPE,
+                releaseId, sourceReleaseId, configured.eventId(),
+                windowDate, windowDate, "sched-" + context.batchId(), "system", null,
+                configured.dateWindow());
         accountingBatchMapper.insert(batch);
     }
 
@@ -167,11 +176,6 @@ public class AccountingBatchHandler implements BatchHandler {
                 .orElse(configured);
     }
 
-    /** 按配置线查最新冻结快照 release_id（版本_no 倒序第一条；红线 4「当时最新」语义与手动批一致）。 */
-    private Long latestReleaseId(String configType, Long configId) {
-        return releaseSnapshotMapper.selectLatestReleaseId(configType, configId);
-    }
-
     /**
      * 解析事件快照 dependency 中的来源引用（eventSource.id），取该来源当时最新的冻结快照
      * （选数筛选条件，红线 4：与事件版本同在批次创建时刻固定）。
@@ -186,7 +190,7 @@ public class AccountingBatchHandler implements BatchHandler {
             if (!source.canConvertToLong()) {
                 throw new IllegalStateException("事件快照 dependency 缺少 eventSource.id（releaseId=" + eventReleaseId + "）");
             }
-            Long sourceReleaseId = latestReleaseId("event_source", source.asLong());
+            Long sourceReleaseId = releaseSnapshotMapper.selectLatestReleaseId("event_source", source.asLong());
             if (sourceReleaseId == null) {
                 throw BizException.notFound("ACC_BATCH_SOURCE_NOT_FROZEN",
                         "事件来源无冻结版本，无法生成（releaseId=" + eventReleaseId + "）");

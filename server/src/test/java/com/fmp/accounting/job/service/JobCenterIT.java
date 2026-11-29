@@ -68,7 +68,7 @@ class JobCenterIT {
         }
 
         @Override
-        public void prepare(long batchId, String params) {
+        public void prepare(com.fmp.accounting.shared.batch.BatchContext context, String params) {
             // 测试 handler 无业务扩展表，空操作
         }
 

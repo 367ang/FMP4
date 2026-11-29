@@ -4,6 +4,7 @@ import com.fmp.accounting.job.domain.BatchItem;
 import com.fmp.accounting.job.domain.BatchItemStatus;
 import com.fmp.accounting.job.domain.BatchJob;
 import com.fmp.accounting.job.domain.BatchStatus;
+import com.fmp.accounting.shared.batch.BatchContext;
 import com.fmp.accounting.shared.batch.BatchHandler;
 import com.fmp.accounting.shared.batch.BatchItemResult;
 import org.slf4j.Logger;
@@ -132,7 +133,9 @@ public class BatchWorker {
         registry.put(batchId, ctx);
         try {
             log.info("批次开始处理, batchId={}, jobType={}, workerId={}", batchId, jobType, workerId);
-            handler.prepare(batchId, job.getParams());
+            // 批次上下文：创建时刻取自 batch_job（业务模块不得读该表），
+            // 相对日期窗口以创建时刻为基准解析（避免 23:59 建批、00:00 认领导致 TODAY 归错期）
+            handler.prepare(new BatchContext(batchId, job.getCreatedAt(), job.getScheduledJobId()), job.getParams());
             List<String> itemKeys = handler.selectItemKeys(batchId, job.getParams());
             boolean anyFailed = false;
             for (String itemKey : itemKeys) {
