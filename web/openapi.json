@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:18009",
+      "url": "http://localhost:18006",
       "description": "Generated server url"
     }
   ],
@@ -131,8 +131,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": {}
+                  "$ref": "#/components/schemas/VoucherDetailResponse"
                 }
               }
             }
@@ -4527,8 +4526,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": {}
+                  "$ref": "#/components/schemas/PageResponseVoucherListResponse"
                 }
               }
             }
@@ -11609,7 +11607,205 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VoucherEntryResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vouchers/{id}/entries/export": {
+      "get": {
+        "tags": [
+          "vouchers"
+        ],
+        "summary": "单张凭证分录导出",
+        "description": "凭证明细抽屉的单张凭证分录导出；列与在线分录明细一致。",
+        "operationId": "exportEntries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingResponseBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vouchers/export": {
+      "get": {
+        "tags": [
+          "vouchers"
+        ],
+        "summary": "凭证列表导出",
+        "description": "与列表同一查询服务、同一筛选条件（跨度最多 31 天）的流式 xlsx 导出；先 COUNT 校验上限，超过 fmp.export.max-rows 返回 422 统一错误体。",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "voucherNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sourceType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entryKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewStatus",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "effectiveStatus",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingResponseBody"
                 }
               }
             }
@@ -13427,8 +13623,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": {}
+                  "$ref": "#/components/schemas/PageResponseEventRecordListResponse"
                 }
               }
             }
@@ -13510,8 +13705,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": {}
+                  "$ref": "#/components/schemas/EventRecordDetailResponse"
                 }
               }
             }
@@ -13593,7 +13787,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/EventSourceLineResponse"
                 }
               }
             }
@@ -13675,7 +13869,117 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventAttemptResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounting-events/{eventId}/records/export": {
+      "get": {
+        "tags": [
+          "accounting-events"
+        ],
+        "summary": "事件账务列表导出",
+        "description": "与列表同一查询服务、同一筛选条件（跨度最多 31 天）的流式 xlsx 导出；先 COUNT 校验上限，超过 fmp.export.max-rows 返回 422 统一错误体。",
+        "operationId": "export_1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bizNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingResponseBody"
                 }
               }
             }
@@ -20224,6 +20528,311 @@
           }
         }
       },
+      "PageResponseVoucherListResponse": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/VoucherListResponse"
+            }
+          }
+        }
+      },
+      "VoucherListResponse": {
+        "type": "object",
+        "description": "凭证列表行",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "凭证主键",
+            "example": 101
+          },
+          "voucher_no": {
+            "type": "string",
+            "description": "凭证号",
+            "example": "SYS-20990101-0001"
+          },
+          "voucher_family": {
+            "type": "string",
+            "description": "凭证族：SYS/MAN",
+            "example": "SYS"
+          },
+          "accounting_date": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期（yyyy-MM-dd）",
+            "example": "2099-01-15"
+          },
+          "source_type": {
+            "type": "string",
+            "description": "来源类型：SYSTEM/MANUAL",
+            "example": "SYSTEM"
+          },
+          "review_status": {
+            "type": "string",
+            "description": "复核状态：NOT_REQUIRED/PENDING/APPROVED/REJECTED",
+            "example": "NOT_REQUIRED"
+          },
+          "effective_status": {
+            "type": "string",
+            "description": "生效状态：INACTIVE/EFFECTIVE/ROLLED_BACK",
+            "example": "EFFECTIVE"
+          },
+          "reversal_status": {
+            "type": "string",
+            "description": "冲销状态：NONE/REVERSED",
+            "example": "NONE"
+          },
+          "entry_kind": {
+            "type": "string",
+            "description": "凭证种类：NORMAL/REVERSAL",
+            "example": "NORMAL"
+          },
+          "reversal_of_voucher_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "红冲目标凭证 ID（普通凭证为 NULL）"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "摘要"
+          },
+          "batch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "生成批次 ID（手工凭证为 NULL）"
+          }
+        }
+      },
+      "VoucherAttachmentView": {
+        "type": "object",
+        "description": "凭证附件",
+        "properties": {
+          "attachmentId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "附件 ID",
+            "example": 3
+          },
+          "fileName": {
+            "type": "string",
+            "description": "文件名",
+            "example": "发票.pdf"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "字节数",
+            "example": 2048
+          }
+        }
+      },
+      "VoucherDetailResponse": {
+        "type": "object",
+        "description": "凭证明细",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "凭证主键",
+            "example": 101
+          },
+          "voucherNo": {
+            "type": "string",
+            "description": "凭证号",
+            "example": "SYS-20990101-0001"
+          },
+          "voucherFamily": {
+            "type": "string",
+            "description": "凭证族：SYS/MAN",
+            "example": "SYS"
+          },
+          "accountingDate": {
+            "type": "string",
+            "description": "会计日期（yyyy-MM-dd）",
+            "example": "2099-01-15"
+          },
+          "sourceType": {
+            "type": "string",
+            "description": "来源类型：SYSTEM/MANUAL",
+            "example": "SYSTEM"
+          },
+          "reviewStatus": {
+            "type": "string",
+            "description": "复核状态：NOT_REQUIRED/PENDING/APPROVED/REJECTED",
+            "example": "NOT_REQUIRED"
+          },
+          "effectiveStatus": {
+            "type": "string",
+            "description": "生效状态：INACTIVE/EFFECTIVE/ROLLED_BACK",
+            "example": "EFFECTIVE"
+          },
+          "reversalStatus": {
+            "type": "string",
+            "description": "冲销状态：NONE/REVERSED",
+            "example": "NONE"
+          },
+          "entryKind": {
+            "type": "string",
+            "description": "凭证种类：NORMAL/REVERSAL",
+            "example": "NORMAL"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "摘要"
+          },
+          "batchId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "生成批次 ID"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "乐观锁版本号",
+            "example": 0
+          },
+          "originalVoucherId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "冲销穿透：原凭证 ID（冲销凭证才有）"
+          },
+          "originalVoucherNo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "冲销穿透：原凭证号（冲销凭证才有）"
+          },
+          "reversalVoucherNo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "冲销穿透：有效红冲凭证号（原凭证才有）"
+          },
+          "voucherTemplateId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "凭证表 ID（手工凭证）"
+          },
+          "rejectReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "驳回原因（手工凭证）"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "币种（取首条分录）"
+          },
+          "attachments": {
+            "type": "array",
+            "description": "附件列表",
+            "items": {
+              "$ref": "#/components/schemas/VoucherAttachmentView"
+            }
+          }
+        }
+      },
+      "VoucherEntryResponse": {
+        "type": "object",
+        "description": "凭证分录行",
+        "properties": {
+          "lineNo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "行号（从 1 起）",
+            "example": 1
+          },
+          "subjectId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "科目 ID 快照",
+            "example": 12
+          },
+          "subjectCode": {
+            "type": "string",
+            "description": "科目编码快照",
+            "example": "1002"
+          },
+          "subjectName": {
+            "type": "string",
+            "description": "科目名称快照",
+            "example": "银行存款"
+          },
+          "direction": {
+            "type": "string",
+            "description": "借贷方向：DEBIT/CREDIT",
+            "example": "DEBIT"
+          },
+          "amount": {
+            "type": "string",
+            "description": "金额（十进制字符串，红冲行为负）",
+            "example": "100.00"
+          },
+          "currency": {
+            "type": "string",
+            "description": "币种",
+            "example": "CNY"
+          },
+          "attrs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "凭证表动态字段（JSON 字符串，键 = field_code）"
+          }
+        }
+      },
+      "StreamingResponseBody": {},
       "PageResponseVoucherTemplateResponse": {
         "type": "object",
         "description": "通用分页响应",
@@ -21616,6 +22225,216 @@
             "items": {
               "$ref": "#/components/schemas/AccountingEventResponse"
             }
+          }
+        }
+      },
+      "EventRecordListResponse": {
+        "type": "object",
+        "description": "事件账务记录行",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "目标记录主键",
+            "example": 201
+          },
+          "target_type": {
+            "type": "string",
+            "description": "目标类型",
+            "example": "PAY_ORDER"
+          },
+          "biz_no": {
+            "type": "string",
+            "description": "业务单号",
+            "example": "PAY20261101001"
+          },
+          "accounting_date": {
+            "type": "string",
+            "format": "date",
+            "description": "会计日期（yyyy-MM-dd）",
+            "example": "2099-01-15"
+          },
+          "accounting_status": {
+            "type": "string",
+            "description": "账务状态：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED/NO_POSTING",
+            "example": "GENERATED"
+          },
+          "reversal_status": {
+            "type": "string",
+            "description": "冲销状态：NONE/REVERSED",
+            "example": "NONE"
+          },
+          "reversal_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "冲销日期（未冲销为 NULL）"
+          },
+          "remark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "处理说明（完整随行，失败可定位）"
+          },
+          "batch_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "生成批次 ID（未生成为 NULL）"
+          },
+          "source_line_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "来源接口行 ID（无来源为 NULL）"
+          }
+        }
+      },
+      "PageResponseEventRecordListResponse": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/EventRecordListResponse"
+            }
+          }
+        }
+      },
+      "EventAttemptResponse": {
+        "type": "object",
+        "description": "事件处理历史行",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "处理历史主键",
+            "example": 1
+          },
+          "batch_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID",
+            "example": 9
+          },
+          "release_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "规则快照版本 ID",
+            "example": 15
+          },
+          "status": {
+            "type": "string",
+            "description": "处理状态",
+            "example": "SUCCEEDED"
+          },
+          "remark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "处理说明（完整）"
+          },
+          "voucher_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "生成凭证 ID（未生成为 NULL）"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "处理时间（ISO 8601）"
+          }
+        }
+      },
+      "EventRecordDetailResponse": {
+        "type": "object",
+        "description": "事件账务记录详情",
+        "properties": {
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "会计事件 ID",
+            "example": 995001
+          },
+          "record": {
+            "$ref": "#/components/schemas/EventRecordListResponse",
+            "description": "目标记录（snake_case 行键，与列表一致）"
+          },
+          "attempts": {
+            "type": "array",
+            "description": "处理历史（append-only，完整 remark）",
+            "items": {
+              "$ref": "#/components/schemas/EventAttemptResponse"
+            }
+          },
+          "sourceLine": {
+            "type": "null",
+            "$ref": "#/components/schemas/EventSourceLineResponse",
+            "description": "原单穿透接口行（无来源为 null）"
+          }
+        }
+      },
+      "EventSourceLineResponse": {
+        "type": "object",
+        "description": "原单穿透接口行",
+        "properties": {
+          "source_line_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "接口行 ID",
+            "example": 31
+          },
+          "interface_code": {
+            "type": "string",
+            "description": "接口编码",
+            "example": "PAY_ORDER"
+          },
+          "line_no": {
+            "type": "integer",
+            "format": "int32",
+            "description": "接口行行号",
+            "example": 1
+          },
+          "line_biz_no": {
+            "type": "string",
+            "description": "接口行业务单号",
+            "example": "PAY20261101001"
+          },
+          "line_status": {
+            "type": "string",
+            "description": "接口行状态",
+            "example": "SYNCED"
           }
         }
       },

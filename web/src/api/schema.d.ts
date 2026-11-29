@@ -1992,6 +1992,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vouchers/{id}/entries/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 单张凭证分录导出
+         * @description 凭证明细抽屉的单张凭证分录导出；列与在线分录明细一致。
+         */
+        get: operations["exportEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vouchers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 凭证列表导出
+         * @description 与列表同一查询服务、同一筛选条件（跨度最多 31 天）的流式 xlsx 导出；先 COUNT 校验上限，超过 fmp.export.max-rows 返回 422 统一错误体。
+         */
+        get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/value-sets/{id}/references": {
         parameters: {
             query?: never;
@@ -2436,6 +2476,26 @@ export interface paths {
          * @description accounting_attempt 逐条处理历史（append-only，完整 remark 定位失败原因）。
          */
         get: operations["attempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting-events/{eventId}/records/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 事件账务列表导出
+         * @description 与列表同一查询服务、同一筛选条件（跨度最多 31 天）的流式 xlsx 导出；先 COUNT 校验上限，超过 fmp.export.max-rows 返回 422 统一错误体。
+         */
+        get: operations["export_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6724,6 +6784,236 @@ export interface components {
             batchId?: number;
         };
         /** @description 通用分页响应 */
+        PageResponseVoucherListResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["VoucherListResponse"][];
+        };
+        /** @description 凭证列表行 */
+        VoucherListResponse: {
+            /**
+             * Format: int64
+             * @description 凭证主键
+             * @example 101
+             */
+            id?: number;
+            /**
+             * @description 凭证号
+             * @example SYS-20990101-0001
+             */
+            voucher_no?: string;
+            /**
+             * @description 凭证族：SYS/MAN
+             * @example SYS
+             */
+            voucher_family?: string;
+            /**
+             * Format: date
+             * @description 会计日期（yyyy-MM-dd）
+             * @example 2099-01-15
+             */
+            accounting_date?: string;
+            /**
+             * @description 来源类型：SYSTEM/MANUAL
+             * @example SYSTEM
+             */
+            source_type?: string;
+            /**
+             * @description 复核状态：NOT_REQUIRED/PENDING/APPROVED/REJECTED
+             * @example NOT_REQUIRED
+             */
+            review_status?: string;
+            /**
+             * @description 生效状态：INACTIVE/EFFECTIVE/ROLLED_BACK
+             * @example EFFECTIVE
+             */
+            effective_status?: string;
+            /**
+             * @description 冲销状态：NONE/REVERSED
+             * @example NONE
+             */
+            reversal_status?: string;
+            /**
+             * @description 凭证种类：NORMAL/REVERSAL
+             * @example NORMAL
+             */
+            entry_kind?: string;
+            /**
+             * Format: int64
+             * @description 红冲目标凭证 ID（普通凭证为 NULL）
+             */
+            reversal_of_voucher_id?: number | null;
+            /** @description 摘要 */
+            summary?: string | null;
+            /**
+             * Format: int64
+             * @description 生成批次 ID（手工凭证为 NULL）
+             */
+            batch_id?: number | null;
+        };
+        /** @description 凭证附件 */
+        VoucherAttachmentView: {
+            /**
+             * Format: int64
+             * @description 附件 ID
+             * @example 3
+             */
+            attachmentId?: number;
+            /**
+             * @description 文件名
+             * @example 发票.pdf
+             */
+            fileName?: string;
+            /**
+             * Format: int64
+             * @description 字节数
+             * @example 2048
+             */
+            sizeBytes?: number;
+        };
+        /** @description 凭证明细 */
+        VoucherDetailResponse: {
+            /**
+             * Format: int64
+             * @description 凭证主键
+             * @example 101
+             */
+            id?: number;
+            /**
+             * @description 凭证号
+             * @example SYS-20990101-0001
+             */
+            voucherNo?: string;
+            /**
+             * @description 凭证族：SYS/MAN
+             * @example SYS
+             */
+            voucherFamily?: string;
+            /**
+             * @description 会计日期（yyyy-MM-dd）
+             * @example 2099-01-15
+             */
+            accountingDate?: string;
+            /**
+             * @description 来源类型：SYSTEM/MANUAL
+             * @example SYSTEM
+             */
+            sourceType?: string;
+            /**
+             * @description 复核状态：NOT_REQUIRED/PENDING/APPROVED/REJECTED
+             * @example NOT_REQUIRED
+             */
+            reviewStatus?: string;
+            /**
+             * @description 生效状态：INACTIVE/EFFECTIVE/ROLLED_BACK
+             * @example EFFECTIVE
+             */
+            effectiveStatus?: string;
+            /**
+             * @description 冲销状态：NONE/REVERSED
+             * @example NONE
+             */
+            reversalStatus?: string;
+            /**
+             * @description 凭证种类：NORMAL/REVERSAL
+             * @example NORMAL
+             */
+            entryKind?: string;
+            /** @description 摘要 */
+            summary?: string | null;
+            /**
+             * Format: int64
+             * @description 生成批次 ID
+             */
+            batchId?: number | null;
+            /**
+             * Format: int64
+             * @description 乐观锁版本号
+             * @example 0
+             */
+            rowVersion?: number;
+            /**
+             * Format: int64
+             * @description 冲销穿透：原凭证 ID（冲销凭证才有）
+             */
+            originalVoucherId?: number | null;
+            /** @description 冲销穿透：原凭证号（冲销凭证才有） */
+            originalVoucherNo?: string | null;
+            /** @description 冲销穿透：有效红冲凭证号（原凭证才有） */
+            reversalVoucherNo?: string | null;
+            /**
+             * Format: int64
+             * @description 凭证表 ID（手工凭证）
+             */
+            voucherTemplateId?: number | null;
+            /** @description 驳回原因（手工凭证） */
+            rejectReason?: string | null;
+            /** @description 币种（取首条分录） */
+            currency?: string | null;
+            /** @description 附件列表 */
+            attachments?: components["schemas"]["VoucherAttachmentView"][];
+        };
+        /** @description 凭证分录行 */
+        VoucherEntryResponse: {
+            /**
+             * Format: int32
+             * @description 行号（从 1 起）
+             * @example 1
+             */
+            lineNo?: number;
+            /**
+             * Format: int64
+             * @description 科目 ID 快照
+             * @example 12
+             */
+            subjectId?: number;
+            /**
+             * @description 科目编码快照
+             * @example 1002
+             */
+            subjectCode?: string;
+            /**
+             * @description 科目名称快照
+             * @example 银行存款
+             */
+            subjectName?: string;
+            /**
+             * @description 借贷方向：DEBIT/CREDIT
+             * @example DEBIT
+             */
+            direction?: string;
+            /**
+             * @description 金额（十进制字符串，红冲行为负）
+             * @example 100.00
+             */
+            amount?: string;
+            /**
+             * @description 币种
+             * @example CNY
+             */
+            currency?: string;
+            /** @description 凭证表动态字段（JSON 字符串，键 = field_code） */
+            attrs?: string | null;
+        };
+        StreamingResponseBody: unknown;
+        /** @description 通用分页响应 */
         PageResponseVoucherTemplateResponse: {
             /**
              * Format: int64
@@ -7769,6 +8059,164 @@ export interface components {
             /** @description 当前页数据列表 */
             list?: components["schemas"]["AccountingEventResponse"][];
         };
+        /** @description 事件账务记录行 */
+        EventRecordListResponse: {
+            /**
+             * Format: int64
+             * @description 目标记录主键
+             * @example 201
+             */
+            id?: number;
+            /**
+             * @description 目标类型
+             * @example PAY_ORDER
+             */
+            target_type?: string;
+            /**
+             * @description 业务单号
+             * @example PAY20261101001
+             */
+            biz_no?: string;
+            /**
+             * Format: date
+             * @description 会计日期（yyyy-MM-dd）
+             * @example 2099-01-15
+             */
+            accounting_date?: string;
+            /**
+             * @description 账务状态：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED/NO_POSTING
+             * @example GENERATED
+             */
+            accounting_status?: string;
+            /**
+             * @description 冲销状态：NONE/REVERSED
+             * @example NONE
+             */
+            reversal_status?: string;
+            /**
+             * Format: date
+             * @description 冲销日期（未冲销为 NULL）
+             */
+            reversal_date?: string | null;
+            /** @description 处理说明（完整随行，失败可定位） */
+            remark?: string | null;
+            /**
+             * Format: int64
+             * @description 生成批次 ID（未生成为 NULL）
+             */
+            batch_id?: number | null;
+            /**
+             * Format: int64
+             * @description 来源接口行 ID（无来源为 NULL）
+             */
+            source_line_id?: number | null;
+        };
+        /** @description 通用分页响应 */
+        PageResponseEventRecordListResponse: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["EventRecordListResponse"][];
+        };
+        /** @description 事件处理历史行 */
+        EventAttemptResponse: {
+            /**
+             * Format: int64
+             * @description 处理历史主键
+             * @example 1
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 批次 ID
+             * @example 9
+             */
+            batch_id?: number;
+            /**
+             * Format: int64
+             * @description 规则快照版本 ID
+             * @example 15
+             */
+            release_id?: number;
+            /**
+             * @description 处理状态
+             * @example SUCCEEDED
+             */
+            status?: string;
+            /** @description 处理说明（完整） */
+            remark?: string | null;
+            /**
+             * Format: int64
+             * @description 生成凭证 ID（未生成为 NULL）
+             */
+            voucher_id?: number | null;
+            /**
+             * Format: date-time
+             * @description 处理时间（ISO 8601）
+             */
+            created_at?: string;
+        };
+        /** @description 事件账务记录详情 */
+        EventRecordDetailResponse: {
+            /**
+             * Format: int64
+             * @description 会计事件 ID
+             * @example 995001
+             */
+            eventId?: number;
+            /** @description 目标记录（snake_case 行键，与列表一致） */
+            record?: components["schemas"]["EventRecordListResponse"];
+            /** @description 处理历史（append-only，完整 remark） */
+            attempts?: components["schemas"]["EventAttemptResponse"][];
+            /** @description 原单穿透接口行（无来源为 null） */
+            sourceLine?: components["schemas"]["EventSourceLineResponse"];
+        };
+        /** @description 原单穿透接口行 */
+        EventSourceLineResponse: {
+            /**
+             * Format: int64
+             * @description 接口行 ID
+             * @example 31
+             */
+            source_line_id?: number;
+            /**
+             * @description 接口编码
+             * @example PAY_ORDER
+             */
+            interface_code?: string;
+            /**
+             * Format: int32
+             * @description 接口行行号
+             * @example 1
+             */
+            line_no?: number;
+            /**
+             * @description 接口行业务单号
+             * @example PAY20261101001
+             */
+            line_biz_no?: string;
+            /**
+             * @description 接口行状态
+             * @example SYNCED
+             */
+            line_status?: string;
+        };
         ViewColumn: {
             columnName?: string;
             dataType?: string;
@@ -7844,9 +8292,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["VoucherDetailResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -11350,9 +11796,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PageResponseVoucherListResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -16872,7 +17316,129 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["VoucherEntryResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exportEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamingResponseBody"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query?: {
+                voucherNo?: string;
+                dateFrom?: string;
+                dateTo?: string;
+                sourceType?: string;
+                entryKind?: string;
+                reviewStatus?: string;
+                effectiveStatus?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamingResponseBody"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -18191,9 +18757,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PageResponseEventRecordListResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -18252,9 +18816,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EventRecordDetailResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -18313,7 +18875,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["EventSourceLineResponse"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -18372,7 +18934,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["EventAttemptResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_1: {
+        parameters: {
+            query?: {
+                dateFrom?: string;
+                dateTo?: string;
+                status?: string;
+                bizNo?: string;
+            };
+            header?: never;
+            path: {
+                eventId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamingResponseBody"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
