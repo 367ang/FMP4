@@ -113,6 +113,10 @@
       "description": "数据配置 · 接口定义"
     },
     {
+      "name": "period-close-checks",
+      "description": "查询报表 · 关账检查"
+    },
+    {
       "name": "accounting-events",
       "description": "会计配置 · 会计事件"
     }
@@ -6383,6 +6387,189 @@
         }
       }
     },
+    "/api/v1/period-close-checks": {
+      "get": {
+        "tags": [
+          "period-close-checks"
+        ],
+        "summary": "关账检查历史运行列表",
+        "description": "期间范围（periodFrom/periodTo，yyyy-MM）+ 状态筛选 + 服务端分页：两端均缺省时默认当月（照任务中心当月口径）；只给一端与另一端同月；跨度最多 1 个自然月（≤31 天口径的自然月映射），超宽 400（REPORT_RANGE_TOO_WIDE）、颠倒 400（REPORT_RANGE_REVERSED）；按发起时间倒序。",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "periodFrom",
+            "in": "query",
+            "description": "检查期间起 yyyy-MM（缺省当月）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2099-01"
+          },
+          {
+            "name": "periodTo",
+            "in": "query",
+            "description": "检查期间止 yyyy-MM（缺省当月）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2099-01"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "运行状态过滤（可选）：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponsePeriodCloseCheckRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "period-close-checks"
+        ],
+        "summary": "发起关账检查",
+        "description": "对指定自然月发起六类检查（异步批次，202 + {id, batchId}）：经 shared BatchLauncher 创建批次、同事务写检查运行行（batch_id 1:1），执行由 job worker 认领，六类检查逐类一个批次项（每类一个事务，失败隔离、重跑只补未完成类）。requestId 幂等：重复提交原样返回已有运行（202，不新建、不产生重复快照）；同一期间允许多次检查（不传 requestId 或传新 requestId，每次产生新运行与新快照）。period 非法返回 400（REPORT_PERIOD_INVALID）。批次状态经 GET /api/v1/batch-jobs/{batchId} 轮询；完成后 GET /{id} 看检查结果（CHECK_PASSED / HAS_EXCEPTIONS）。",
+        "operationId": "create_4",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodCloseCheckCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodCloseCheckCreatedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mappings": {
       "get": {
         "tags": [
@@ -6503,7 +6690,7 @@
         ],
         "summary": "创建映射定义",
         "description": "status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。",
-        "operationId": "create_4",
+        "operationId": "create_5",
         "requestBody": {
           "content": {
             "application/json": {
@@ -6924,7 +7111,7 @@
         ],
         "summary": "创建接口",
         "description": "status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；code 全局唯一，冲突返回 409。",
-        "operationId": "create_5",
+        "operationId": "create_6",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7814,7 +8001,7 @@
         ],
         "summary": "创建条件组",
         "description": "logic 缺省 AND（AND/OR）；status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。",
-        "operationId": "create_6",
+        "operationId": "create_7",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8160,7 +8347,7 @@
         ],
         "summary": "创建事件来源",
         "description": "一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验与 EXPLAIN（安全框架 8 项）；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。",
-        "operationId": "create_7",
+        "operationId": "create_8",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8666,7 +8853,7 @@
         ],
         "summary": "创建数据规则",
         "description": "status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；绑定接口与目标类型为绑定身份，创建后不可变；code 全局唯一冲突返回 409；绑定接口不存在返回 404、筛选门控条件组不存在返回 422。",
-        "operationId": "create_8",
+        "operationId": "create_9",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9310,7 +9497,7 @@
         ],
         "summary": "创建批次",
         "description": "只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）；params 经对应 handler 业务校验，非法返回 400（工单 11）。",
-        "operationId": "create_9",
+        "operationId": "create_10",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9772,7 +9959,7 @@
         ],
         "summary": "创建回滚批次",
         "description": "错误回滚（GENERATED_ERROR→NEW）/ 财务回滚（GENERATED→ROLLED_BACK 逻辑失效）均为命令参数显式二选一；异步批次执行（202 + batchId），requestId 幂等（重复返回原批次）；逐条前置状态不匹配记跳过并说明原因；REVERSAL 冲销凭证回滚联动恢复原单。",
-        "operationId": "create_10",
+        "operationId": "create_11",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9957,7 +10144,7 @@
         ],
         "summary": "创建会计事件",
         "description": "一律 DRAFT；事件与来源一对一（同一来源仅一个事件）；绑定身份一经创建不可变；字段映射须存在于来源视图列；冲销事件须提供正向事件引用与关联键映射；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。",
-        "operationId": "create_11",
+        "operationId": "create_12",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10628,7 +10815,7 @@
         ],
         "summary": "创建会计分类",
         "description": "事件须存在且非冲销事件（冲销事件不配置分类/分录规则，后端约束）；子事件须属于该事件；绑定身份一经创建不可变；code 全局唯一冲突 409；requestId 幂等。",
-        "operationId": "create_12",
+        "operationId": "create_13",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11529,7 +11716,7 @@
         ],
         "summary": "创建执行批",
         "description": "异步创建账务生成批次（202 + batchId）：requestId 幂等（重复返回原批次）；批次固定 release_id（红线 4），执行由 job worker 认领，逐条独立事务失败隔离。批次状态/统计经 GET /api/v1/batch-jobs/{id} 轮询。",
-        "operationId": "create_13",
+        "operationId": "create_14",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12852,7 +13039,7 @@
           "reports"
         ],
         "summary": "业财对账导出",
-        "description": "与分页查询同一查询服务、同一筛选条件（去掉分页）的流式 xlsx 导出：行集在内存合并后先校验行数上限（超过 fmp.export.max-rows 返回 422 统一错误体 REPORT_EXPORT_TOO_LARGE），列与页面一致（业务值/锚点值/账务值/差额四列，方向/状态/差异类型输出中文文案、提示项标注「（提示项）」后缀），Content-Disposition 文件名「业财对账_<from>_<to>.xlsx」。",
+        "description": "与分页查询同一查询服务、同一筛选条件（去掉分页）的流式 xlsx 导出：行集在内存合并后先校验行数上限（超过 fmp.export.max-rows 返回 422 统一错误体 REPORT_RESULT_TOO_LARGE，与列表分页同一预检），列与页面一致（业务值/锚点值/账务值/差额四列，方向/状态/差异类型输出中文文案、提示项标注「（提示项）」后缀），Content-Disposition 文件名「业财对账_<from>_<to>.xlsx」。",
         "operationId": "exportReconciliation",
         "parameters": [
           {
@@ -12997,7 +13184,7 @@
         ],
         "summary": "查询配置线全部发布快照",
         "description": "按 configType/configId 返回全部快照（version_no 倒序），首项为最新冻结快照（当前生效版本）。",
-        "operationId": "list",
+        "operationId": "list_1",
         "parameters": [
           {
             "name": "configType",
@@ -13030,6 +13217,155 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ReleaseResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/period-close-checks/{id}": {
+      "get": {
+        "tags": [
+          "period-close-checks"
+        ],
+        "summary": "关账检查运行详情",
+        "description": "运行全量 + 不可变检查快照摘要（期间边界与检查输入计数，写入后不可变）+ 六类计数（total/passed/exception/advisory——提示项命中计入 advisory、不计入异常、不阻断通过）。批次状态/统计经 GET /api/v1/batch-jobs/{batchId} 组合（前端组合，batch_job 唯一来源）。运行不存在 404（统一错误体）。",
+        "operationId": "detail_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodCloseCheckDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数校验失败（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本或状态冲突（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误（统一错误体 code/message/details/traceId）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/period-close-checks/{id}/items": {
+      "get": {
+        "tags": [
+          "period-close-checks"
+        ],
+        "summary": "关账检查逐项结果",
+        "description": "六类检查逐项（按检查类型声明序）：check_type/status（PENDING/RUNNING/PASSED/EXCEPTION）/计数/result_message 命中摘要。阻断异常命中 EXCEPTION（红色渲染），提示项命中仍 PASSED（中性灰渲染，advisory 计数 > 0）。运行不存在 404。",
+        "operationId": "items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PeriodCloseCheckItemResponse"
                   }
                 }
               }
@@ -14266,7 +14602,7 @@
         ],
         "summary": "批次逐条明细分页",
         "description": "P4 规格「逐条失败原因在批次查询中可见」：按批次分页返回逐条明细（itemKey/status/resultMessage/createdAt/updatedAt，排序 updated_at 倒序、再按 id，不读全量明细）；可选 status 过滤（PENDING/SUCCEEDED/FAILED/SKIPPED，非法值 400）；批次不存在返回 404。分页 page 从 1 起、pageSize 上限 200。",
-        "operationId": "items",
+        "operationId": "items_1",
         "parameters": [
           {
             "name": "id",
@@ -14711,7 +15047,7 @@
         ],
         "summary": "记录详情",
         "description": "目标记录 + 处理历史（accounting_attempt）+ 原单穿透至接口行（E取消：B → 取消接口行）。",
-        "operationId": "detail_1",
+        "operationId": "detail_2",
         "parameters": [
           {
             "name": "eventId",
@@ -19200,6 +19536,59 @@
           }
         }
       },
+      "PeriodCloseCheckCreateRequest": {
+        "type": "object",
+        "description": "关账检查创建命令（异步，202 + batchId）",
+        "properties": {
+          "period": {
+            "type": "string",
+            "description": "检查期间（yyyy-MM 自然月）",
+            "example": "2099-01",
+            "minLength": 1,
+            "pattern": "\\d{4}-(0[1-9]|1[0-2])"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "幂等键（可选；重复提交返回原运行）",
+            "example": "close-check-209901-001",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "发起人",
+            "example": "fin-lead-01",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "createdBy",
+          "period"
+        ]
+      },
+      "PeriodCloseCheckCreatedResponse": {
+        "type": "object",
+        "description": "关账检查创建响应（异步）",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "检查运行 ID",
+            "example": 101
+          },
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID（轮询批次状态用）",
+            "example": 201
+          },
+          "status": {
+            "type": "string",
+            "description": "运行状态：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED",
+            "example": "PENDING"
+          }
+        }
+      },
       "MappingDefCreateRequest": {
         "type": "object",
         "description": "映射定义创建命令",
@@ -22731,6 +23120,304 @@
               "null"
             ],
             "description": "手工凭证复核状态：PENDING/APPROVED/REJECTED（非手工凭证为 null）"
+          }
+        }
+      },
+      "PageResponsePeriodCloseCheckRow": {
+        "type": "object",
+        "description": "通用分页响应",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "总条数",
+            "example": 57
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前页码",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页条数",
+            "example": 20
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据列表",
+            "items": {
+              "$ref": "#/components/schemas/PeriodCloseCheckRow"
+            }
+          }
+        }
+      },
+      "PeriodCloseCheckRow": {
+        "type": "object",
+        "description": "关账检查历史运行行",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "运行 ID",
+            "example": 101
+          },
+          "period": {
+            "type": "string",
+            "description": "检查期间 yyyy-MM",
+            "example": "2099-01"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "幂等键（未传为空）"
+          },
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID（批次状态经 /batch-jobs/{batchId} 组合）",
+            "example": 201
+          },
+          "status": {
+            "type": "string",
+            "description": "运行状态：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED",
+            "example": "HAS_EXCEPTIONS"
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "开始时间"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "完成时间"
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "发起人",
+            "example": "fin-lead-01"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "发起时间"
+          }
+        }
+      },
+      "PeriodCloseCheckDetailResponse": {
+        "type": "object",
+        "description": "关账检查运行详情",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "运行 ID",
+            "example": 101
+          },
+          "period": {
+            "type": "string",
+            "description": "检查期间 yyyy-MM",
+            "example": "2099-01"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "幂等键（未传为空）"
+          },
+          "batchId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "批次 ID（批次状态经 /batch-jobs/{batchId} 轮询）",
+            "example": 201
+          },
+          "status": {
+            "type": "string",
+            "description": "运行状态：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED（提示项命中不影响通过；FAILED = 存在执行失败的检查类，重跑补做）",
+            "example": "HAS_EXCEPTIONS"
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "开始时间"
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "完成时间"
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "发起人",
+            "example": "fin-lead-01"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "发起时间"
+          },
+          "snapshot": {
+            "type": "null",
+            "$ref": "#/components/schemas/PeriodCloseCheckSnapshotResponse",
+            "description": "检查快照摘要（prepare 前为空；写入后不可变）"
+          },
+          "summaries": {
+            "type": "array",
+            "description": "六类计数（检查完成前为计数 0 占位）",
+            "items": {
+              "$ref": "#/components/schemas/PeriodCloseCheckSummaryResponse"
+            }
+          }
+        }
+      },
+      "PeriodCloseCheckSnapshotResponse": {
+        "type": "object",
+        "description": "关账检查快照摘要（不可变）",
+        "properties": {
+          "period": {
+            "type": "string",
+            "description": "检查期间 yyyy-MM",
+            "example": "2099-01"
+          },
+          "periodStart": {
+            "type": "string",
+            "description": "期间首日",
+            "example": "2099-01-01"
+          },
+          "periodEnd": {
+            "type": "string",
+            "description": "期间末日",
+            "example": "2099-01-31"
+          },
+          "voucherCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "期间内凭证数（按会计月归期）",
+            "example": 30
+          },
+          "manualVoucherCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "期间内手工凭证数",
+            "example": 2
+          },
+          "targetRecordCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "期间内目标记录数（按会计日期归期）",
+            "example": 25
+          },
+          "interfaceLineCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "期间内接口行数（按接收月归期）",
+            "example": 40
+          }
+        }
+      },
+      "PeriodCloseCheckSummaryResponse": {
+        "type": "object",
+        "description": "关账检查逐类计数",
+        "properties": {
+          "checkType": {
+            "type": "string",
+            "description": "检查类型",
+            "example": "UNREVIEWED_VOUCHERS"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "本类扫描的候选对象数",
+            "example": 12
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "通过（无异常无提示）对象数",
+            "example": 11
+          },
+          "exception": {
+            "type": "integer",
+            "format": "int64",
+            "description": "命中阻断异常数",
+            "example": 1
+          },
+          "advisory": {
+            "type": "integer",
+            "format": "int64",
+            "description": "提示项命中数（不计入异常、不阻断通过）",
+            "example": 0
+          }
+        }
+      },
+      "PeriodCloseCheckItemResponse": {
+        "type": "object",
+        "description": "关账检查逐项结果",
+        "properties": {
+          "checkType": {
+            "type": "string",
+            "description": "检查类型",
+            "example": "UNREVIEWED_VOUCHERS"
+          },
+          "itemKey": {
+            "type": "string",
+            "description": "批次项键（= check_type）",
+            "example": "UNREVIEWED_VOUCHERS"
+          },
+          "status": {
+            "type": "string",
+            "description": "逐项状态：PENDING/RUNNING/PASSED/EXCEPTION",
+            "example": "EXCEPTION"
+          },
+          "resultMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "命中摘要或提示项说明（阻断异常红色、提示项中性灰渲染）",
+            "example": "命中未复核手工凭证：#12 MAN-209901-000001（手工凭证）；…（异常清单仅列前 5 条）"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "本类扫描的候选对象数",
+            "example": 12
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "通过（无异常无提示）对象数",
+            "example": 11
+          },
+          "exception": {
+            "type": "integer",
+            "format": "int64",
+            "description": "命中阻断异常数",
+            "example": 1
+          },
+          "advisory": {
+            "type": "integer",
+            "format": "int64",
+            "description": "提示项命中数（提示项命中时 status 仍为 PASSED）",
+            "example": 0
           }
         }
       },
