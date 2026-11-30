@@ -8,21 +8,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 事件级冻结快照的最小读取器（工单 12，ADR-0008）：reporting 不依赖 rule/accounting，
- * 自带只解析跳 B 所需键的小型解析器——从 rule_release 的 content_json/dependency_json 文本
- * 取「金额凭证字段的规则行」与事件来源（targetType/baseView）。
+ * 事件级冻结快照的最小读取器（工单 12 + 13，ADR-0008）：reporting 不依赖 rule/accounting，
+ * 自带只解析对账所需键的小型解析器——从 rule_release 的 content_json/dependency_json 文本取
+ * 「金额凭证字段的规则行」与事件来源（targetType/baseView）；工单 13 增跳 A 侧：数据规则快照
+ * （{@code config_type='data_rule'}，content_json.fields[]）中金额/币种目标列的来源行。
  *
  * <p>键结构（03BE 定稿格式，与 rule 模块冻结快照对齐，仅按需取键）：
  * <ul>
- *   <li>content_json：{@code classes[].rules[].fields[]}，取值行键
+ *   <li>content_json（会计事件）：{@code classes[].rules[].fields[]}，取值行键
  *       {@code voucherFieldCode/valueMethod/sourceField/constantValue/symbol/concatOrder}；</li>
- *   <li>dependency_json：{@code eventSource{targetType,baseView}} 与
- *       {@code voucherTemplates[{id, fields[{field_code,field_type,summary_method,display_order}]}]}。</li>
+ *   <li>dependency_json（会计事件）：{@code eventSource{targetType,baseView}} 与
+ *       {@code voucherTemplates[{id, fields[{field_code,field_type,summary_method,display_order}]}]}；</li>
+ *   <li>content_json（数据规则，跳 A）：{@code fields[]}，取值行键
+ *       {@code targetField/sourceType/sourceFieldCode/constantValue/symbol}（同一 targetField 唯一）。</li>
  * </ul>
  *
  * <p>金额凭证字段判定（ADR-0008）：模板中 {@code summary_method='SUM'} 且
  * {@code field_type ∈ {DECIMAL,NUMBER}} 的字段里 {@code display_order} 最小者即分录金额来源，
  * 其在各规则中的取值行给出 {@code sourceField}（= 目标表列）与 {@code symbol}。
+ * 跳 A 期望（ADR-0008）= {@code line_values[sourceFieldCode] × symbol}（或常量）对目标表列。
  */
 public class ReconciliationSnapshotReader {
 
@@ -92,6 +96,46 @@ public class ReconciliationSnapshotReader {
                     List.copyOf(rules));
         } catch (Exception e) {
             throw new IllegalStateException("对账快照解析失败", e);
+        }
+    }
+
+    /**
+     * 数据规则快照的字段取值行（跳 A 求值依据，工单 13）。
+     *
+     * @param targetField     目标字段编码（= 目标表列）
+     * @param sourceType      取值方式：SOURCE_FIELD/CONSTANT/MAPPING
+     * @param sourceFieldCode 来源接口字段编码（SOURCE_FIELD 使用；= line_values 的键）
+     * @param constantValue   常数值（CONSTANT 使用）
+     * @param symbol          金额符号（±1；DECIMAL 目标 '-1' 取相反数）
+     */
+    public record DataRuleFieldRule(String targetField, String sourceType,
+                                    String sourceFieldCode, String constantValue, String symbol) {
+    }
+
+    /**
+     * 解析数据规则快照文本（{@code rule_release.config_type='data_rule'} 的 content_json，
+     * 工单 13 跳 A）：取 {@code fields[]} 行的 targetField/sourceType/sourceFieldCode/
+     * constantValue/symbol（同一 targetField 快照内唯一——一次插入一行）。
+     */
+    public static List<DataRuleFieldRule> parseDataRuleFields(String contentJson) {
+        try {
+            JsonNode content = JSON.readTree(contentJson);
+            JsonNode fields = content.get("fields");
+            if (fields == null || !fields.isArray()) {
+                return List.of();
+            }
+            List<DataRuleFieldRule> rules = new ArrayList<>();
+            for (JsonNode field : fields) {
+                rules.add(new DataRuleFieldRule(
+                        field.path("targetField").asText(null),
+                        field.path("sourceType").asText(null),
+                        field.path("sourceFieldCode").asText(null),
+                        field.path("constantValue").asText(null),
+                        field.path("symbol").asText(null)));
+            }
+            return List.copyOf(rules);
+        } catch (Exception e) {
+            throw new IllegalStateException("数据规则快照解析失败", e);
         }
     }
 

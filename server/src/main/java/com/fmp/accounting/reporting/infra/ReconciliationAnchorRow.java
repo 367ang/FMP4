@@ -6,12 +6,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 对账锚点行（只读 SQL 结果，工单 12）：目标记录 + 目标表金额/币种列 + 该记录全部凭证行
+ * 对账锚点行（只读 SQL 结果，工单 12 + 13）：目标记录 + 目标表金额/币种列 + 该记录全部凭证行
  * （正向/冲销一并取回，结构差异与状态展示在服务层判定）。
  *
  * <p>金额列与币种列取自事件来源视图（{@code v_tgt_<business>}，列名由金额字段规则的
  * {@code sourceField} 推出 = 目标表列；一期 PAY_ORDER 即 {@code amount}/{@code currency}），
  * 沿用 accounting 选数同款「视图名来自冻结快照 + 标识符校验」口径（红线 9）。
+ * 跳 A 扩展（工单 13）：来源接口行 ID（{@code target_record.source_line_id}，读取
+ * {@code interface_line.line_values} 与原单穿透锚点）与接口编码。
  */
 public class ReconciliationAnchorRow {
 
@@ -23,6 +25,12 @@ public class ReconciliationAnchorRow {
     private String remark;
     private BigDecimal amount;
     private String currency;
+
+    /** 来源接口行 ID（跳 A 读取 line_values 与原单穿透锚点，工单 13） */
+    private Long sourceLineId;
+
+    /** 来源接口编码（原单穿透锚点，工单 13） */
+    private String interfaceCode;
 
     /** 凭证行（该目标记录全部相关凭证，未回滚/已回滚均含——状态展示需要） */
     private List<ReconciliationVoucherRow> vouchers = new ArrayList<>();
@@ -89,6 +97,22 @@ public class ReconciliationAnchorRow {
 
     public void setCurrency(String currency) {
         this.currency = currency;
+    }
+
+    public Long getSourceLineId() {
+        return sourceLineId;
+    }
+
+    public void setSourceLineId(Long sourceLineId) {
+        this.sourceLineId = sourceLineId;
+    }
+
+    public String getInterfaceCode() {
+        return interfaceCode;
+    }
+
+    public void setInterfaceCode(String interfaceCode) {
+        this.interfaceCode = interfaceCode;
     }
 
     public List<ReconciliationVoucherRow> getVouchers() {

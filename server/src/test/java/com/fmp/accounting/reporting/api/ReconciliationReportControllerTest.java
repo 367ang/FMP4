@@ -38,11 +38,15 @@ class ReconciliationReportControllerTest {
     @MockitoBean
     private ReconciliationReportService reconciliationReportService;
 
+    @MockitoBean
+    private com.fmp.accounting.shared.support.XlsxExportSupport xlsxExportSupport;
+
     private ReconciliationRow row() {
         return new ReconciliationRow(201L, "PAY20261101001", "2099-01-15", "GENERATED", "已记账",
                 "NONE", false, null, "SYS-209901-000001", "2099-01-15",
                 "100.00", "100.00", "0.00", List.of(new ReconciliationDiffItem("TARGET_VOUCHER_MISMATCH", false)),
-                null, "100.00", "90.00", false, null, null);
+                "100.00", "100.00", "90.00", "10.00", "CNY", "CNY",
+                31L, "PAY_ORDER", 3001L, false, null, null);
     }
 
     @Test
@@ -69,9 +73,15 @@ class ReconciliationReportControllerTest {
                 .andExpect(jsonPath("$.list[0].netAmount").value("0.00"))
                 .andExpect(jsonPath("$.list[0].diffTypes[0].type").value("TARGET_VOUCHER_MISMATCH"))
                 .andExpect(jsonPath("$.list[0].diffTypes[0].advisory").value(false))
-                .andExpect(jsonPath("$.list[0].businessValue").doesNotExist())
+                .andExpect(jsonPath("$.list[0].businessValue").value("100.00"))
                 .andExpect(jsonPath("$.list[0].anchorValue").value("100.00"))
                 .andExpect(jsonPath("$.list[0].voucherValue").value("90.00"))
+                .andExpect(jsonPath("$.list[0].varianceAmount").value("10.00"))
+                .andExpect(jsonPath("$.list[0].businessCurrency").value("CNY"))
+                .andExpect(jsonPath("$.list[0].anchorCurrency").value("CNY"))
+                .andExpect(jsonPath("$.list[0].sourceLineId").value(31))
+                .andExpect(jsonPath("$.list[0].interfaceCode").value("PAY_ORDER"))
+                .andExpect(jsonPath("$.list[0].voucherId").value(3001))
                 .andExpect(jsonPath("$.list[0].manualVoucher").value(false))
                 .andExpect(jsonPath("$.list[0].createdBy").doesNotExist())
                 .andExpect(jsonPath("$.list[0].reviewStatus").doesNotExist());
@@ -104,7 +114,8 @@ class ReconciliationReportControllerTest {
         ReconciliationRow manual = new ReconciliationRow(null, null, "2099-01-15", "MANUAL_SOURCE",
                 "财务自录", "NONE", false, null, "MAN-209901-000001", "2099-01-15",
                 "500.00", "500.00", "0.00", List.of(),
-                null, null, null, true, "it-core", "PENDING");
+                null, null, null, null, null, null,
+                null, null, 3002L, true, "it-core", "PENDING");
         when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(manual)));
 
@@ -125,7 +136,8 @@ class ReconciliationReportControllerTest {
                 "GENERATED", "已记账", "NONE", false, null, "SYS-209901-000002", "2099-01-15",
                 "150.00", "100.00", "50.00", List.of(new ReconciliationDiffItem("UNBALANCED", false),
                 new ReconciliationDiffItem("CURRENCY_MISMATCH", false)),
-                null, "100.00", "150.00", false, null, null);
+                null, "100.00", "150.00", null, null, "CNY",
+                null, null, null, false, null, null);
         when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(unbalanced)));
 
@@ -137,6 +149,41 @@ class ReconciliationReportControllerTest {
     }
 
     // ------------------------------------------------------------- 参数校验（400/404）
+
+    @Test
+    void 导出参数透传服务层() throws Exception {
+        when(reconciliationReportService.exportRows(eq(101L), eq("2099-01-01"), eq("2099-01-31"),
+                eq("PAY20261101001"), eq(1001L), eq("GENERATED"), eq("UNBALANCED"), eq("CNY")))
+                .thenReturn(List.of());
+        when(reconciliationReportService.resolveExportRange("2099-01-01", "2099-01-31"))
+                .thenReturn(new java.time.LocalDate[]{java.time.LocalDate.of(2099, 1, 1),
+                        java.time.LocalDate.of(2099, 1, 31)});
+
+        mockMvc.perform(get("/api/v1/reports/reconciliation/export")
+                        .param("eventId", "101")
+                        .param("dateFrom", "2099-01-01")
+                        .param("dateTo", "2099-01-31")
+                        .param("bizNo", "PAY20261101001")
+                        .param("batchId", "1001")
+                        .param("status", "GENERATED")
+                        .param("diffType", "UNBALANCED")
+                        .param("currency", "CNY"))
+                .andExpect(status().isOk());
+
+        verify(reconciliationReportService).exportRows(101L, "2099-01-01", "2099-01-31",
+                "PAY20261101001", 1001L, "GENERATED", "UNBALANCED", "CNY");
+    }
+
+    @Test
+    void 导出超限返回422统一错误体() throws Exception {
+        when(reconciliationReportService.exportRows(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(BizException.unprocessable("REPORT_EXPORT_TOO_LARGE", "导出行数超过上限",
+                        java.util.Map.of("total", 100001, "maxRows", 100000)));
+
+        mockMvc.perform(get("/api/v1/reports/reconciliation/export").param("eventId", "101"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("REPORT_EXPORT_TOO_LARGE"));
+    }
 
     @Test
     void 缺事件返回400统一错误体() throws Exception {

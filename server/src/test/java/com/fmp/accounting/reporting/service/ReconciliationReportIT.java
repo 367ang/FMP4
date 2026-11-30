@@ -16,6 +16,7 @@ import com.fmp.accounting.reporting.api.ReconciliationDiffItem;
 import com.fmp.accounting.reporting.api.ReconciliationRow;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,7 +61,11 @@ class ReconciliationReportIT extends AbstractPostingIT {
         jdbc.update("DELETE FROM target_record_history");
         jdbc.update("DELETE FROM tgt_pay_order");
         jdbc.update("DELETE FROM target_record WHERE target_type = 'PAY_ORDER'");
+        // 事件 ID 随机基数；残留快照（rule_release 不随夹具清理）撞 uk_rule_release_version 时
+        // 先删旧快照再种（本 IT 独占该随机事件线）
         eventId = 996000L + (uuid().hashCode() & 0xffff);
+        jdbc.update("DELETE FROM rule_release WHERE config_type = 'accounting_event' AND config_id = ?", eventId);
+        jdbc.update("DELETE FROM rule_release WHERE config_type = 'data_rule' AND config_id = ?", eventId);
         // 事件级冻结快照：金额字段 AMT（SUM/DECIMAL/display_order=1 最小 → 分录金额来源），
         // 规则行 sourceField=amount、symbol=+1（跳 B 期望 = |目标行 amount × +1|）
         jdbc.update("""
@@ -76,6 +81,106 @@ class ReconciliationReportIT extends AbstractPostingIT {
                              "display_order":1}]}]}'::jsonb,
                        'rc-hash', DATE '2026-01-01', 'it-core'
                 """, eventId);
+    }
+
+    // ------------------------------------------------------------- 跳 A 夹具（工单 13）
+
+    /**
+     * 数据规则冻结快照（rule_release，config_type='data_rule'，content_json.fields[] 内联
+     * data_rule_field 行）：amount ← SOURCE_FIELD "amount"（symbol 可指定）、
+     * currency ← SOURCE_FIELD "currency"；返回 release_id 供 target_record_history 引用。
+     * 版本号取同配置线 max+1（uk_rule_release_version 兜底，同事件可多次种子）。
+     */
+    private long seedDataRuleRelease(String amountSource, String sourceType, String constantValue, String symbol) {
+        String amountFieldJson = switch (sourceType) {
+            case "CONSTANT" -> "{\"targetField\":\"amount\",\"sourceType\":\"CONSTANT\",\"constantValue\":\"%s\",\"symbol\":\"%s\"}"
+                    .formatted(constantValue, symbol);
+            case "MAPPING" -> "{\"targetField\":\"amount\",\"sourceType\":\"MAPPING\",\"mappingDefId\":1,\"symbol\":\"%s\"}"
+                    .formatted(symbol);
+            default -> "{\"targetField\":\"amount\",\"sourceType\":\"SOURCE_FIELD\",\"sourceFieldCode\":\"%s\",\"symbol\":\"%s\"}"
+                    .formatted(amountSource, symbol);
+        };
+        jdbc.update("""
+                INSERT INTO rule_release (config_type, config_id, version_no, content_json, dependency_json,
+                                          content_hash, effective_from, operator)
+                SELECT 'data_rule', ?, COALESCE(MAX(version_no), 0) + 1,
+                       (jsonb_build_object('code', 'DR-RC-' || ?, 'targetType', 'PAY_ORDER', 'updateExisting', false,
+                           'fields', jsonb_build_array(?::jsonb,
+                             jsonb_build_object('targetField', 'currency', 'sourceType', 'SOURCE_FIELD',
+                                                'sourceFieldCode', 'currency', 'symbol', '+1'))))::text::jsonb,
+                       '{}'::jsonb,
+                       'dr-rc-hash', DATE '2026-01-01', 'it-core'
+                FROM rule_release WHERE config_type = 'data_rule' AND config_id = ?
+                """, eventId, eventId, amountFieldJson, eventId);
+        return jdbc.queryForObject(
+                "SELECT max(release_id) FROM rule_release WHERE config_type = 'data_rule' AND config_id = ?",
+                Long.class, eventId);
+    }
+
+    /**
+     * 来源接口行 + 目标处理历史（跳 A 完整链路）：interface_line.line_values 的 amount/currency
+     * 与 target_record.source_line_id 指向该行，历史行 INSERT 记录该 data_rule 快照版本
+     * （跳 A 按最近一次历史行求值）。返回接口行 ID。
+     *
+     * <p>头 source_system 用 'it-core-hop-a'（与基类夹具 'it-core' 区分）：基类清理会给
+     * 「PAY_ORDER + it-core 且无行」的头补夹具行（撞 uk_interface_line_source 唯一键），
+     * 本夹具子类 @AfterEach 先于基类执行、先清自己的接口行链即可避免。
+     */
+    private long seedSourceLineAndHistory(long targetId, String bizNo, String lineAmount,
+                                          String lineCurrency, long dataRuleReleaseId) {
+        String idemKey = "RC-HOP-A-" + uuid();
+        String recordKey = "RC|PAY_ORDER|" + bizNo;
+        jdbc.update("""
+                INSERT INTO ingest_request (source_system, interface_code, idempotency_key,
+                                            payload_hash, payload, status)
+                VALUES ('it-core-hop-a', 'PAY_ORDER', ?, 'rc-hop-a-hash', '{}'::jsonb, 'SYNCED')
+                """, idemKey);
+        long requestId = jdbc.queryForObject(
+                "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, idemKey);
+        jdbc.update("""
+                INSERT INTO interface_header (request_id, interface_code, source_system, header_values, status)
+                VALUES (?, 'PAY_ORDER', 'it-core-hop-a', '{}'::jsonb, 'SYNCED')
+                """, requestId);
+        jdbc.update("""
+                INSERT INTO interface_line (header_id, interface_code, line_no, biz_no, source_record_key,
+                                            line_payload, line_values, status)
+                VALUES (?, 'PAY_ORDER', 1, ?, ?,
+                        jsonb_build_object('bizNo', ?::text, 'amount', ?::text, 'currency', ?::text),
+                        jsonb_build_object('bizNo', ?::text, 'amount', ?::text, 'currency', ?::text),
+                        'SYNCED')
+                """, requestId, bizNo, recordKey, bizNo, lineAmount, lineCurrency,
+                bizNo, lineAmount, lineCurrency);
+        long lineId = jdbc.queryForObject(
+                "SELECT id FROM interface_line WHERE source_record_key = ?", Long.class, recordKey);
+        jdbc.update("UPDATE target_record SET source_line_id = ? WHERE id = ?", lineId, targetId);
+        jdbc.update("""
+                INSERT INTO target_record_history (target_record_id, source_version, operation,
+                                                   input_line_hash, rule_release_id, data_rule_id)
+                VALUES (?, 1, 'INSERT', ?, ?, ?)
+                """, targetId, "hash-" + uuid(), dataRuleReleaseId, eventId);
+        return lineId;
+    }
+
+    /** 本夹具自建的跳 A 接口行链（先于基类 @AfterEach 清理，防基类补行撞唯一键） */
+    @AfterEach
+    void cleanHopAFixtures() {
+        // 按引用序清（照基类 cleanAll 顺序，基类 @AfterEach 幂等重清）：
+        // 投影 → 历史 → 分录 → 凭证 → 目标 → 接口行链
+        jdbc.update("DELETE FROM projection_ledger");
+        jdbc.update("DELETE FROM entry_daily_summary");
+        jdbc.update("DELETE FROM subject_daily_activity");
+        jdbc.update("DELETE FROM target_record_history");
+        jdbc.update("DELETE FROM entry_line");
+        jdbc.update("DELETE FROM voucher");
+        jdbc.update("DELETE FROM tgt_pay_order");
+        jdbc.update("DELETE FROM tgt_pay_order_cancel");
+        jdbc.update("DELETE FROM target_record");
+        jdbc.update("""
+                DELETE FROM interface_line WHERE header_id IN (
+                    SELECT h.id FROM interface_header h WHERE h.source_system = 'it-core-hop-a')
+                """);
+        jdbc.update("DELETE FROM interface_header WHERE source_system = 'it-core-hop-a'");
+        jdbc.update("DELETE FROM ingest_request WHERE source_system = 'it-core-hop-a'");
     }
 
     // ------------------------------------------------------------- 夹具
@@ -187,24 +292,27 @@ class ReconciliationReportIT extends AbstractPostingIT {
         assertThat(before.netAmount()).isEqualTo("0.00");
 
         ReconciliationRow row = before;
-        assertThat(row.diffTypes()).isEmpty();
         assertThat(row.anchorValue()).isEqualTo("100.00");
         assertThat(row.voucherValue()).isEqualTo("100.00");
         assertThat(row.debitAmount()).isEqualTo("100.00");
         assertThat(row.creditAmount()).isEqualTo("100.00");
         assertThat(row.netAmount()).isEqualTo("0.00");
-        assertThat(row.businessValue()).isNull(); // 跳 A 占位（工单 13）
+        // 无目标处理历史（直插目标记录）：跳 A 无法比对 → NO_SOURCE_HISTORY 提示项、业务值 null
+        assertThat(row.businessValue()).isNull();
+        assertThat(typesOf(row)).containsExactly("NO_SOURCE_HISTORY");
+        assertThat(advisoriesOf(row)).containsExactly(true);
         assertThat(row.manualVoucher()).isFalse();
 
         // 红冲走 posting 真实冲销服务（复制取反 + 互链 + CAS 占用 + B 侧联动，非 UPDATE 伪造状态）：
-        // 负数同向分录按负值计入合计 → 净额 0 是真实计算结果
+        // 红冲日期 JAN_DATE 与正向同月 → 同期红冲对提示项并存
         ReversalResult result = reversalService.reverse(new ReversalCommand(
                 postForwardId, JAN_DATE, OPERATOR, "rev-" + uuid(), null, null, null));
         assertThat(result.reversalVoucherId()).isPositive();
 
         ReconciliationRow reversed = byBizNo(rows(null, null, 1, 20), bizNo);
-        // 发生核对仍 0 差异（跳 B 对正向凭证；冲销凭证不重算）；互链有效不标差异
-        assertThat(typesOf(reversed)).isEmpty();
+        // 发生核对仍 0 差异（跳 B 对正向凭证；冲销凭证不重算）；互链有效不标差异；
+        // 同期红冲对为提示项（不计异常）；直插数据无处理历史 → 跳 A 提示项并存
+        assertThat(typesOf(reversed)).containsExactly("SAME_PERIOD_REVERSAL_PAIR", "NO_SOURCE_HISTORY");
         assertThat(reversed.accountingStatus()).isEqualTo("REV_GENERATED");
         assertThat(reversed.accountingStatusLabel()).isEqualTo("已红冲");
         // 净额展示（§9.2-2）：正向 100 + 冲销 -100 → 借贷合计各回 0、净额 0（真实计算）
@@ -222,7 +330,9 @@ class ReconciliationReportIT extends AbstractPostingIT {
         postForward(targetId, subjectId, "90.00", "90.00");
 
         ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
-        assertThat(typesOf(row)).containsExactly("TARGET_VOUCHER_MISMATCH");
+        // 直插数据无处理历史 → 跳 A 标 NO_SOURCE_HISTORY 提示项；跳 B 阻断差异与提示项并存
+        assertThat(typesOf(row)).containsExactly("TARGET_VOUCHER_MISMATCH", "NO_SOURCE_HISTORY");
+        assertThat(advisoriesOf(row)).containsExactly(false, true);
         assertThat(row.anchorValue()).isEqualTo("100.00");
         assertThat(row.voucherValue()).isEqualTo("90.00");
 
@@ -246,7 +356,8 @@ class ReconciliationReportIT extends AbstractPostingIT {
         postForward(targetId, subjectId, "100.00", "100.00");
 
         ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
-        assertThat(typesOf(row)).containsExactly("AMOUNT_RULE_UNSUPPORTED");
+        // 跳 B（MAPPING）+ 跳 A（无历史）两个提示项并存
+        assertThat(typesOf(row)).containsExactly("AMOUNT_RULE_UNSUPPORTED", "NO_SOURCE_HISTORY");
         // 提示项不判差异也不判一致（提示项过滤可见）
         assertThat(rows(null, "AMOUNT_RULE_UNSUPPORTED", 1, 20)).hasSize(1);
 
@@ -262,8 +373,191 @@ class ReconciliationReportIT extends AbstractPostingIT {
         long targetId2 = createOrder(bizNo2, "100.00", "CNY", "GENERATED");
         postForward(targetId2, subjectId, "100.00", "100.00");
         ReconciliationRow multi = byBizNo(rows(null, null, 1, 20), bizNo2);
-        assertThat(typesOf(multi)).containsExactly("AMOUNT_RULE_UNSUPPORTED");
+        assertThat(typesOf(multi)).containsExactly("AMOUNT_RULE_UNSUPPORTED", "NO_SOURCE_HISTORY");
     }
+
+    // ------------------------------------------------------------- 跳 A（工单 13）
+
+    @Test
+    void 跳A一致_业务值与币种随行_无差异() {
+        long subjectId = insertSubject("RC" + uuid());
+        long dataRuleReleaseId = seedDataRuleRelease("amount", "SOURCE_FIELD", null, "+1");
+        String bizNo = "ORD-HA-OK-" + uuid();
+        long targetId = createOrder(bizNo, "100.00", "CNY", "GENERATED");
+        seedSourceLineAndHistory(targetId, bizNo, "100.00", "CNY", dataRuleReleaseId);
+        postForward(targetId, subjectId, "100.00", "100.00");
+
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        // 跳 A 一致：业务值 = line_values[amount] × +1 = 100.00、无差异
+        assertThat(typesOf(row)).isEmpty();
+        assertThat(row.businessValue()).isEqualTo("100.00");
+        assertThat(row.anchorValue()).isEqualTo("100.00");
+        assertThat(row.voucherValue()).isEqualTo("100.00");
+        // 差额 = 业务值 − 账务值 = 0
+        assertThat(row.varianceAmount()).isEqualTo("0.00");
+        // 币种两列：接口币种（数据规则 currency 映射）+ 目标币种
+        assertThat(row.businessCurrency()).isEqualTo("CNY");
+        assertThat(row.anchorCurrency()).isEqualTo("CNY");
+    }
+
+    @Test
+    void 跳A不一致_改接口行金额_标IFACE_TARGET_MISMATCH且差额正确() {
+        long subjectId = insertSubject("RC" + uuid());
+        long dataRuleReleaseId = seedDataRuleRelease("amount", "SOURCE_FIELD", null, "+1");
+        String bizNo = "ORD-HA-MM-" + uuid();
+        long targetId = createOrder(bizNo, "100.00", "CNY", "GENERATED");
+        seedSourceLineAndHistory(targetId, bizNo, "100.00", "CNY", dataRuleReleaseId);
+        postForward(targetId, subjectId, "100.00", "100.00");
+        // 插数后改接口行金额（模拟上游报文与目标层不一致）：期望 80 ≠ 目标列 100
+        jdbc.update("UPDATE interface_line SET line_values = jsonb_set(line_values, '{amount}', '\"80.00\"') "
+                + "WHERE id = (SELECT source_line_id FROM target_record WHERE id = ?)", targetId);
+
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        // 跳 A 与跳 B 差异类型分开：跳 A 不一致不误标 TARGET_VOUCHER_MISMATCH
+        assertThat(typesOf(row)).containsExactly("IFACE_TARGET_MISMATCH");
+        assertThat(advisoriesOf(row)).containsExactly(false);
+        assertThat(row.businessValue()).isEqualTo("80.00");
+        assertThat(row.anchorValue()).isEqualTo("100.00");
+        assertThat(row.voucherValue()).isEqualTo("100.00");
+        // 差额 = 业务值 − 账务值 = 80 − 100 = −20
+        assertThat(row.varianceAmount()).isEqualTo("-20.00");
+
+        // 差异类型过滤
+        assertThat(rows(null, "IFACE_TARGET_MISMATCH", 1, 20)).hasSize(1);
+        assertThat(rows(null, "TARGET_VOUCHER_MISMATCH", 1, 20)).isEmpty();
+    }
+
+    @Test
+    void 跳A常量与负号符号_按快照求值() {
+        long subjectId = insertSubject("RC" + uuid());
+        // CONSTANT 88.00、symbol '-1' → 期望 = −88 ≠ 目标 100 → 不一致（符号参与求值）
+        long dataRuleReleaseId = seedDataRuleRelease(null, "CONSTANT", "88.00", "-1");
+        String bizNo = "ORD-HA-CONST-" + uuid();
+        long targetId = createOrder(bizNo, "100.00", "CNY", "GENERATED");
+        seedSourceLineAndHistory(targetId, bizNo, "100.00", "CNY", dataRuleReleaseId);
+        postForward(targetId, subjectId, "100.00", "100.00");
+
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        assertThat(typesOf(row)).containsExactly("IFACE_TARGET_MISMATCH");
+        assertThat(row.businessValue()).isEqualTo("-88.00");
+
+        // 同值常量 +1 → 一致、业务值 = 常量
+        String bizNoOk = "ORD-HA-CONST2-" + uuid();
+        long dataRuleOk = seedDataRuleRelease(null, "CONSTANT", "55.00", "+1");
+        long targetIdOk = createOrder(bizNoOk, "55.00", "CNY", "GENERATED");
+        seedSourceLineAndHistory(targetIdOk, bizNoOk, "55.00", "CNY", dataRuleOk);
+        postForward(targetIdOk, subjectId, "55.00", "55.00");
+        ReconciliationRow ok = byBizNo(rows(null, null, 1, 20), bizNoOk);
+        assertThat(typesOf(ok)).isEmpty();
+        assertThat(ok.businessValue()).isEqualTo("55.00");
+    }
+
+    @Test
+    void 无目标处理历史_标NO_SOURCE_HISTORY提示项_业务值为null() {
+        long subjectId = insertSubject("RC" + uuid());
+        String bizNo = "ORD-HA-NOHIS-" + uuid();
+        long targetId = createOrder(bizNo, "100.00", "CNY", "GENERATED");
+        postForward(targetId, subjectId, "100.00", "100.00");
+
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        assertThat(typesOf(row)).containsExactly("NO_SOURCE_HISTORY");
+        assertThat(advisoriesOf(row)).containsExactly(true);
+        assertThat(row.businessValue()).isNull();
+        assertThat(row.varianceAmount()).isNull();
+        // 无法比对不算差异：按提示项过滤可见
+        assertThat(rows(null, "NO_SOURCE_HISTORY", 1, 20)).hasSize(1);
+        assertThat(rows(null, "IFACE_TARGET_MISMATCH", 1, 20)).isEmpty();
+    }
+
+    @Test
+    void 跳A取最近一次历史行_更正后按新版本求值() {
+        long subjectId = insertSubject("RC" + uuid());
+        long v1ReleaseId = seedDataRuleRelease("amount", "SOURCE_FIELD", null, "+1");
+        String bizNo = "ORD-HA-CORR-" + uuid();
+        long targetId = createOrder(bizNo, "70.00", "CNY", "GENERATED");
+        seedSourceLineAndHistory(targetId, bizNo, "70.00", "CNY", v1ReleaseId);
+        postForward(targetId, subjectId, "70.00", "70.00");
+
+        // 更正链：接口行金额改 75.00 + 新 data_rule 快照 + CORRECTION 历史行（created_at 更晚）
+        jdbc.update("UPDATE interface_line SET line_values = jsonb_set(line_values, '{amount}', '\"75.00\"') "
+                + "WHERE id = (SELECT source_line_id FROM target_record WHERE id = ?)", targetId);
+        long v2ReleaseId = seedDataRuleRelease("amount", "SOURCE_FIELD", null, "+1");
+        jdbc.update("""
+                INSERT INTO target_record_history (target_record_id, source_version, operation,
+                                                   input_line_hash, rule_release_id, data_rule_id, created_at)
+                VALUES (?, 2, 'CORRECTION', ?, ?, ?, now() + interval '1 minute')
+                """, targetId, "hash-" + uuid(), v2ReleaseId, eventId);
+
+        // 跳 A 取 created_at 最大的历史行（CORRECTION → v2 快照，仍是 SOURCE_FIELD amount），
+        // 期望 75 ≠ 目标 70 → 不一致（证明按最近历史行求值）
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        assertThat(typesOf(row)).containsExactly("IFACE_TARGET_MISMATCH");
+        assertThat(row.businessValue()).isEqualTo("75.00");
+        assertThat(row.anchorValue()).isEqualTo("70.00");
+    }
+
+    @Test
+    void 跳A_MAPPING金额规则_标AMOUNT_RULE_UNSUPPORTED提示项() {
+        long subjectId = insertSubject("RC" + uuid());
+        long dataRuleReleaseId = seedDataRuleRelease(null, "MAPPING", null, "+1");
+        String bizNo = "ORD-HA-MAP-" + uuid();
+        long targetId = createOrder(bizNo, "100.00", "CNY", "GENERATED");
+        seedSourceLineAndHistory(targetId, bizNo, "100.00", "CNY", dataRuleReleaseId);
+        postForward(targetId, subjectId, "100.00", "100.00");
+
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        assertThat(typesOf(row)).containsExactly("AMOUNT_RULE_UNSUPPORTED");
+        assertThat(advisoriesOf(row)).containsExactly(true);
+        assertThat(row.businessValue()).isNull();
+        assertThat(rows(null, "AMOUNT_RULE_UNSUPPORTED", 1, 20)).hasSize(1);
+    }
+
+    // ------------------------------------------------------------- 同期红冲对（工单 13）
+
+    @Test
+    void 同期红冲对_同月正向与有效冲销并存_提示项净额0() {
+        long subjectId = insertSubject("RC" + uuid());
+        String bizNo = "ORD-HA-SRP-" + uuid();
+        long targetId = createOrder(bizNo, "100.00", "CNY", "GENERATED");
+        long forwardId = postForward(targetId, subjectId, "100.00", "100.00");
+        // 真实红冲后把冲销日期移到同月（2099-01-20，与正向同在 2099-01）
+        ReversalResult result = reversalService.reverse(new ReversalCommand(
+                forwardId, FEB_DATE, OPERATOR, "rev-" + uuid(), null, null, null));
+        jdbc.update("UPDATE voucher SET accounting_date = DATE '2099-01-20', accounting_month = '209901' "
+                + "WHERE id = ?", result.reversalVoucherId());
+
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        // 提示项：可见、计数、不计异常（advisory=true）；互链有效无 REVERSAL_LINK_MISSING；
+        // 直插数据无处理历史 → 跳 A 提示项并存
+        assertThat(typesOf(row)).containsExactly("SAME_PERIOD_REVERSAL_PAIR", "NO_SOURCE_HISTORY");
+        assertThat(advisoriesOf(row)).containsExactly(true, true);
+        // 净额 0（真实计算）：同期全额红冲后净额为 0
+        assertThat(row.debitAmount()).isEqualTo("0.00");
+        assertThat(row.creditAmount()).isEqualTo("0.00");
+        assertThat(row.netAmount()).isEqualTo("0.00");
+        // 提示项过滤可见
+        assertThat(rows(null, "SAME_PERIOD_REVERSAL_PAIR", 1, 20)).hasSize(1);
+    }
+
+    @Test
+    void 跨月冲销_无同期红冲对提示项() {
+        long subjectId = insertSubject("RC" + uuid());
+        String bizNo = "ORD-HA-CROSS-" + uuid();
+        long targetId = createOrder(bizNo, "100.00", "CNY", "GENERATED");
+        long forwardId = postForward(targetId, subjectId, "100.00", "100.00");
+        // 跨月冲销（红冲日期 2099-02-10，正向在 2099-01）——posting 真实夹具默认 FEB_DATE
+        long reversalId = reversalService.reverse(new ReversalCommand(
+                forwardId, FEB_DATE, OPERATOR, "rev-" + uuid(), null, null, null)).reversalVoucherId();
+        assertThat(jdbc.queryForObject(
+                "SELECT accounting_month FROM voucher WHERE id = ?", String.class, reversalId))
+                .isEqualTo("209902");
+
+        ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
+        // 跨月冲销不构成同期红冲对；仅 NO_SOURCE_HISTORY 提示项
+        assertThat(typesOf(row)).containsExactly("NO_SOURCE_HISTORY");
+        assertThat(rows(null, "SAME_PERIOD_REVERSAL_PAIR", 1, 20)).isEmpty();
+    }
+
 
     // ------------------------------------------------------------- 结构差异五类
 
@@ -274,7 +568,8 @@ class ReconciliationReportIT extends AbstractPostingIT {
         // 不种凭证（正常不可能：状态 GENERATED 而无有效正向凭证）
 
         ReconciliationRow row = byBizNo(rows(null, null, 1, 20), bizNo);
-        assertThat(typesOf(row)).containsExactly("MISSING_VOUCHER");
+        // 直插数据无处理历史：结构差异（阻断）+ 跳 A 提示项并存
+        assertThat(typesOf(row)).containsExactly("MISSING_VOUCHER", "NO_SOURCE_HISTORY");
         assertThat(row.voucherNo()).isNull();
         assertThat(row.voucherValue()).isNull();
     }
@@ -391,14 +686,15 @@ class ReconciliationReportIT extends AbstractPostingIT {
         ReconciliationRow new_ = byBizNo(rows(null, null, 1, 20), bizNoNew);
         assertThat(new_.accountingStatus()).isEqualTo("NEW");
         assertThat(new_.accountingStatusLabel()).isEqualTo("未生成");
-        assertThat(new_.diffTypes()).isEmpty();
+        // 直插数据无处理历史：跳 A 提示项（状态性事实仍不以差异表达，§9.2-4）
+        assertThat(typesOf(new_)).containsExactly("NO_SOURCE_HISTORY");
         assertThat(new_.voucherNo()).isNull();
         assertThat(new_.netAmount()).isEqualTo("0.00");
 
         ReconciliationRow err = byBizNo(rows(null, null, 1, 20), bizNoErr);
         assertThat(err.accountingStatus()).isEqualTo("GENERATED_ERROR");
         assertThat(err.accountingStatusLabel()).isEqualTo("生成失败");
-        assertThat(err.diffTypes()).isEmpty();
+        assertThat(typesOf(err)).containsExactly("NO_SOURCE_HISTORY");
     }
 
     @Test

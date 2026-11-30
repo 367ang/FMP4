@@ -91,4 +91,22 @@ public interface ReconciliationReportMapper {
 
     /** 冻结快照 dependency_json 文本 */
     String selectDependencyJson(@Param("releaseId") Long releaseId);
+
+    /**
+     * 跳 A 数据规则版本（工单 13，红线 4 沿冻结版本）：该目标记录最近一次处理历史行
+     * （{@code target_record_history}，append-only）的 {@code rule_release_id}——
+     * 按任务口径取 created_at 最大的一行（同跳 A 求值语义，INSERT/CORRECTION 皆取最新行）。
+     * 无历史行返回 null（调用方标 {@code NO_SOURCE_HISTORY} 提示项）。
+     *
+     * @param targetRecordIds 锚点目标记录主键清单（非空）
+     */
+    List<ReconciliationHistoryRow> selectLatestHistories(@Param("targetRecordIds") List<Long> targetRecordIds);
+
+    /**
+     * 来源接口行规范化值与接口编码（跳 A 求值输入，工单 13）：
+     * {@code interface_line.line_values}（键 = 接口字段编码 scope=LINE）+ interface_code。
+     *
+     * @param sourceLineIds 来源接口行主键清单（非空）
+     */
+    List<ReconciliationSourceLineRow> selectSourceLines(@Param("sourceLineIds") List<Long> sourceLineIds);
 }
