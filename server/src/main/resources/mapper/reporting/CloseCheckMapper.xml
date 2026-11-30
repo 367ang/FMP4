@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.reporting.infra.CloseCheckMapper">
+
+    <!-- 关账检查 Mapper（工单 14，ADR-0007）：
+         close_check_run / close_check_item / close_check_summary / close_check_snapshot 为 reporting 属主表；
+         voucher / entry_line / projection_ledger（posting）与 target_record / interface_line（ingestion）
+         为只读事实源——自有只读 SQL，不写他方表（模块边界：reporting 只读）。
+         归期口径：凭证类 accounting_month、目标记录类 accounting_date、接口行 received_at 所在月（ADR-0007）。
+         检查语句超时 60s（与报表 SQL 一致）；命中行 LIMIT 由入参给定（result_message 摘要只取前几条） -->
+
+    <!-- ========== run ========== -->
+
+    <sql id="runColumns">
+        id, period, request_id, batch_id, status, started_at, finished_at, created_by, row_version, created_at
+    </sql>
+    <!-- 列名与行属性经 map-underscore-to-camel-case 自动映射（照 ReconciliationReportMapper 口径） -->
+
+    <insert id="insertRun" parameterType="com.fmp.accounting.reporting.infra.CloseCheckRunRow"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO close_check_run (period, request_id, batch_id, status, created_by)
+        VALUES (#{period}, #{requestId}, #{batchId}, #{status}, #{createdBy})
+    </insert>
+
+    <select id="selectRunByRequestId" resultType="com.fmp.accounting.reporting.infra.CloseCheckRunRow">
+        SELECT <include refid="runColumns"/>
+        FROM close_check_run
+        WHERE request_id = #{requestId}
+    </select>
+
+    <select id="selectRunByBatchId" resultType="com.fmp.accounting.reporting.infra.CloseCheckRunRow">
+        SELECT <include refid="runColumns"/>
+        FROM close_check_run
+        WHERE batch_id = #{batchId}
+    </select>
+
+    <select id="selectRunById" resultType="com.fmp.accounting.reporting.infra.CloseCheckRunRow">
+        SELECT <include refid="runColumns"/>
+        FROM close_check_run
+        WHERE id = #{id}
+    </select>
+
+    <sql id="runFilter">
+        <where>
+            <if test="periodFrom != null">AND period &gt;= #{periodFrom}</if>
+            <if test="periodTo != null">AND period &lt;= #{periodTo}</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+        </where>
+    </sql>
+
+    <select id="selectRuns" resultType="com.fmp.accounting.reporting.infra.CloseCheckRunRow">
+        SELECT <include refid="runColumns"/>
+        FROM close_check_run
+        <include refid="runFilter"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countRuns" resultType="long">
+        SELECT count(*)
+        FROM close_check_run
+        <include refid="runFilter"/>
+    </select>
+
+    <!-- 运行状态 CAS（红线 5）：前置状态 + row_version 条件更新；started_at/finishedAt 为 null 时不覆写 -->
+    <update id="casRunStatus">
+        UPDATE close_check_run
+        SET status = #{toStatus},
+            row_version = row_version + 1
+            <if test="startedAt != null">, started_at = #{startedAt}</if>
+            <if test="finishedAt != null">, finished_at = #{finishedAt}</if>
+        WHERE id = #{id}
+          AND status = #{fromStatus}
+          AND row_version = #{expectedRowVersion}
+    </update>
+
+    <!-- ========== item / summary ========== -->
+
+    <insert id="insertItem">
+        INSERT INTO close_check_item (run_id, check_type, item_key, status)
+        VALUES (#{runId}, #{checkType}, #{itemKey}, 'PENDING')
+        ON CONFLICT (run_id, check_type) DO NOTHING
+    </insert>
+
+    <insert id="insertSummary">
+        INSERT INTO close_check_summary (run_id, check_type, total, passed, exception, advisory)
+        VALUES (#{runId}, #{checkType}, 0, 0, 0, 0)
+        ON CONFLICT (run_id, check_type) DO NOTHING
+    </insert>
+
+    <sql id="itemColumns">
+        id, run_id, check_type, item_key, status, result_message, row_version, updated_at
+    </sql>
+
+    <select id="selectItemsByRunId" resultType="com.fmp.accounting.reporting.infra.CloseCheckItemRow">
+        SELECT <include refid="itemColumns"/>
+        FROM close_check_item
+        WHERE run_id = #{runId}
+        ORDER BY id
+    </select>
+
+    <select id="selectSummariesByRunId" resultType="com.fmp.accounting.reporting.infra.CloseCheckSummaryRow">
+        SELECT run_id, check_type, total, passed, exception, advisory
+        FROM close_check_summary
+        WHERE run_id = #{runId}
+        ORDER BY id
+    </select>
+
+    <!-- 逐项状态 CAS（红线 5）：置 RUNNING 或置终态（resultMessage 为 null 时不覆写摘要） -->
+    <update id="casItemStatus">
+        UPDATE close_check_item
+        SET status = #{toStatus},
+            updated_at = now(),
+            row_version = row_version + 1
+            <if test="resultMessage != null">, result_message = #{resultMessage}</if>
+        WHERE run_id = #{runId}
+          AND check_type = #{checkType}
+          AND status = #{fromStatus}
+    </update>
+
+    <select id="selectUnfinishedItemKeys" resultType="java.lang.String">
+        SELECT item_key
+        FROM close_check_item
+        WHERE run_id = #{runId}
+          AND status IN ('PENDING', 'RUNNING')
+        ORDER BY id
+    </select>
+
+    <select id="countUnfinishedItems" resultType="long">
+        SELECT count(*)
+        FROM close_check_item
+        WHERE run_id = #{runId}
+          AND status IN ('PENDING', 'RUNNING')
+    </select>
+
+    <insert id="upsertSummary">
+        INSERT INTO close_check_summary (run_id, check_type, total, passed, exception, advisory)
+        VALUES (#{runId}, #{checkType}, #{total}, #{passed}, #{exception}, #{advisory})
+        ON CONFLICT (run_id, check_type) DO UPDATE SET
+            total = EXCLUDED.total,
+            passed = EXCLUDED.passed,
+            exception = EXCLUDED.exception,
+            advisory = EXCLUDED.advisory
+    </insert>
+
+    <!-- ========== snapshot（不可变：写入后 UPDATE/DELETE 由数据库触发器拒绝） ========== -->
+
+    <insert id="insertSnapshot">
+        INSERT INTO close_check_snapshot (run_id, content_json)
+        VALUES (#{runId}, #{contentJson}::jsonb)
+        ON CONFLICT (run_id) DO NOTHING
+    </insert>
+
+    <select id="selectSnapshotContent" resultType="java.lang.String">
+        SELECT content_json::text
+        FROM close_check_snapshot
+        WHERE run_id = #{runId}
+    </select>
+
+    <!-- ========== 六类检查只读 SQL ========== -->
+
+    <!-- 快照统计（prepare 一次写入 content_json）：
+         凭证数/手工凭证数按 accounting_month 归期；目标记录数按 accounting_date 归期；
+         接口行数按 received_at 归期（ADR-0007：按接收月而非业务月） -->
+    <select id="selectPeriodStats" resultType="com.fmp.accounting.reporting.infra.CloseCheckStatsRow">
+        SELECT (SELECT count(*) FROM voucher
+                    WHERE accounting_month = #{month})                                AS voucher_count,
+               (SELECT count(*) FROM voucher
+                    WHERE accounting_month = #{month} AND source_type = 'MANUAL')     AS manual_voucher_count,
+               (SELECT count(*) FROM target_record
+                    WHERE accounting_date BETWEEN #{dateFrom} AND #{dateTo})          AS target_record_count,
+               (SELECT count(*) FROM interface_line
+                    WHERE received_at &gt;= #{dateFrom}::date
+                      AND received_at &lt; (#{dateTo}::date + INTERVAL '1 day'))      AS interface_line_count
+    </select>
+
+    <!-- UNREVIEWED_VOUCHERS：候选 = 期间内手工凭证 -->
+    <select id="countManualVouchers" resultType="long">
+        SELECT count(*)
+        FROM voucher
+        WHERE accounting_month = #{month} AND source_type = 'MANUAL'
+    </select>
+
+    <select id="countUnreviewedVouchers" resultType="long">
+        SELECT count(*)
+        FROM voucher
+        WHERE accounting_month = #{month}
+          AND source_type = 'MANUAL'
+          AND review_status = 'PENDING'
+    </select>
+
+    <select id="selectUnreviewedVouchers"
+            resultType="com.fmp.accounting.reporting.infra.CloseCheckVoucherHitRow" timeout="60">
+        SELECT v.id              AS voucher_id,
+               v.voucher_no      AS voucher_no,
+               v.accounting_date AS accounting_date,
+               v.summary         AS summary
+        FROM voucher v
+        WHERE v.accounting_month = #{month}
+          AND v.source_type = 'MANUAL'
+          AND v.review_status = 'PENDING'
+        ORDER BY v.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- UNBALANCED_VOUCHERS：候选 = 期间内非回滚凭证 × 币种组合；
+         数据库触发器兜底下正常不出现，出现即 S1（检查保留，工单 14） -->
+    <select id="countVoucherCurrencyPairs" resultType="long">
+        SELECT count(*)
+        FROM (SELECT DISTINCT v.id, l.currency
+              FROM voucher v
+              JOIN entry_line l ON l.voucher_id = v.id
+              WHERE v.accounting_month = #{month}
+                AND v.effective_status &lt;&gt; 'ROLLED_BACK') pairs
+    </select>
+
+    <select id="countUnbalancedVouchers" resultType="long">
+        SELECT count(*)
+        FROM (SELECT v.id, l.currency,
+                     COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0)  AS debit_sum,
+                     COALESCE(SUM(CASE WHEN l.direction = 'CREDIT' THEN l.amount END), 0) AS credit_sum
+              FROM voucher v
+              JOIN entry_line l ON l.voucher_id = v.id
+              WHERE v.accounting_month = #{month}
+                AND v.effective_status &lt;&gt; 'ROLLED_BACK'
+              GROUP BY v.id, l.currency
+              HAVING COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0)
+                  &lt;&gt; COALESCE(SUM(CASE WHEN l.direction = 'CREDIT' THEN l.amount END), 0)) bad
+    </select>
+
+    <select id="selectUnbalancedVouchers"
+            resultType="com.fmp.accounting.reporting.infra.CloseCheckVoucherHitRow" timeout="60">
+        SELECT v.id                AS voucher_id,
+               v.voucher_no        AS voucher_no,
+               v.accounting_date   AS accounting_date,
+               v.summary           AS summary,
+               l.currency          AS currency,
+               COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0)  AS debit_amount,
+               COALESCE(SUM(CASE WHEN l.direction = 'CREDIT' THEN l.amount END), 0) AS credit_amount
+        FROM voucher v
+        JOIN entry_line l ON l.voucher_id = v.id
+        WHERE v.accounting_month = #{month}
+          AND v.effective_status &lt;&gt; 'ROLLED_BACK'
+        GROUP BY v.id, v.voucher_no, v.accounting_date, v.summary, l.currency
+        HAVING COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0)
+            &lt;&gt; COALESCE(SUM(CASE WHEN l.direction = 'CREDIT' THEN l.amount END), 0)
+        ORDER BY v.id, l.currency
+        LIMIT #{limit}
+    </select>
+
+    <!-- ROLLBACK_PROJECTION_MISMATCH：候选 = 期间内已回滚凭证；
+         命中 = 投影台账无 REVERSE 反向冲减行（投影反向冲减未完成，投影中仍有该凭证净额） -->
+    <select id="countRolledBackVouchers" resultType="long">
+        SELECT count(*)
+        FROM voucher
+        WHERE accounting_month = #{month} AND effective_status = 'ROLLED_BACK'
+    </select>
+
+    <select id="countRollbackProjectionMismatch" resultType="long">
+        SELECT count(*)
+        FROM voucher v
+        WHERE v.accounting_month = #{month}
+          AND v.effective_status = 'ROLLED_BACK'
+          AND NOT EXISTS (SELECT 1
+                          FROM projection_ledger pl
+                          WHERE pl.voucher_id = v.id AND pl.operation = 'REVERSE')
+    </select>
+
+    <select id="selectRollbackProjectionMismatch"
+            resultType="com.fmp.accounting.reporting.infra.CloseCheckVoucherHitRow" timeout="60">
+        SELECT v.id              AS voucher_id,
+               v.voucher_no      AS voucher_no,
+               v.accounting_date AS accounting_date,
+               v.summary         AS summary
+        FROM voucher v
+        WHERE v.accounting_month = #{month}
+          AND v.effective_status = 'ROLLED_BACK'
+          AND NOT EXISTS (SELECT 1
+                          FROM projection_ledger pl
+                          WHERE pl.voucher_id = v.id AND pl.operation = 'REVERSE')
+        ORDER BY v.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- 目标记录类候选：accounting_date 落在该月（GENERATED_ERROR_RECORDS 与 UNGENERATED_RECORDS 共用候选域） -->
+    <select id="countTargetRecordsInPeriod" resultType="long">
+        SELECT count(*)
+        FROM target_record
+        WHERE accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+    </select>
+
+    <select id="countGeneratedErrorRecords" resultType="long">
+        SELECT count(*)
+        FROM target_record
+        WHERE accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+          AND accounting_status = 'GENERATED_ERROR'
+    </select>
+
+    <select id="selectGeneratedErrorRecords"
+            resultType="com.fmp.accounting.reporting.infra.CloseCheckTargetHitRow" timeout="60">
+        SELECT tr.id             AS target_record_id,
+               tr.biz_no         AS biz_no,
+               tr.target_type    AS target_type,
+               tr.accounting_date AS accounting_date,
+               tr.remark         AS remark
+        FROM target_record tr
+        WHERE tr.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+          AND tr.accounting_status = 'GENERATED_ERROR'
+        ORDER BY tr.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="countUngeneratedRecords" resultType="long">
+        SELECT count(*)
+        FROM target_record
+        WHERE accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+          AND accounting_status = 'NEW'
+    </select>
+
+    <!-- UNGENERATED_RECORDS（提示项）：NEW 目标记录，月末未生成允许次日补，命中不阻断通过 -->
+    <select id="selectUngeneratedRecords"
+            resultType="com.fmp.accounting.reporting.infra.CloseCheckTargetHitRow" timeout="60">
+        SELECT tr.id             AS target_record_id,
+               tr.biz_no         AS biz_no,
+               tr.target_type    AS target_type,
+               tr.accounting_date AS accounting_date
+        FROM target_record tr
+        WHERE tr.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+          AND tr.accounting_status = 'NEW'
+        ORDER BY tr.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- 接口行候选：received_at 落在该月（ADR-0007 归期口径，照 job 模块 created_at 范围过滤写法） -->
+    <select id="countInterfaceLinesInPeriod" resultType="long">
+        SELECT count(*)
+        FROM interface_line
+        WHERE received_at &gt;= #{dateFrom}::date
+          AND received_at &lt; (#{dateTo}::date + INTERVAL '1 day')
+    </select>
+
+    <select id="countInterfaceFailedLines" resultType="long">
+        SELECT count(*)
+        FROM interface_line
+        WHERE received_at &gt;= #{dateFrom}::date
+          AND received_at &lt; (#{dateTo}::date + INTERVAL '1 day')
+          AND status IN ('REJECTED', 'SYNC_FAILED')
+    </select>
+
+    <select id="selectInterfaceFailedLines"
+            resultType="com.fmp.accounting.reporting.infra.CloseCheckLineHitRow" timeout="60">
+        SELECT l.id             AS line_id,
+               l.interface_code AS interface_code,
+               l.biz_no         AS biz_no,
+               l.status         AS status,
+               l.error_message  AS error_message,
+               l.received_at    AS received_at
+        FROM interface_line l
+        WHERE l.received_at &gt;= #{dateFrom}::date
+          AND l.received_at &lt; (#{dateTo}::date + INTERVAL '1 day')
+          AND l.status IN ('REJECTED', 'SYNC_FAILED')
+        ORDER BY l.id
+        LIMIT #{limit}
+    </select>
+
+</mapper>
