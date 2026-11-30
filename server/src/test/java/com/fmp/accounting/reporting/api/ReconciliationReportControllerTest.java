@@ -177,12 +177,12 @@ class ReconciliationReportControllerTest {
     @Test
     void 导出超限返回422统一错误体() throws Exception {
         when(reconciliationReportService.exportRows(any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenThrow(BizException.unprocessable("REPORT_EXPORT_TOO_LARGE", "导出行数超过上限",
+                .thenThrow(BizException.unprocessable("REPORT_RESULT_TOO_LARGE", "对账行数超过上限",
                         java.util.Map.of("total", 100001, "maxRows", 100000)));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation/export").param("eventId", "101"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("REPORT_EXPORT_TOO_LARGE"));
+                .andExpect(jsonPath("$.code").value("REPORT_RESULT_TOO_LARGE"));
     }
 
     @Test

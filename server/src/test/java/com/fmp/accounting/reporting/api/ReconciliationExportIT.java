@@ -181,8 +181,7 @@ class ReconciliationExportIT extends AbstractPostingIT {
 
     @Test
     void 导出超限返回422统一错误体() throws Exception {
-        // 在线分页查询先触发行数上限（REPORT_RESULT_TOO_LARGE——两路共用同款预检），
-        // 导出端点独立校验 REPORT_EXPORT_TOO_LARGE：上限 2 行内建 3 行目标记录
+        // 在线分页与导出共用同款预检：REPORT_RESULT_TOO_LARGE（上限 2 行内建 3 行目标记录）
         createOrder("ORD-EXP-L1-" + uuid(), "10.00", "CNY", "NEW");
         createOrder("ORD-EXP-L2-" + uuid(), "20.00", "CNY", "NEW");
         createOrder("ORD-EXP-L3-" + uuid(), "30.00", "CNY", "NEW");

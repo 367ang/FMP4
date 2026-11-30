@@ -130,7 +130,7 @@ function ReconciliationRowDrawer({
           >
             查看凭证
           </a>
-          {/* 原单穿透：接口行（本抽屉内展示，取自既有 interface-lines 端点） */}
+          {/* 原单穿透：接口行（本抽屉内展示，取自既有目标穿透详情端点，含 sourceLine） */}
           {row.manualVoucher ? (
             <Typography.Text type="secondary">原始单据：手工凭证无上游业务流水（财务自录）</Typography.Text>
           ) : (

@@ -166,18 +166,14 @@
          无历史行的记录不出现在结果中（调用方标 NO_SOURCE_HISTORY 提示项） -->
     <select id="selectLatestHistories"
             resultType="com.fmp.accounting.reporting.infra.ReconciliationHistoryRow" timeout="60">
-        SELECT h.target_record_id AS target_record_id,
+        <!-- DISTINCT ON + id 兜底：同一记录并列 created_at 时取行确定（红线 8 确定性） -->
+        SELECT DISTINCT ON (h.target_record_id)
+               h.target_record_id AS target_record_id,
                h.rule_release_id  AS rule_release_id
         FROM target_record_history h
-        JOIN (
-            SELECT target_record_id, max(created_at) AS max_created_at
-            FROM target_record_history
-            WHERE target_record_id IN
-                  <foreach collection="targetRecordIds" item="id" open="(" separator="," close=")">#{id}</foreach>
-            GROUP BY target_record_id
-        ) latest ON latest.target_record_id = h.target_record_id
-                AND latest.max_created_at = h.created_at
-        ORDER BY h.target_record_id
+        WHERE h.target_record_id IN
+              <foreach collection="targetRecordIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY h.target_record_id, h.created_at DESC, h.id DESC
     </select>
 
     <!-- 来源接口行（工单 13 跳 A 求值输入 + 原单穿透锚点）：line_values 规范化值（键 = 接口字段

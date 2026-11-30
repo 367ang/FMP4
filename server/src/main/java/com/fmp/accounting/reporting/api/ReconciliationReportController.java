@@ -23,8 +23,8 @@ import java.util.List;
  * 手工凭证「财务自录」来源域；双向穿透锚点（sourceLineId/interfaceCode/voucherId）随行输出。
  *
  * <p>错误返回统一错误体（code/message/details/traceId）：事件缺省 400、日期跨度 >31 天 400、
- * diffType 非法 400、事件无冻结快照 404、对账行数超限 422（REPORT_RESULT_TOO_LARGE）、
- * 导出行数超限 422（REPORT_EXPORT_TOO_LARGE）。
+ * diffType 非法 400、事件无冻结快照 404、对账行数超限 422（REPORT_RESULT_TOO_LARGE，
+ * 导出与列表共用同一行数预检）。
  */
 @Tag(name = "reports", description = "查询报表 · 业财对账")
 @RestController
@@ -89,7 +89,7 @@ public class ReconciliationReportController {
     @Operation(summary = "业财对账导出",
             description = "与分页查询同一查询服务、同一筛选条件（去掉分页）的流式 xlsx 导出："
                     + "行集在内存合并后先校验行数上限（超过 fmp.export.max-rows 返回 422 统一错误体 "
-                    + "REPORT_EXPORT_TOO_LARGE），列与页面一致（业务值/锚点值/账务值/差额四列，"
+                    + "REPORT_RESULT_TOO_LARGE，与列表分页同一预检），列与页面一致（业务值/锚点值/账务值/差额四列，"
                     + "方向/状态/差异类型输出中文文案、提示项标注「（提示项）」后缀），"
                     + "Content-Disposition 文件名「业财对账_<from>_<to>.xlsx」。")
     @GetMapping("/export")
@@ -112,7 +112,9 @@ public class ReconciliationReportController {
             @RequestParam(required = false) String currency) {
         List<ReconciliationRow> rows = reconciliationReportService.exportRows(
                 eventId, dateFrom, dateTo, bizNo, batchId, status, diffType, currency);
-        exportSupport.checkLimit(rows.size(), "REPORT_EXPORT_TOO_LARGE");
+        // 双保险：服务层合并预检已按同一口径抛 REPORT_RESULT_TOO_LARGE；此处兜底 XlsxStreamer 的
+        // maxRows 行数守卫口径一致（同一错误码，避免同一语义两种 422 码）
+        exportSupport.checkLimit(rows.size(), "REPORT_RESULT_TOO_LARGE");
         LocalDate[] range = reconciliationReportService.resolveExportRange(dateFrom, dateTo);
         return exportSupport.streamingXlsx(
                 "业财对账_" + range[0] + "_" + range[1] + ".xlsx",
