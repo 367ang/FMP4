@@ -2201,9 +2201,29 @@ export interface paths {
         };
         /**
          * 业财对账
-         * @description 以目标记录为锚点（ADR-0008）：对账列由配置推出——凭证表模板 SUM 数值字段（display_order 最小者）→ 冻结快照规则行 → sourceField（= 目标表列）；跳 B 期望 = |目标列 × symbol| 对 entry_line.amount（规则取凭证 rule_release_id 快照，不回查当前配置）。差异类型：TARGET_VOUCHER_MISMATCH（跳 B 不一致）、AMOUNT_RULE_UNSUPPORTED（提示项——MAPPING/多段拼接无法沿配置比对）、MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。跳 A 业务值列本工单留 null 占位（工单 13）。日期跨度 ≤31 天、缺省当月；bizNo/batchId 精确、status/diffType/currency 可选；batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。
+         * @description 以目标记录为锚点（ADR-0008）：对账列由配置推出——凭证表模板 SUM 数值字段（display_order 最小者）→ 冻结快照规则行 → sourceField（= 目标表列）；跳 A 期望 = line_values[sourceFieldCode] × symbol（或常量）对目标列（规则取该记录最近一次 target_record_history 的 rule_release_id 快照，无历史行标 NO_SOURCE_HISTORY 提示项）；跳 B 期望 = |目标列 × symbol| 对 entry_line.amount（规则取凭证 rule_release_id 快照，不回查当前配置）。差异类型：IFACE_TARGET_MISMATCH（跳 A 不一致）、TARGET_VOUCHER_MISMATCH（跳 B 不一致）、AMOUNT_RULE_UNSUPPORTED（提示项——MAPPING/多段拼接无法沿配置比对）、SAME_PERIOD_REVERSAL_PAIR（提示项——同期红冲对）、NO_SOURCE_HISTORY（提示项——无处理历史）、MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。业务值/锚点值/账务值/差额四列展示（差额 = 业务值 − 账务值，展示指标），行带业务币种/目标币种与穿透锚点（sourceLineId/interfaceCode/voucherId）。手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。日期跨度 ≤31 天、缺省当月；bizNo/batchId 精确、status/diffType/currency 可选；batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。
          */
         get: operations["reconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/reconciliation/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 业财对账导出
+         * @description 与分页查询同一查询服务、同一筛选条件（去掉分页）的流式 xlsx 导出：行集在内存合并后先校验行数上限（超过 fmp.export.max-rows 返回 422 统一错误体 REPORT_EXPORT_TOO_LARGE），列与页面一致（业务值/锚点值/账务值/差额四列，方向/状态/差异类型输出中文文案、提示项标注「（提示项）」后缀），Content-Disposition 文件名「业财对账_<from>_<to>.xlsx」。
+         */
+        get: operations["exportReconciliation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7744,12 +7764,47 @@ export interface components {
             netAmount?: string;
             /** @description 差异类型项清单（advisory=true 为提示项——不计异常，前端按标志渲染中性灰） */
             diffTypes?: components["schemas"]["ReconciliationDiffItem"][];
-            /** @description 业务值（跳 A 结果，本工单留空占位 null，工单 13 填充） */
+            /**
+             * @description 业务值（跳 A：line_values[sourceFieldCode] × symbol 或常量，十进制字符串；无历史行/无法比对为 null）
+             * @example 100.00
+             */
             businessValue?: string | null;
             /** @description 锚点值（目标表金额列，十进制字符串；无金额列为 null） */
             anchorValue?: string | null;
             /** @description 账务值（有效正向凭证借方合计，十进制字符串；无正向凭证为 null） */
             voucherValue?: string | null;
+            /**
+             * @description 差额 = 业务值 − 账务值（十进制字符串；业务值或账务值缺失为 null）
+             * @example 0.00
+             */
+            varianceAmount?: string | null;
+            /**
+             * @description 业务币种 = 接口币种（数据规则 currency 目标列的接口字段映射，未配为 null）
+             * @example CNY
+             */
+            businessCurrency?: string | null;
+            /**
+             * @description 目标币种（目标表 currency 列）
+             * @example CNY
+             */
+            anchorCurrency?: string | null;
+            /**
+             * Format: int64
+             * @description 来源接口行 ID（target_record.source_line_id，跳 A 读取与原单穿透锚点）
+             * @example 31
+             */
+            sourceLineId?: number | null;
+            /**
+             * @description 来源接口编码（interface_line.interface_code，原单穿透锚点）
+             * @example PAY_ORDER
+             */
+            interfaceCode?: string | null;
+            /**
+             * Format: int64
+             * @description 有效正向凭证 ID（凭证穿透锚点；无正向凭证为 null）
+             * @example 3001
+             */
+            voucherId?: number | null;
             /**
              * @description 手工凭证标记：true 归「财务自录」来源域，不做两跳比对
              * @example false
@@ -18744,7 +18799,7 @@ export interface operations {
                 batchId?: number;
                 /** @description 账务状态过滤（可选，仅锚点行；手工凭证行状态域不同、不过筛）：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED */
                 status?: string;
-                /** @description 差异类型过滤（可选）：TARGET_VOUCHER_MISMATCH/AMOUNT_RULE_UNSUPPORTED/MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED */
+                /** @description 差异类型过滤（可选）：IFACE_TARGET_MISMATCH/TARGET_VOUCHER_MISMATCH/AMOUNT_RULE_UNSUPPORTED/SAME_PERIOD_REVERSAL_PAIR/NO_SOURCE_HISTORY/MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED */
                 diffType?: string;
                 /**
                  * @description 币种过滤（可选）
@@ -18767,6 +18822,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseReconciliationRow"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exportReconciliation: {
+        parameters: {
+            query: {
+                /**
+                 * @description 会计事件 ID（必填）
+                 * @example 101
+                 */
+                eventId: number;
+                /**
+                 * @description 会计日期起点 yyyy-MM-dd（缺省当月首日）
+                 * @example 2099-01-01
+                 */
+                dateFrom?: string;
+                /**
+                 * @description 会计日期终点 yyyy-MM-dd（缺省当月末）
+                 * @example 2099-01-31
+                 */
+                dateTo?: string;
+                /**
+                 * @description 业务单号（可选，精确）
+                 * @example PAY20261101001
+                 */
+                bizNo?: string;
+                /**
+                 * @description 生成批次 ID（可选，精确）
+                 * @example 1001
+                 */
+                batchId?: number;
+                /** @description 账务状态过滤（可选）：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED */
+                status?: string;
+                /** @description 差异类型过滤（可选） */
+                diffType?: string;
+                /**
+                 * @description 币种过滤（可选）
+                 * @example CNY
+                 */
+                currency?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamingResponseBody"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
