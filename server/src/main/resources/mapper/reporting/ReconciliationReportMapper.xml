@@ -32,7 +32,8 @@
                v.reversal_status  AS reversal_status,
                v.remark           AS remark,
                v.${amountColumn}  AS amount,
-               v.currency          AS currency
+               v.currency          AS currency,
+               tr.source_line_id   AS source_line_id
         FROM ${view} v
         JOIN target_record tr ON tr.id = v.target_id
         <include refid="anchorWhere"/>
@@ -158,6 +159,34 @@
         SELECT dependency_json::text
         FROM rule_release
         WHERE release_id = #{releaseId}
+    </select>
+
+    <!-- 跳 A 数据规则版本（工单 13）：目标处理历史 append-only，每目标记录取 created_at 最大一行
+         的 rule_release_id（最近一次处理实际使用的 data_rule 冻结快照，红线 4）；
+         无历史行的记录不出现在结果中（调用方标 NO_SOURCE_HISTORY 提示项） -->
+    <select id="selectLatestHistories"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationHistoryRow" timeout="60">
+        <!-- DISTINCT ON + id 兜底：同一记录并列 created_at 时取行确定（红线 8 确定性） -->
+        SELECT DISTINCT ON (h.target_record_id)
+               h.target_record_id AS target_record_id,
+               h.rule_release_id  AS rule_release_id
+        FROM target_record_history h
+        WHERE h.target_record_id IN
+              <foreach collection="targetRecordIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY h.target_record_id, h.created_at DESC, h.id DESC
+    </select>
+
+    <!-- 来源接口行（工单 13 跳 A 求值输入 + 原单穿透锚点）：line_values 规范化值（键 = 接口字段
+         编码 scope=LINE）与接口编码；ingestion 属主表，reporting 自有只读 SQL -->
+    <select id="selectSourceLines"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationSourceLineRow" timeout="60">
+        SELECT l.id             AS source_line_id,
+               l.interface_code AS interface_code,
+               l.line_values::text AS line_values
+        FROM interface_line l
+        WHERE l.id IN
+              <foreach collection="sourceLineIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY l.id
     </select>
 
 </mapper>
