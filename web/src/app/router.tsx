@@ -29,6 +29,7 @@ const VoucherListPage = lazy(() => import('@/modules/accounting/pages/VoucherLis
 const EventAccountingPage = lazy(() => import('@/modules/accounting/pages/EventAccountingPage'));
 const SubjectBalancePage = lazy(() => import('@/modules/reports/pages/SubjectBalancePage'));
 const SubjectLedgerPage = lazy(() => import('@/modules/reports/pages/SubjectLedgerPage'));
+const ReconciliationPage = lazy(() => import('@/modules/reports/pages/ReconciliationPage'));
 const ScheduledJobsPage = lazy(() => import('@/modules/jobs/pages/ScheduledJobsPage'));
 const BatchRunsPage = lazy(() => import('@/modules/jobs/pages/BatchRunsPage'));
 
@@ -83,6 +84,7 @@ export const router = createBrowserRouter([
           { path: 'reports', element: <Navigate to="/reports/subject-balances" replace /> },
           { path: 'reports/subject-balances', element: <SubjectBalancePage /> },
           { path: 'reports/subject-ledger', element: <SubjectLedgerPage /> },
+          { path: 'reports/reconciliation', element: <ReconciliationPage /> },
           // 任务中心两页（P5-10）：/jobs 重定向到计划任务页
           { path: 'jobs', element: <Navigate to="/jobs/scheduled-jobs" replace /> },
           { path: 'jobs/scheduled-jobs', element: <ScheduledJobsPage /> },

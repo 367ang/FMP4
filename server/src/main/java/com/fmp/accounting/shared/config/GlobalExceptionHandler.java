@@ -12,6 +12,7 @@ import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -46,6 +47,20 @@ public class GlobalExceptionHandler {
         }
         return ResponseEntity.badRequest().body(ErrorResponse.of(
                 "COMMON_INVALID_ARGUMENT", "请求参数校验失败", Map.of("fields", fields)));
+    }
+
+    /**
+     * 查询参数类型转换失败（如 {@code Long} 参数传入非数字）：
+     * {@link MethodArgumentTypeMismatchException} 原先掉进兜底 500（语义错误——属客户端输入问题），
+     * 统一 400 统一错误体，字段名与目标类型写入结构化 {@code details.fields}。
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        String type = ex.getRequiredType() == null ? "未知" : ex.getRequiredType().getSimpleName();
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put(String.valueOf(ex.getName()), "须为 " + type + " 类型");
+        return ResponseEntity.badRequest().body(ErrorResponse.of(
+                "COMMON_INVALID_ARGUMENT", "请求参数类型不匹配", Map.of("fields", fields)));
     }
 
     /**

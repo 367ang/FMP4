@@ -2101,7 +2101,7 @@ export interface paths {
         };
         /**
          * 科目明细账
-         * @description 行 = 三级科目 × 会计月 × 币种（三级科目为最小维度），列含所属一级/二级科目、期初余额（方向 + 绝对金额）、借方发生、贷方发生、期末余额；口径与科目余额表三级行一致（只取 subject_daily_activity 有效凭证投影，期初 = 期间开始前净额累计）；按科目编码、期间排序。月范围 ≤12 个连续月，缺省当月；越界或颠倒返回 400。
+         * @description 行 = 三级科目 × 会计月 × 币种（三级科目为最小维度），列含所属一级/二级科目、期初余额（方向 + 绝对金额）、借方发生、贷方发生、期末余额；口径与科目余额表三级行一致（只取 subject_daily_activity 有效凭证投影，期初 = 期间开始前净额累计）；按科目编码、期间排序。月范围 ≤12 个连续月，缺省当月；越界或颠倒返回 400；分页聚合行超过 fmp.export.max-rows（与导出同一行数口径）返回 422（REPORT_RESULT_TOO_LARGE）。
          */
         get: operations["subjectLedger"];
         put?: never;
@@ -2184,6 +2184,26 @@ export interface paths {
          * @description 与分页查询同一查询服务、同一筛选条件（日 ≤31 天 / 月 ≤12 个连续月）的流式 xlsx 导出，列与页面一致（科目列输出「编码 名称」、方向列输出借/贷/平、金额两位小数、日期/月份为文本）；先校验行数上限，超过 fmp.export.max-rows 返回 422 统一错误体（REPORT_EXPORT_TOO_LARGE）；Content-Disposition 文件名含报表名与期间。
          */
         get: operations["exportSubjectBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 业财对账
+         * @description 以目标记录为锚点（ADR-0008）：对账列由配置推出——凭证表模板 SUM 数值字段（display_order 最小者）→ 冻结快照规则行 → sourceField（= 目标表列）；跳 B 期望 = |目标列 × symbol| 对 entry_line.amount（规则取凭证 rule_release_id 快照，不回查当前配置）。差异类型：TARGET_VOUCHER_MISMATCH（跳 B 不一致）、AMOUNT_RULE_UNSUPPORTED（提示项——MAPPING/多段拼接无法沿配置比对）、MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。跳 A 业务值列本工单留 null 占位（工单 13）。日期跨度 ≤31 天、缺省当月；bizNo/batchId 精确、status/diffType/currency 可选；batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。
+         */
+        get: operations["reconciliation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7626,6 +7646,119 @@ export interface components {
              * @example 1500.00
              */
             closingAmount?: string;
+        };
+        /** @description 通用分页响应 */
+        PageResponseReconciliationRow: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["ReconciliationRow"][];
+        };
+        /** @description 对账差异类型项 */
+        ReconciliationDiffItem: {
+            /**
+             * @description 差异类型：TARGET_VOUCHER_MISMATCH/AMOUNT_RULE_UNSUPPORTED/MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED
+             * @example AMOUNT_RULE_UNSUPPORTED
+             */
+            type?: string;
+            /**
+             * @description 提示项标志：true 为提示项（不计入异常、中性灰展示）
+             * @example true
+             */
+            advisory?: boolean;
+        };
+        /** @description 业财对账锚点行 */
+        ReconciliationRow: {
+            /**
+             * Format: int64
+             * @description 目标记录 ID
+             * @example 201
+             */
+            targetRecordId?: number;
+            /**
+             * @description 业务单号
+             * @example PAY20261101001
+             */
+            bizNo?: string;
+            /**
+             * @description 会计日期 yyyy-MM-dd
+             * @example 2099-01-15
+             */
+            accountingDate?: string;
+            /**
+             * @description 账务状态：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED；手工凭证行为 MANUAL_SOURCE（财务自录来源域）
+             * @example GENERATED
+             */
+            accountingStatus?: string;
+            /**
+             * @description 账务状态中文文案（未生成/已记账/生成失败/已红冲/财务自录）
+             * @example 已记账
+             */
+            accountingStatusLabel?: string;
+            /**
+             * @description 冲销状态：NONE/REVERSED
+             * @example NONE
+             */
+            reversalStatus?: string;
+            /**
+             * @description 已回滚标记（存在 ROLLED_BACK 凭证时 true，状态列呈现非差异）
+             * @example false
+             */
+            rolledBack?: boolean;
+            /** @description 处理说明（完整随行，失败可定位） */
+            remark?: string | null;
+            /** @description 有效正向凭证号（无正向凭证为 null） */
+            voucherNo?: string | null;
+            /** @description 有效正向凭证会计日期 yyyy-MM-dd（无正向凭证为 null） */
+            voucherAccountingDate?: string | null;
+            /**
+             * @description 借方发生合计（展示指标，十进制字符串）
+             * @example 100.00
+             */
+            debitAmount?: string;
+            /**
+             * @description 贷方发生合计（展示指标，十进制字符串）
+             * @example 100.00
+             */
+            creditAmount?: string;
+            /**
+             * @description 净额 = 借方合计 − 贷方合计（展示指标，十进制字符串；红冲后为 0）
+             * @example 0.00
+             */
+            netAmount?: string;
+            /** @description 差异类型项清单（advisory=true 为提示项——不计异常，前端按标志渲染中性灰） */
+            diffTypes?: components["schemas"]["ReconciliationDiffItem"][];
+            /** @description 业务值（跳 A 结果，本工单留空占位 null，工单 13 填充） */
+            businessValue?: string | null;
+            /** @description 锚点值（目标表金额列，十进制字符串；无金额列为 null） */
+            anchorValue?: string | null;
+            /** @description 账务值（有效正向凭证借方合计，十进制字符串；无正向凭证为 null） */
+            voucherValue?: string | null;
+            /**
+             * @description 手工凭证标记：true 归「财务自录」来源域，不做两跳比对
+             * @example false
+             */
+            manualVoucher?: boolean;
+            /** @description 手工凭证录入人（非手工凭证为 null） */
+            createdBy?: string | null;
+            /** @description 手工凭证复核状态：PENDING/APPROVED/REJECTED（非手工凭证为 null） */
+            reviewStatus?: string | null;
         };
         /** @description 通用分页响应 */
         PageResponseMappingDefResponse: {
@@ -18541,6 +18674,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StreamingResponseBody"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reconciliation: {
+        parameters: {
+            query: {
+                /**
+                 * @description 会计事件 ID（必填——对账按会计事件维度；缺失返回 400）
+                 * @example 101
+                 */
+                eventId: number;
+                /**
+                 * @description 会计日期起点 yyyy-MM-dd（缺省当月首日）
+                 * @example 2099-01-01
+                 */
+                dateFrom?: string;
+                /**
+                 * @description 会计日期终点 yyyy-MM-dd（缺省当月末）
+                 * @example 2099-01-31
+                 */
+                dateTo?: string;
+                /**
+                 * @description 业务单号（可选，精确匹配锚点行；手工凭证行不受影响）
+                 * @example PAY20261101001
+                 */
+                bizNo?: string;
+                /**
+                 * @description 生成批次 ID（可选，精确匹配锚点行 target_record.batch_id；手工凭证行不适用、不过筛）
+                 * @example 1001
+                 */
+                batchId?: number;
+                /** @description 账务状态过滤（可选，仅锚点行；手工凭证行状态域不同、不过筛）：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED */
+                status?: string;
+                /** @description 差异类型过滤（可选）：TARGET_VOUCHER_MISMATCH/AMOUNT_RULE_UNSUPPORTED/MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED */
+                diffType?: string;
+                /**
+                 * @description 币种过滤（可选）
+                 * @example CNY
+                 */
+                currency?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseReconciliationRow"];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */

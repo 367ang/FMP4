@@ -38,3 +38,20 @@ export function pageSubjectLedger(query: SubjectLedgerQuery) {
 export function pageSubjectLedgerEntries(query: SubjectLedgerEntryQuery) {
     return httpClient.get<SubjectLedgerEntryPage>('/api/v1/reports/subject-ledger/entries', { query });
 }
+
+/** 业财对账行（契约 components.schemas.ReconciliationRow） */
+export type ReconciliationRow = components['schemas']['ReconciliationRow'];
+/** 对账差异类型项（契约 components.schemas.ReconciliationDiffItem：type + advisory 提示项标志） */
+export type ReconciliationDiffItem = components['schemas']['ReconciliationDiffItem'];
+/** 业财对账分页响应（契约 components.schemas.PageResponseReconciliationRow） */
+export type ReconciliationPage = components['schemas']['PageResponseReconciliationRow'];
+/** 业财对账查询参数（契约 operations.reconciliation query） */
+export type ReconciliationQuery = NonNullable<operations['reconciliation']['parameters']['query']>;
+
+/**
+ * 查询业财对账：锚点行 = 事件来源范围内目标记录 + 范围内手工凭证（财务自录）行；
+ * dateFrom/dateTo ≤31 天（缺省当月）、bizNo 精确、diffType/currency 可选、服务端分页。
+ */
+export function pageReconciliation(query: ReconciliationQuery) {
+    return httpClient.get<ReconciliationPage>('/api/v1/reports/reconciliation', { query });
+}
