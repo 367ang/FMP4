@@ -12688,7 +12688,7 @@
           "reports"
         ],
         "summary": "业财对账",
-        "description": "以目标记录为锚点（ADR-0008）：对账列由配置推出——凭证表模板 SUM 数值字段（display_order 最小者）→ 冻结快照规则行 → sourceField（= 目标表列）；跳 B 期望 = |目标列 × symbol| 对 entry_line.amount（规则取凭证 rule_release_id 快照，不回查当前配置）。差异类型：TARGET_VOUCHER_MISMATCH（跳 B 不一致）、AMOUNT_RULE_UNSUPPORTED（提示项——MAPPING/多段拼接无法沿配置比对）、MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。跳 A 业务值列本工单留 null 占位（工单 13）。日期跨度 ≤31 天、缺省当月；bizNo 精确；diffType/currency 可选；服务端分页；对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。",
+        "description": "以目标记录为锚点（ADR-0008）：对账列由配置推出——凭证表模板 SUM 数值字段（display_order 最小者）→ 冻结快照规则行 → sourceField（= 目标表列）；跳 B 期望 = |目标列 × symbol| 对 entry_line.amount（规则取凭证 rule_release_id 快照，不回查当前配置）。差异类型：TARGET_VOUCHER_MISMATCH（跳 B 不一致）、AMOUNT_RULE_UNSUPPORTED（提示项——MAPPING/多段拼接无法沿配置比对）、MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。跳 A 业务值列本工单留 null 占位（工单 13）。日期跨度 ≤31 天、缺省当月；bizNo/batchId 精确、status/diffType/currency 可选；batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。",
         "operationId": "reconciliation",
         "parameters": [
           {
@@ -12725,12 +12725,32 @@
           {
             "name": "bizNo",
             "in": "query",
-            "description": "业务单号（可选，精确匹配）",
+            "description": "业务单号（可选，精确匹配锚点行；手工凭证行不受影响）",
             "required": false,
             "schema": {
               "type": "string"
             },
             "example": "PAY20261101001"
+          },
+          {
+            "name": "batchId",
+            "in": "query",
+            "description": "生成批次 ID（可选，精确匹配锚点行 target_record.batch_id；手工凭证行不适用、不过筛）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1001
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "账务状态过滤（可选，仅锚点行；手工凭证行状态域不同、不过筛）：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "diffType",
@@ -22378,6 +22398,22 @@
           }
         }
       },
+      "ReconciliationDiffItem": {
+        "type": "object",
+        "description": "对账差异类型项",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "差异类型：TARGET_VOUCHER_MISMATCH/AMOUNT_RULE_UNSUPPORTED/MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED",
+            "example": "AMOUNT_RULE_UNSUPPORTED"
+          },
+          "advisory": {
+            "type": "boolean",
+            "description": "提示项标志：true 为提示项（不计入异常、中性灰展示）",
+            "example": true
+          }
+        }
+      },
       "ReconciliationRow": {
         "type": "object",
         "description": "业财对账锚点行",
@@ -22456,9 +22492,9 @@
           },
           "diffTypes": {
             "type": "array",
-            "description": "差异类型清单（AMOUNT_RULE_UNSUPPORTED 为提示项）",
+            "description": "差异类型项清单（advisory=true 为提示项——不计异常，前端按标志渲染中性灰）",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ReconciliationDiffItem"
             }
           },
           "businessValue": {

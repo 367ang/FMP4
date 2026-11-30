@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { httpClient } from '@/api/client';
 import type { components } from '@/api/schema.d.ts';
 import { pageReconciliation } from '@/api/reports';
-import type { ReconciliationRow } from '@/api/reports';
+import type { ReconciliationDiffItem, ReconciliationQuery, ReconciliationRow } from '@/api/reports';
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
@@ -23,23 +23,31 @@ import { DayRangePicker, ListToolbar, ServerPagination, useUrlQueryState } from 
  * 跳 A 业务值列、双向穿透与导出归工单 13。
  */
 
-/** 差异类型字典：文案 + Tag 颜色（提示项 AMOUNT_RULE_UNSUPPORTED 用中性灰——不判差异也不判一致） */
-const DIFF_TYPE_LABEL: Record<string, { label: string; color?: string }> = {
-  TARGET_VOUCHER_MISMATCH: { label: '目标与凭证金额不一致', color: 'error' },
-  AMOUNT_RULE_UNSUPPORTED: { label: '无法沿配置比对', color: 'default' },
-  MISSING_VOUCHER: { label: '缺凭证', color: 'error' },
-  DUPLICATE_VOUCHER: { label: '重复有效凭证', color: 'error' },
-  REVERSAL_LINK_MISSING: { label: '红冲互链缺失', color: 'error' },
-  CURRENCY_MISMATCH: { label: '币种不一致', color: 'error' },
-  UNBALANCED: { label: '借贷不平', color: 'error' },
+/** 差异类型中文文案（颜色不在此映射——由后端 advisory 标志单源决定：提示项中性灰、阻断差异红色） */
+const DIFF_TYPE_LABEL: Record<string, string> = {
+  TARGET_VOUCHER_MISMATCH: '目标与凭证金额不一致',
+  AMOUNT_RULE_UNSUPPORTED: '无法沿配置比对',
+  MISSING_VOUCHER: '缺凭证',
+  DUPLICATE_VOUCHER: '重复有效凭证',
+  REVERSAL_LINK_MISSING: '红冲互链缺失',
+  CURRENCY_MISMATCH: '币种不一致',
+  UNBALANCED: '借贷不平',
 };
 
-const DIFF_TYPE_OPTIONS = Object.entries(DIFF_TYPE_LABEL).map(([value, meta]) => ({
+const DIFF_TYPE_OPTIONS = Object.entries(DIFF_TYPE_LABEL).map(([value, label]) => ({
   value,
-  label: meta.label,
+  label,
 }));
 
-const EXTRA_KEYS = ['eventId', 'bizNo', 'diffType', 'currency'] as const;
+/** 账务状态筛选（对账口径文案，与后端 STATUS_LABELS 一致；仅作用于锚点行） */
+const STATUS_OPTIONS = [
+  { value: 'NEW', label: '未生成' },
+  { value: 'GENERATED', label: '已记账' },
+  { value: 'GENERATED_ERROR', label: '生成失败' },
+  { value: 'REV_GENERATED', label: '已红冲' },
+];
+
+const EXTRA_KEYS = ['eventId', 'bizNo', 'batchId', 'status', 'diffType', 'currency'] as const;
 
 function ReconciliationPage() {
   const { state, setConditions, setPagination, reset } = useUrlQueryState({ extraKeys: EXTRA_KEYS });
@@ -48,13 +56,17 @@ function ReconciliationPage() {
 
   // 筛选草稿态：输入即时可编辑，点「查询」才落地进 URL（回到第 1 页）；事件选择仍即时落地
   const [draftBizNo, setDraftBizNo] = useState(state.extras.bizNo ?? '');
+  const [draftBatchId, setDraftBatchId] = useState(state.extras.batchId ?? '');
+  const [draftStatus, setDraftStatus] = useState(state.extras.status ?? '');
   const [draftDiffType, setDraftDiffType] = useState(state.extras.diffType ?? '');
   const [draftCurrency, setDraftCurrency] = useState(state.extras.currency ?? '');
   useEffect(() => {
     setDraftBizNo(state.extras.bizNo ?? '');
+    setDraftBatchId(state.extras.batchId ?? '');
+    setDraftStatus(state.extras.status ?? '');
     setDraftDiffType(state.extras.diffType ?? '');
     setDraftCurrency(state.extras.currency ?? '');
-  }, [state.extras.bizNo, state.extras.diffType, state.extras.currency]);
+  }, [state.extras.bizNo, state.extras.batchId, state.extras.status, state.extras.diffType, state.extras.currency]);
 
   // 会计事件下拉（复用会计事件列表端点）
   const eventsQuery = useQuery({
@@ -73,6 +85,8 @@ function ReconciliationPage() {
       state.dateFrom,
       state.dateTo,
       state.extras.bizNo,
+      state.extras.batchId,
+      state.extras.status,
       state.extras.diffType,
       state.extras.currency,
       state.page,
@@ -84,6 +98,8 @@ function ReconciliationPage() {
         dateFrom: state.dateFrom,
         dateTo: state.dateTo,
         bizNo: state.extras.bizNo || undefined,
+        batchId: /^\d+$/.test(state.extras.batchId ?? '') ? Number(state.extras.batchId) : undefined,
+        status: (state.extras.status || undefined) as ReconciliationQuery['status'],
         diffType: state.extras.diffType || undefined,
         currency: state.extras.currency || undefined,
         page: state.page,
@@ -98,6 +114,8 @@ function ReconciliationPage() {
       extras: {
         eventId: state.extras.eventId ?? null,
         bizNo: draftBizNo.trim() || null,
+        batchId: /^\d+$/.test(draftBatchId.trim()) ? draftBatchId.trim() : null,
+        status: draftStatus || null,
         diffType: draftDiffType || null,
         currency: draftCurrency.trim() || null,
       },
@@ -189,16 +207,13 @@ function ReconciliationPage() {
       title: '差异类型',
       dataIndex: 'diffTypes',
       key: 'diffTypes',
-      render: (diffTypes: string[] | undefined) => (
+      render: (diffTypes: ReconciliationDiffItem[] | undefined) => (
         <Space size={4} wrap>
-          {(diffTypes ?? []).map((type) => {
-            const meta = DIFF_TYPE_LABEL[type];
-            return (
-              <Tag key={type} color={meta?.color ?? 'default'} style={{ borderRadius: 999 }}>
-                {meta?.label ?? type}
-              </Tag>
-            );
-          })}
+          {(diffTypes ?? []).map((item) => (
+            <Tag key={item.type ?? ''} color={item.advisory ? 'default' : 'error'} style={{ borderRadius: 999 }}>
+              {DIFF_TYPE_LABEL[item.type ?? ''] ?? item.type}
+            </Tag>
+          ))}
           {diffTypes == null || diffTypes.length === 0 ? <Typography.Text type="secondary">—</Typography.Text> : null}
         </Space>
       ),
@@ -258,6 +273,23 @@ function ReconciliationPage() {
           value={draftBizNo}
           onChange={(e) => setDraftBizNo(e.target.value)}
         />
+        <Input
+          aria-label="批次 ID"
+          placeholder="批次 ID"
+          allowClear
+          style={{ width: 120 }}
+          value={draftBatchId}
+          onChange={(e) => setDraftBatchId(e.target.value)}
+        />
+        <Select
+          aria-label="账务状态筛选"
+          allowClear
+          placeholder="全部状态"
+          style={{ width: 130 }}
+          value={draftStatus || undefined}
+          onChange={(v) => setDraftStatus(v ?? '')}
+          options={STATUS_OPTIONS}
+        />
         <Select
           aria-label="差异类型筛选"
           allowClear
@@ -294,7 +326,7 @@ function ReconciliationPage() {
         pagination={false}
         locale={{ emptyText: eventId == null ? '请先选择会计事件' : '暂无数据' }}
         rowClassName={(row) =>
-          (row.diffTypes ?? []).some((t) => t !== 'AMOUNT_RULE_UNSUPPORTED') ? 'fmp4-diff-row' : ''
+          (row.diffTypes ?? []).some((item) => !item.advisory) ? 'fmp4-diff-row' : ''
         }
       />
       <ServerPagination

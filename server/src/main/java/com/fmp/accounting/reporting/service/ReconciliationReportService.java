@@ -1,5 +1,6 @@
 package com.fmp.accounting.reporting.service;
 
+import com.fmp.accounting.reporting.api.ReconciliationDiffItem;
 import com.fmp.accounting.reporting.api.ReconciliationRow;
 import com.fmp.accounting.reporting.domain.ReconciliationDiffType;
 import com.fmp.accounting.reporting.domain.ReconciliationSnapshotReader;
@@ -17,11 +18,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 业财对账查询服务（工单 12，概要设计 §9.2 / ADR-0008）。
@@ -35,15 +35,17 @@ import java.util.Set;
  *       SOURCE_FIELD / CONSTANT）对 entry_line.amount 逐分录；MAPPING 或多段 →
  *       {@code AMOUNT_RULE_UNSUPPORTED}（提示项）；</li>
  *   <li>结构差异：缺凭证 / 重复有效正向凭证 / 红冲互链缺失 / 币种不一致 / 借贷不平；</li>
- *   <li>展示指标：借方合计 / 贷方合计 / 净额（§9.2 展示口径，红冲后净额 0——展示不作比对依据）；</li>
+ *   <li>展示指标：借方合计 / 贷方合计 / 净额（§9.2-2——有效红冲分录按金额取反计入合计，
+ *       「红冲后净额 0」为真实计算结果；展示不作比对依据）；</li>
  *   <li>状态展示：NEW→未生成、GENERATED_ERROR→生成失败、已回滚行标注；手工凭证只做
  *       借贷平衡与复核状态展示。</li>
  * </ol>
  * 快照经 reporting 自带最小读取器（domain 解析器 + infra 只读 SQL），不依赖 rule/accounting
  * （ArchUnit 边界）。
  *
- * <p>分页在服务层：合并「锚点行 + 手工凭证行」后统一排序分页（范围 ≤31 天限制下行有限，
- * 与余额表口径一致）；行数超限 422（REPORT_RESULT_TOO_LARGE，与 05 的分页保护同款）。
+ * <p>分页（评审收口）：锚点行与手工行**各取全量**（上限 fmp.export.max-rows 预检 + 范围 ≤31 天
+ * 约束下行有限）→ 服务层按稳定排序键合并（会计日期降序、来源域、业务单号/凭证号）→
+ * diffType 过滤（total 用过滤后行数）→ 统一截取第 page 页——跨页无重叠无丢失、total 正确。
  */
 @Service
 public class ReconciliationReportService {
@@ -52,7 +54,7 @@ public class ReconciliationReportService {
     static final int MAX_DAY_RANGE_DAYS = 31;
     private static final int MAX_PAGE_SIZE = 200;
 
-    /** 视图/列标识符白名单口径（红线 9：表名/列名来自冻结快照而非外部输入，仍做防御校验） */
+    /** 标识符安全格式（红线 9 之一：防注入面；视图另过 pg_views 白名单，见 {@link #requireView}） */
     private static final String IDENTIFIER = "^[a-z_][a-z0-9_]*$";
 
     /** 账务状态展示文案（与前端 StatusTag 字典一致；未收录编码沿用原码回显） */
@@ -67,7 +69,6 @@ public class ReconciliationReportService {
 
     /** 目标表缺省金额/币种列（快照金额字段规则行缺 sourceField 时的兜底口径：PAY_ORDER 形态） */
     private static final String DEFAULT_AMOUNT_COLUMN = "amount";
-    private static final String DEFAULT_CURRENCY_COLUMN = "currency";
 
     private final ReconciliationReportMapper mapper;
     private final XlsxExportSupport exportSupport;
@@ -78,22 +79,31 @@ public class ReconciliationReportService {
     }
 
     /**
-     * 对账分页查询。
+     * 对账分页查询：两路全量取行 → 合并稳定排序 → diffType 过滤 → 统一截取第 page 页。
      *
      * @param eventId 会计事件（必填——对账按事件维度）
      * @param dateFrom/dateTo 会计日期范围（≤31 天，缺省当月）
      * @param bizNo 业务单号精确过滤（可空，仅作用于锚点行）
-     * @param diffType 差异类型过滤（可空：仅保留含该差异类型的行）
+     * @param batchId 生成批次过滤（可空，精确匹配锚点行 batch_id；手工凭证行不适用、不过筛）
+     * @param status 账务状态过滤（可空，仅锚点行 NEW/GENERATED/GENERATED_ERROR/REV_GENERATED；
+     *               手工凭证行状态域不同、不过筛）
+     * @param diffType 差异类型过滤（可空：仅保留含该差异类型的行；total 用过滤后行数）
      * @param currency 币种过滤（可空）
      */
     @Transactional(readOnly = true)
     public PageResponse<ReconciliationRow> page(Long eventId, String dateFrom, String dateTo,
-                                                String bizNo, String diffType, String currency,
+                                                String bizNo, Long batchId, String status,
+                                                String diffType, String currency,
                                                 Integer page, Integer pageSize) {
         if (eventId == null) {
             throw BizException.badRequest("REPORT_EVENT_REQUIRED", "eventId 必填（对账按会计事件维度）");
         }
         LocalDate[] range = resolveDayRange(dateFrom, dateTo);
+        String st = normalize(status);
+        if (st != null && !STATUS_LABELS.containsKey(st)) {
+            throw BizException.badRequest("REPORT_STATUS_INVALID",
+                    "status 非法（仅 NEW/GENERATED/GENERATED_ERROR/REV_GENERATED）：" + st);
+        }
         String dt = normalize(diffType);
         if (dt != null) {
             try {
@@ -109,7 +119,9 @@ public class ReconciliationReportService {
                     "page 最小为 1，pageSize 取值 1～" + MAX_PAGE_SIZE);
         }
 
-        // 事件最新冻结快照（对账按事件维度；来源视图与金额/币种列名由配置推出，红线 4）
+        // 事件最新冻结快照（对账按事件维度；来源视图与金额列名由配置推出，红线 4：
+        // 表名取自事件冻结快照 eventSource，不回查当前配置——只读报表的固有口径，
+        // baseView 变更后历史锚点口径随最新快照漂移）
         Long releaseId = mapper.selectLatestReleaseId(eventId);
         if (releaseId == null) {
             throw BizException.notFound("REPORT_EVENT_NOT_FROZEN",
@@ -117,37 +129,53 @@ public class ReconciliationReportService {
         }
         ReconciliationSnapshotReader.Snapshot snapshot = ReconciliationSnapshotReader.parse(
                 mapper.selectContentJson(releaseId), mapper.selectDependencyJson(releaseId));
-        String view = requireIdentifier(snapshot.baseView(), "baseView");
+        String view = requireView(snapshot.baseView());
         String amountColumn = DEFAULT_AMOUNT_COLUMN;
         for (ReconciliationSnapshotReader.FieldRule rule : snapshot.amountFieldRules()) {
             if ("SOURCE_FIELD".equals(rule.valueMethod()) && rule.sourceField() != null) {
-                amountColumn = requireIdentifier(rule.sourceField(), "sourceField");
+                amountColumn = requireColumn(rule.sourceField(), "sourceField");
                 break;
             }
         }
 
-        long anchorTotal = mapper.countAnchors(view, amountColumn, DEFAULT_CURRENCY_COLUMN,
-                range[0], range[1], normalize(bizNo), normalize(currency));
-        long manualTotal = mapper.countManualVouchers(range[0], range[1], normalize(currency));
-        ensureResultLimit(anchorTotal + manualTotal);
-        List<ReconciliationRow> rows = new ArrayList<>();
-        if (anchorTotal > 0) {
-            List<ReconciliationAnchorRow> anchors = mapper.selectAnchors(
-                    view, amountColumn, DEFAULT_CURRENCY_COLUMN,
-                    range[0], range[1], normalize(bizNo), normalize(currency),
-                    (p - 1) * size, size);
-            rows.addAll(buildAnchorRows(anchors));
+        // 上限预检（合并两路总行数；全量取行前先拒绝，防大范围失控）
+        long anchorCount = mapper.countAnchors(view, range[0], range[1],
+                normalize(bizNo), batchId, st, normalize(currency));
+        long manualCount = mapper.countManualVouchers(range[0], range[1], normalize(currency));
+        ensureResultLimit(anchorCount + manualCount);
+
+        // 两路全量取行（上限内；batchId/status 仅作用于锚点行，手工凭证行不过筛；
+        // 分页由服务层统一完成）
+        List<ReconciliationRow> merged = new ArrayList<>();
+        if (anchorCount > 0) {
+            merged.addAll(buildAnchorRows(mapper.selectAnchors(
+                    view, amountColumn, range[0], range[1], normalize(bizNo), batchId, st,
+                    normalize(currency), 0, exportSupport.maxRows())));
         }
-        if (manualTotal > 0) {
-            List<ReconciliationVoucherRow> manuals = mapper.selectManualVouchers(
-                    range[0], range[1], normalize(currency),
-                    (p - 1) * size, size);
-            rows.addAll(buildManualRows(manuals));
+        if (manualCount > 0) {
+            merged.addAll(buildManualRows(mapper.selectManualVouchers(
+                    range[0], range[1], normalize(currency), 0, exportSupport.maxRows())));
         }
+
+        // 合并稳定排序：会计日期降序 → 来源域（锚点 0 先、手工 1 后）→ 业务单号/凭证号
+        merged.sort(Comparator
+                .comparing(ReconciliationRow::accountingDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparingInt(r -> r.manualVoucher() ? 1 : 0)
+                .thenComparing(r -> r.manualVoucher()
+                        ? String.valueOf(r.voucherNo())
+                        : String.valueOf(r.bizNo()), Comparator.nullsLast(Comparator.naturalOrder())));
+
+        // diffType 过滤在分页之前：total 用过滤后行数（避免空页与不可达行）
         if (dt != null) {
-            rows = rows.stream().filter(r -> r.diffTypes().contains(dt)).toList();
+            merged = merged.stream()
+                    .filter(r -> r.diffTypes().stream().anyMatch(d -> dt.equals(d.type())))
+                    .toList();
         }
-        return new PageResponse<>(anchorTotal + manualTotal, p, size, rows);
+
+        // 统一截取第 page 页（跨页无重叠无丢失）
+        int fromIndex = Math.min((p - 1) * size, merged.size());
+        int toIndex = Math.min(fromIndex + size, merged.size());
+        return new PageResponse<>(merged.size(), p, size, merged.subList(fromIndex, toIndex));
     }
 
     // ------------------------------------------------------------- 锚点行（系统侧）
@@ -189,37 +217,43 @@ public class ReconciliationReportService {
                                              List<ReconciliationVoucherRow> vouchers,
                                              Map<Long, ReconciliationVoucherRow> voucherById,
                                              Map<Long, List<ReconciliationEntryLineRow>> linesByVoucher) {
-        List<String> diffs = new ArrayList<>();
+        List<ReconciliationDiffType> diffs = new ArrayList<>();
         List<ReconciliationVoucherRow> effectiveForwards = new ArrayList<>();
+        List<ReconciliationVoucherRow> effectiveReversals = new ArrayList<>();
         boolean rolledBack = false;
         for (ReconciliationVoucherRow v : vouchers) {
-            if ("NORMAL".equals(v.getEntryKind()) && "EFFECTIVE".equals(v.getEffectiveStatus())) {
-                effectiveForwards.add(v);
+            if (!"EFFECTIVE".equals(v.getEffectiveStatus())) {
+                if ("ROLLED_BACK".equals(v.getEffectiveStatus())) {
+                    rolledBack = true;
+                }
+                continue;
             }
-            if ("ROLLED_BACK".equals(v.getEffectiveStatus())) {
-                rolledBack = true;
+            if ("NORMAL".equals(v.getEntryKind())) {
+                effectiveForwards.add(v);
+            } else {
+                effectiveReversals.add(v);
             }
         }
 
         // ---- 结构差异 ----
         if ("GENERATED".equals(anchor.getAccountingStatus()) && effectiveForwards.isEmpty()) {
-            diffs.add(ReconciliationDiffType.MISSING_VOUCHER.name());
+            diffs.add(ReconciliationDiffType.MISSING_VOUCHER);
         }
         if (effectiveForwards.size() > 1) {
-            diffs.add(ReconciliationDiffType.DUPLICATE_VOUCHER.name());
+            diffs.add(ReconciliationDiffType.DUPLICATE_VOUCHER);
         }
-        for (ReconciliationVoucherRow v : vouchers) {
-            if ("REVERSAL".equals(v.getEntryKind()) && "EFFECTIVE".equals(v.getEffectiveStatus())) {
-                // 红冲互链：reversal_of_voucher_id 为空或指向不存在/非有效凭证 → 差异
-                ReconciliationVoucherRow original = v.getReversalOfVoucherId() == null
-                        ? null : voucherById.get(v.getReversalOfVoucherId());
-                if (original == null || !"EFFECTIVE".equals(original.getEffectiveStatus())) {
-                    diffs.add(ReconciliationDiffType.REVERSAL_LINK_MISSING.name());
-                }
+        for (ReconciliationVoucherRow v : effectiveReversals) {
+            // 红冲互链：reversal_of_voucher_id 为空或指向不存在/非有效凭证 → 差异
+            ReconciliationVoucherRow original = v.getReversalOfVoucherId() == null
+                    ? null : voucherById.get(v.getReversalOfVoucherId());
+            if (original == null || !"EFFECTIVE".equals(original.getEffectiveStatus())) {
+                diffs.add(ReconciliationDiffType.REVERSAL_LINK_MISSING);
             }
         }
 
-        // ---- 展示指标（有效正向凭证）与币种/借贷结构检查 ----
+        // ---- 展示指标（§9.2-2）：正向分录按原值、有效红冲分录按负值（红冲行落库即负数，
+        //      直接累加存储原值）计入借/贷合计——「红冲后净额 0」为真实计算结果；
+        //      币种/借贷结构检查同步进行 ----
         BigDecimal debit = BigDecimal.ZERO;
         BigDecimal credit = BigDecimal.ZERO;
         for (ReconciliationVoucherRow v : effectiveForwards) {
@@ -230,14 +264,29 @@ public class ReconciliationReportService {
                 } else {
                     credit = credit.add(amount);
                 }
-                // 币种一致性：分录币种 ≠ 目标行 currency 列
-                if (anchor.getCurrency() != null && line.getCurrency() != null
-                        && !anchor.getCurrency().equals(line.getCurrency())) {
-                    diffs.add(ReconciliationDiffType.CURRENCY_MISMATCH.name());
+                if (currencyMismatch(anchor, line)) {
+                    diffs.add(ReconciliationDiffType.CURRENCY_MISMATCH);
                 }
             }
             if (unbalanced(v, linesByVoucher)) {
-                diffs.add(ReconciliationDiffType.UNBALANCED.name());
+                diffs.add(ReconciliationDiffType.UNBALANCED);
+            }
+        }
+        for (ReconciliationVoucherRow v : effectiveReversals) {
+            for (ReconciliationEntryLineRow line : linesByVoucher.getOrDefault(v.getVoucherId(), List.of())) {
+                // 红冲负数行（DEBIT -100 / CREDIT -100）按存储原值累加 → 与正向合计对冲
+                BigDecimal amount = nvl(line.getAmount());
+                if ("DEBIT".equals(line.getDirection())) {
+                    debit = debit.add(amount);
+                } else {
+                    credit = credit.add(amount);
+                }
+                if (currencyMismatch(anchor, line)) {
+                    diffs.add(ReconciliationDiffType.CURRENCY_MISMATCH);
+                }
+            }
+            if (unbalanced(v, linesByVoucher)) {
+                diffs.add(ReconciliationDiffType.UNBALANCED);
             }
         }
 
@@ -247,7 +296,7 @@ public class ReconciliationReportService {
             if (!"SYSTEM".equals(v.getSourceType())) {
                 continue;
             }
-            String hop = hopB(anchor, v, linesByVoucher);
+            ReconciliationDiffType hop = hopB(anchor, v, linesByVoucher);
             if (hop != null) {
                 diffs.add(hop);
             }
@@ -267,11 +316,17 @@ public class ReconciliationReportService {
                 forward == null || forward.getAccountingDate() == null
                         ? null : forward.getAccountingDate().toString(),
                 plain(debit), plain(credit), plain(debit.subtract(credit)),
-                distinct(diffs),
+                toItems(diffs),
                 null, // 业务值（跳 A）——工单 13 填充
                 anchor.getAmount() == null ? null : plain(anchor.getAmount()),
                 effectiveForwards.isEmpty() ? null : plain(debit),
                 false, null, null);
+    }
+
+    /** 币种一致性：分录币种 ≠ 目标行 currency 列（正向与红冲分录同口径） */
+    private static boolean currencyMismatch(ReconciliationAnchorRow anchor, ReconciliationEntryLineRow line) {
+        return anchor.getCurrency() != null && line.getCurrency() != null
+                && !anchor.getCurrency().equals(line.getCurrency());
     }
 
     /**
@@ -279,10 +334,10 @@ public class ReconciliationReportService {
      * 金额字段判定（模板 SUM 数值字段 display_order 最小）→ 规则行 → 期望 = |列值 × symbol|
      * 对 entry_line.amount 逐分录；MAPPING / 多段（该凭证字段规则行数 >1）→ 提示项。
      *
-     * @return 差异类型名；null 表示一致或无可比对（无金额列等）
+     * @return 差异类型；null 表示一致或无可比对（无金额列等）
      */
-    private String hopB(ReconciliationAnchorRow anchor, ReconciliationVoucherRow forward,
-                        Map<Long, List<ReconciliationEntryLineRow>> linesByVoucher) {
+    private ReconciliationDiffType hopB(ReconciliationAnchorRow anchor, ReconciliationVoucherRow forward,
+                                        Map<Long, List<ReconciliationEntryLineRow>> linesByVoucher) {
         List<ReconciliationEntryLineRow> lines = linesByVoucher.getOrDefault(forward.getVoucherId(), List.of());
         Long releaseId = forward.getRuleReleaseId();
         if (releaseId == null && !lines.isEmpty()) {
@@ -290,34 +345,44 @@ public class ReconciliationReportService {
         }
         if (releaseId == null) {
             // 分录缺规则快照（直插数据等）：无法沿配置比对 → 提示项
-            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED.name();
+            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED;
         }
         ReconciliationSnapshotReader.Snapshot snapshot = ReconciliationSnapshotReader.parse(
                 mapper.selectContentJson(releaseId), mapper.selectDependencyJson(releaseId));
         String amountField = snapshot.amountFieldCode();
         if (amountField == null || anchor.getAmount() == null) {
-            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED.name();
+            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED;
         }
         List<ReconciliationSnapshotReader.FieldRule> rules = snapshot.amountFieldRules();
         if (rules.size() != 1) {
             // 多段拼接（规则行数 >1）或无规则行：无法沿配置比对（提示项）
-            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED.name();
+            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED;
         }
         ReconciliationSnapshotReader.FieldRule rule = rules.get(0);
         if (!"SOURCE_FIELD".equals(rule.valueMethod()) && !"CONSTANT".equals(rule.valueMethod())) {
             // MAPPING：值集映射无法沿配置比对（提示项）
-            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED.name();
+            return ReconciliationDiffType.AMOUNT_RULE_UNSUPPORTED;
         }
-        BigDecimal expected = "CONSTANT".equals(rule.valueMethod())
-                ? new BigDecimal(rule.constantValue())
-                : anchor.getAmount();
+        BigDecimal expected = anchor.getAmount();
+        if ("CONSTANT".equals(rule.valueMethod())) {
+            try {
+                expected = new BigDecimal(rule.constantValue());
+            } catch (NumberFormatException | NullPointerException e) {
+                // 快照常量非法（冻结校验应已拦截；出现即快照缺陷）→ 统一错误体而非 500
+                throw BizException.unprocessable("REPORT_SNAPSHOT_INVALID",
+                        "对账快照金额字段常量非法（凭证 " + forward.getVoucherNo()
+                                + "，字段 " + amountField + "，constantValue=" + rule.constantValue() + "）",
+                        Map.of("voucherId", forward.getVoucherId(), "voucherNo", forward.getVoucherNo(),
+                                "field", amountField, "constantValue", String.valueOf(rule.constantValue())));
+            }
+        }
         if ("-1".equals(rule.symbol())) {
             expected = expected.negate();
         }
         expected = expected.abs();
         for (ReconciliationEntryLineRow line : lines) {
             if (nvl(line.getAmount()).compareTo(expected) != 0) {
-                return ReconciliationDiffType.TARGET_VOUCHER_MISMATCH.name();
+                return ReconciliationDiffType.TARGET_VOUCHER_MISMATCH;
             }
         }
         return null;
@@ -340,12 +405,11 @@ public class ReconciliationReportService {
 
     private ReconciliationRow buildManualRow(ReconciliationVoucherRow manual,
                                              Map<Long, List<ReconciliationEntryLineRow>> linesByVoucher) {
-        List<String> diffs = new ArrayList<>();
+        List<ReconciliationDiffType> diffs = new ArrayList<>();
         BigDecimal debit = BigDecimal.ZERO;
         BigDecimal credit = BigDecimal.ZERO;
         // 指标与平衡检查只对 EFFECTIVE（已复核）行；未复核（PENDING+INACTIVE）不进有效口径（红线 2）
-        boolean effective = "EFFECTIVE".equals(manual.getEffectiveStatus());
-        if (effective) {
+        if ("EFFECTIVE".equals(manual.getEffectiveStatus())) {
             for (ReconciliationEntryLineRow line : linesByVoucher.getOrDefault(manual.getVoucherId(), List.of())) {
                 BigDecimal amount = nvl(line.getAmount());
                 if ("DEBIT".equals(line.getDirection())) {
@@ -355,7 +419,7 @@ public class ReconciliationReportService {
                 }
             }
             if (unbalanced(manual, linesByVoucher)) {
-                diffs.add(ReconciliationDiffType.UNBALANCED.name());
+                diffs.add(ReconciliationDiffType.UNBALANCED);
             }
         }
         return new ReconciliationRow(
@@ -366,12 +430,21 @@ public class ReconciliationReportService {
                 manual.getVoucherNo(),
                 manual.getAccountingDate() == null ? null : manual.getAccountingDate().toString(),
                 plain(debit), plain(credit), plain(debit.subtract(credit)),
-                diffs,
+                toItems(diffs),
                 null, null, null,
                 true, manual.getCreatedBy(), manual.getReviewStatus());
     }
 
     // ------------------------------------------------------------- 辅助
+
+    /** 差异类型清单 → 契约项（advisory 由后端 ReconciliationDiffType.isAdvisory() 单源判定） */
+    private static List<ReconciliationDiffItem> toItems(List<ReconciliationDiffType> diffs) {
+        // 去重保序
+        List<ReconciliationDiffType> distinct = diffs.stream().distinct().toList();
+        return distinct.stream()
+                .map(t -> new ReconciliationDiffItem(t.name(), t.isAdvisory()))
+                .toList();
+    }
 
     /** 分录行按凭证装载 */
     private Map<Long, List<ReconciliationEntryLineRow>> loadLines(List<ReconciliationVoucherRow> vouchers) {
@@ -386,9 +459,9 @@ public class ReconciliationReportService {
         return linesByVoucher;
     }
 
-    /** 借贷平衡（同凭证同币种）：借方合计 ≠ 贷方合计 */
+    /** 借贷平衡（同凭证同币种）：借方合计 ≠ 贷方合计（红冲负数行按负值参与，两侧同负仍平） */
     private boolean unbalanced(ReconciliationVoucherRow voucher,
-                              Map<Long, List<ReconciliationEntryLineRow>> linesByVoucher) {
+                               Map<Long, List<ReconciliationEntryLineRow>> linesByVoucher) {
         Map<String, BigDecimal[]> sums = new HashMap<>();
         for (ReconciliationEntryLineRow line : linesByVoucher.getOrDefault(voucher.getVoucherId(), List.of())) {
             BigDecimal[] pair = sums.computeIfAbsent(line.getCurrency(), k -> new BigDecimal[2]);
@@ -406,18 +479,6 @@ public class ReconciliationReportService {
             }
         }
         return false;
-    }
-
-    /** 差异类型去重保序 */
-    private static List<String> distinct(List<String> diffs) {
-        Set<String> seen = new HashSet<>();
-        List<String> out = new ArrayList<>();
-        for (String d : diffs) {
-            if (seen.add(d)) {
-                out.add(d);
-            }
-        }
-        return out;
     }
 
     /** 日范围：yyyy-MM-dd，缺省当月整月；跨度 ≤31 天（含首尾），颠倒拒绝 */
@@ -458,10 +519,28 @@ public class ReconciliationReportService {
         }
     }
 
-    private static String requireIdentifier(String value, String field) {
+    /**
+     * 事件来源视图校验（红线 9，与 accounting 选数同款双重校验之一）：
+     * 正则安全格式 + {@code pg_views} 的 {@code v_tgt_*} 白名单（动态读取，与
+     * rule.EventSourceSqlService.targetViews 同源只读 SQL——reporting 自建副本，不依赖 rule）。
+     */
+    private String requireView(String value) {
+        List<String> views = mapper.selectTargetViews();
+        if (value == null || !value.matches(IDENTIFIER)
+                || (views != null && !views.isEmpty() && !views.contains(value))) {
+            throw BizException.unprocessable("REPORT_VIEW_IDENTIFIER_INVALID",
+                    "事件快照来源视图未通过白名单/格式校验（baseView=" + value + "）",
+                    Map.of("baseView", value == null ? "null" : value));
+        }
+        return value;
+    }
+
+    /** 金额列名校验（红线 9）：正则安全格式（列名常量列表无独立元数据，格式校验为唯一防线） */
+    private static String requireColumn(String value, String field) {
         if (value == null || !value.matches(IDENTIFIER)) {
             throw BizException.unprocessable("REPORT_VIEW_IDENTIFIER_INVALID",
-                    "事件快照标识非法（" + field + "=" + value + "）", Map.of());
+                    "事件快照金额列非法（" + field + "=" + value + "）",
+                    Map.of(field, value == null ? "null" : value));
         }
         return value;
     }

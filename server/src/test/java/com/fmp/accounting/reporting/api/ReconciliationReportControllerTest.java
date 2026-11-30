@@ -41,13 +41,13 @@ class ReconciliationReportControllerTest {
     private ReconciliationRow row() {
         return new ReconciliationRow(201L, "PAY20261101001", "2099-01-15", "GENERATED", "已记账",
                 "NONE", false, null, "SYS-209901-000001", "2099-01-15",
-                "100.00", "100.00", "0.00", List.of("TARGET_VOUCHER_MISMATCH"),
+                "100.00", "100.00", "0.00", List.of(new ReconciliationDiffItem("TARGET_VOUCHER_MISMATCH", false)),
                 null, "100.00", "90.00", false, null, null);
     }
 
     @Test
     void 列表返回分页包裹与响应schema() throws Exception {
-        when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), eq(1), eq(20)))
+        when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(row())));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation").param("eventId", "101"))
@@ -67,7 +67,8 @@ class ReconciliationReportControllerTest {
                 .andExpect(jsonPath("$.list[0].debitAmount").value("100.00"))
                 .andExpect(jsonPath("$.list[0].creditAmount").value("100.00"))
                 .andExpect(jsonPath("$.list[0].netAmount").value("0.00"))
-                .andExpect(jsonPath("$.list[0].diffTypes[0]").value("TARGET_VOUCHER_MISMATCH"))
+                .andExpect(jsonPath("$.list[0].diffTypes[0].type").value("TARGET_VOUCHER_MISMATCH"))
+                .andExpect(jsonPath("$.list[0].diffTypes[0].advisory").value(false))
                 .andExpect(jsonPath("$.list[0].businessValue").doesNotExist())
                 .andExpect(jsonPath("$.list[0].anchorValue").value("100.00"))
                 .andExpect(jsonPath("$.list[0].voucherValue").value("90.00"))
@@ -78,7 +79,7 @@ class ReconciliationReportControllerTest {
 
     @Test
     void 查询参数透传服务层_缺省走服务层默认() throws Exception {
-        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation")
@@ -86,6 +87,8 @@ class ReconciliationReportControllerTest {
                         .param("dateFrom", "2099-01-01")
                         .param("dateTo", "2099-01-31")
                         .param("bizNo", "PAY20261101001")
+                        .param("batchId", "1001")
+                        .param("status", "GENERATED")
                         .param("diffType", "UNBALANCED")
                         .param("currency", "CNY")
                         .param("page", "2")
@@ -93,7 +96,7 @@ class ReconciliationReportControllerTest {
                 .andExpect(status().isOk());
 
         verify(reconciliationReportService).page(101L, "2099-01-01", "2099-01-31",
-                "PAY20261101001", "UNBALANCED", "CNY", 2, 50);
+                "PAY20261101001", 1001L, "GENERATED", "UNBALANCED", "CNY", 2, 50);
     }
 
     @Test
@@ -102,7 +105,7 @@ class ReconciliationReportControllerTest {
                 "财务自录", "NONE", false, null, "MAN-209901-000001", "2099-01-15",
                 "500.00", "500.00", "0.00", List.of(),
                 null, null, null, true, "it-core", "PENDING");
-        when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), eq(1), eq(20)))
+        when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(manual)));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation").param("eventId", "101"))
@@ -120,15 +123,16 @@ class ReconciliationReportControllerTest {
         // 契约层验证该差异类型可随行输出（字段与其它差异类型同构）
         ReconciliationRow unbalanced = new ReconciliationRow(202L, "PAY20261101002", "2099-01-15",
                 "GENERATED", "已记账", "NONE", false, null, "SYS-209901-000002", "2099-01-15",
-                "150.00", "100.00", "50.00", List.of("UNBALANCED", "CURRENCY_MISMATCH"),
+                "150.00", "100.00", "50.00", List.of(new ReconciliationDiffItem("UNBALANCED", false),
+                new ReconciliationDiffItem("CURRENCY_MISMATCH", false)),
                 null, "100.00", "150.00", false, null, null);
-        when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), eq(1), eq(20)))
+        when(reconciliationReportService.page(eq(101L), any(), any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(unbalanced)));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation").param("eventId", "101"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.list[0].diffTypes[0]").value("UNBALANCED"))
-                .andExpect(jsonPath("$.list[0].diffTypes[1]").value("CURRENCY_MISMATCH"))
+                .andExpect(jsonPath("$.list[0].diffTypes[0].type").value("UNBALANCED"))
+                .andExpect(jsonPath("$.list[0].diffTypes[1].type").value("CURRENCY_MISMATCH"))
                 .andExpect(jsonPath("$.list[0].netAmount").value("50.00"));
     }
 
@@ -136,7 +140,7 @@ class ReconciliationReportControllerTest {
 
     @Test
     void 缺事件返回400统一错误体() throws Exception {
-        when(reconciliationReportService.page(isNull(), any(), any(), any(), any(), any(), any(), any()))
+        when(reconciliationReportService.page(isNull(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(BizException.badRequest("REPORT_EVENT_REQUIRED", "eventId 必填（对账按会计事件维度）"));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation"))
@@ -146,7 +150,7 @@ class ReconciliationReportControllerTest {
 
     @Test
     void 跨度超31天返回400统一错误体() throws Exception {
-        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(BizException.badRequest("REPORT_RANGE_TOO_WIDE", "日期范围最多 31 天"));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation")
@@ -159,7 +163,7 @@ class ReconciliationReportControllerTest {
 
     @Test
     void 日期颠倒返回400统一错误体() throws Exception {
-        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(BizException.badRequest("REPORT_RANGE_REVERSED", "开始日期不能晚于结束日期"));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation")
@@ -171,7 +175,7 @@ class ReconciliationReportControllerTest {
 
     @Test
     void 非法日期格式返回400统一错误体() throws Exception {
-        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(BizException.badRequest("REPORT_DATE_INVALID", "日期须为 yyyy-MM-dd"));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation")
@@ -183,7 +187,7 @@ class ReconciliationReportControllerTest {
 
     @Test
     void diffType枚举非法返回400统一错误体() throws Exception {
-        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(BizException.badRequest("REPORT_DIFF_TYPE_INVALID", "diffType 非法"));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation")
@@ -194,8 +198,29 @@ class ReconciliationReportControllerTest {
     }
 
     @Test
+    void status枚举非法返回400统一错误体() throws Exception {
+        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(BizException.badRequest("REPORT_STATUS_INVALID", "status 非法"));
+
+        mockMvc.perform(get("/api/v1/reports/reconciliation")
+                        .param("eventId", "101")
+                        .param("status", "NO_SUCH"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REPORT_STATUS_INVALID"));
+    }
+
+    @Test
+    void batchId非数字返回400() throws Exception {
+        // Long 参数类型转换失败由 Spring 转 400（MethodArgumentTypeMismatchException）
+        mockMvc.perform(get("/api/v1/reports/reconciliation")
+                        .param("eventId", "101")
+                        .param("batchId", "abc"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void 事件无冻结快照返回404统一错误体() throws Exception {
-        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(reconciliationReportService.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(BizException.notFound("REPORT_EVENT_NOT_FROZEN", "会计事件无冻结快照"));
 
         mockMvc.perform(get("/api/v1/reports/reconciliation").param("eventId", "999"))

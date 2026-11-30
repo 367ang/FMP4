@@ -22,31 +22,33 @@ public interface ReconciliationReportMapper {
     /**
      * 锚点行分页：事件来源视图（金额/币种列动态来自快照 sourceField），按会计日期、主键倒序。
      *
-     * @param view          事件来源视图名（v_tgt_*，来自冻结快照）
+     * @param view          事件来源视图名（v_tgt_*，来自冻结快照 + 白名单校验）
      * @param amountColumn  金额列（= 金额字段 sourceField）
-     * @param currencyColumn 币种列
      * @param bizNo         业务单号精确过滤（可空）
+     * @param batchId        生成批次精确过滤（可空，target_record.batch_id）
+     * @param status         账务状态过滤（可空：NEW/GENERATED/GENERATED_ERROR/REV_GENERATED）
      * @param dateFrom/dateTo 会计日期范围（含首尾）
      * @param currency      币种过滤（可空）
-     * @param offset/limit  分页
+     * @param offset/limit  分页（合并分页下两路取全量：offset=0、limit=上限）
      */
     List<ReconciliationAnchorRow> selectAnchors(@Param("view") String view,
                                                 @Param("amountColumn") String amountColumn,
-                                                @Param("currencyColumn") String currencyColumn,
                                                 @Param("dateFrom") LocalDate dateFrom,
                                                 @Param("dateTo") LocalDate dateTo,
                                                 @Param("bizNo") String bizNo,
+                                                @Param("batchId") Long batchId,
+                                                @Param("status") String status,
                                                 @Param("currency") String currency,
                                                 @Param("offset") int offset,
                                                 @Param("limit") int limit);
 
-    /** 锚点行计数（分页 total，与 {@link #selectAnchors} 同条件） */
+    /** 锚点行计数（合并分页 total 用全量行取数后计，保留本计数作上限预检） */
     long countAnchors(@Param("view") String view,
-                      @Param("amountColumn") String amountColumn,
-                      @Param("currencyColumn") String currencyColumn,
                       @Param("dateFrom") LocalDate dateFrom,
                       @Param("dateTo") LocalDate dateTo,
                       @Param("bizNo") String bizNo,
+                      @Param("batchId") Long batchId,
+                      @Param("status") String status,
                       @Param("currency") String currency);
 
     /**
@@ -65,7 +67,7 @@ public interface ReconciliationReportMapper {
                                                         @Param("offset") int offset,
                                                         @Param("limit") int limit);
 
-    /** 手工凭证行计数（与 {@link #selectManualVouchers} 同条件） */
+    /** 手工凭证行计数（合并分页 total 用全量行取数后计，保留本计数作上限预检） */
     long countManualVouchers(@Param("dateFrom") LocalDate dateFrom,
                              @Param("dateTo") LocalDate dateTo,
                              @Param("currency") String currency);
@@ -76,6 +78,10 @@ public interface ReconciliationReportMapper {
      * @param voucherIds 凭证主键清单（非空）
      */
     List<ReconciliationEntryLineRow> selectEntryLines(@Param("voucherIds") List<Long> voucherIds);
+
+    /** 目标层逻辑视图清单（红线 9 白名单：pg_views 动态读取 v_tgt_ 前缀视图，
+     *  与 rule.EventSourceSqlService.targetViews 同源同款只读 SQL——reporting 不依赖 rule，自建副本） */
+    List<String> selectTargetViews();
 
     /** 事件最新冻结快照的 release_id（对账按事件维度，红线 4 不回查当前配置） */
     Long selectLatestReleaseId(@Param("configId") Long configId);

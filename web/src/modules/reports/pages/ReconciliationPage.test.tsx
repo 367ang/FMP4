@@ -43,7 +43,7 @@ function anchorRow(over: Partial<ReconciliationRow> = {}): ReconciliationRow {
         debitAmount: '90.00',
         creditAmount: '90.00',
         netAmount: '0.00',
-        diffTypes: ['TARGET_VOUCHER_MISMATCH'],
+        diffTypes: [{ type: 'TARGET_VOUCHER_MISMATCH', advisory: false }],
         businessValue: null,
         anchorValue: '100.00',
         voucherValue: '90.00',
@@ -134,7 +134,7 @@ describe('ReconciliationPage 业财对账页', () => {
                         accountingStatusLabel: '未生成',
                         voucherNo: null,
                         voucherValue: null,
-                        diffTypes: ['AMOUNT_RULE_UNSUPPORTED'],
+                        diffTypes: [{ type: 'AMOUNT_RULE_UNSUPPORTED', advisory: true }],
                     }),
                     manualRow(),
                 ]));
@@ -180,7 +180,7 @@ describe('ReconciliationPage 业财对账页', () => {
         expect(fetchUrls().some((u) => u.includes('/api/v1/reports/reconciliation?'))).toBe(false);
     }, 60000);
 
-    it('筛选条件落地 URL：bizNo/差异类型/币种查询并回第 1 页；重置清空条件', async () => {
+    it('筛选条件落地 URL：bizNo/批次/状态/差异类型/币种查询并回第 1 页；重置清空条件', async () => {
         vi.stubGlobal(
             'fetch',
             vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
@@ -195,7 +195,12 @@ describe('ReconciliationPage 业财对账页', () => {
 
         await screen.findByPlaceholderText('精确匹配');
         await user.type(screen.getByLabelText('业务单号'), 'PAY20261101001');
+        await user.type(screen.getByLabelText('批次 ID'), '1001');
+        // 状态下拉（工具栏第 2 个 Select）：选择「未生成」
         await user.click(document.querySelectorAll('.ant-select-selector')[1] as HTMLElement);
+        await user.click(await screen.findByText('未生成'));
+        // 差异类型下拉（工具栏第 3 个 Select）：选择「借贷不平」
+        await user.click(document.querySelectorAll('.ant-select-selector')[2] as HTMLElement);
         await user.click(await screen.findByText('借贷不平'));
         await user.type(screen.getByLabelText('币种'), 'CNY');
         await user.click(screen.getByRole('button', { name: '查 询' }));
@@ -203,17 +208,29 @@ describe('ReconciliationPage 业财对账页', () => {
         await vi.waitFor(() => {
             const search = screen.getByTestId('location-search').textContent ?? '';
             expect(search).toContain('bizNo=PAY20261101001');
+            expect(search).toContain('batchId=1001');
+            expect(search).toContain('status=NEW');
             expect(search).toContain('diffType=UNBALANCED');
             expect(search).toContain('currency=CNY');
             expect(search).not.toContain('page=2'); // 查询回到第 1 页（page=1 省略）
         });
-        // 查询请求带筛选参数
-        expect(fetchUrls().some((u) => u.includes('bizNo=PAY20261101001') && u.includes('diffType=UNBALANCED'))).toBe(true);
+        // 查询请求带筛选参数（batchId/status 随行发送）
+        expect(
+            fetchUrls().some(
+                (u) =>
+                    u.includes('bizNo=PAY20261101001') &&
+                    u.includes('batchId=1001') &&
+                    u.includes('status=NEW') &&
+                    u.includes('diffType=UNBALANCED'),
+            ),
+        ).toBe(true);
 
         await user.click(screen.getByRole('button', { name: '重 置' }));
         await vi.waitFor(() => {
             const search = screen.getByTestId('location-search').textContent ?? '';
             expect(search).not.toContain('bizNo=');
+            expect(search).not.toContain('batchId=');
+            expect(search).not.toContain('status=');
             expect(search).not.toContain('diffType=');
             expect(search).not.toContain('currency=');
             expect(search).not.toContain('eventId='); // 重置一并清空事件选择

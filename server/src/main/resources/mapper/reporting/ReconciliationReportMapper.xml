@@ -10,11 +10,15 @@
          手工凭证（MANUAL，无目标记录）独立查询归「财务自录」来源域行。
          语句超时 60s（与报表 SQL 一致） -->
 
-    <!-- 锚点行公共 WHERE：日期范围（含首尾）+ 可选 bizNo 精确/币种；状态不过滤（全包含） -->
+    <!-- 锚点行公共 WHERE：日期范围（含首尾）+ 可选 bizNo/batchId（target_record，经 tr 别名）/状态/币种；
+     默认全包含（NEW/GENERATED_ERROR/REV_GENERATED 同样出行，§9.2-4 不以差异 0 伪装闭环）；
+     视图 v_tgt_* 不暴露 batch_id，batch_id 过滤经 JOIN target_record tr 实现 -->
     <sql id="anchorWhere">
         <where>
             v.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
             <if test="bizNo != null and bizNo != ''">AND v.biz_no = #{bizNo}</if>
+            <if test="batchId != null">AND tr.batch_id = #{batchId}</if>
+            <if test="status != null and status != ''">AND v.accounting_status = #{status}</if>
             <if test="currency != null and currency != ''">AND v.currency = #{currency}</if>
         </where>
     </sql>
@@ -28,8 +32,9 @@
                v.reversal_status  AS reversal_status,
                v.remark           AS remark,
                v.${amountColumn}  AS amount,
-               v.${currencyColumn} AS currency
+               v.currency          AS currency
         FROM ${view} v
+        JOIN target_record tr ON tr.id = v.target_id
         <include refid="anchorWhere"/>
         ORDER BY v.accounting_date DESC, v.target_id DESC
         LIMIT #{limit} OFFSET #{offset}
@@ -38,7 +43,18 @@
     <select id="countAnchors" resultType="long" timeout="60">
         SELECT count(*)
         FROM ${view} v
+        JOIN target_record tr ON tr.id = v.target_id
         <include refid="anchorWhere"/>
+    </select>
+
+    <!-- 目标层逻辑视图清单（红线 9 白名单，与 rule/mapper/rule/TargetViewWhitelistMapper.xml 同款只读 SQL：
+         pg_views 动态读取 public schema 下 v_tgt_ 前缀视图；LIKE 中 \_ 为字面转义避免通配误命中） -->
+    <select id="selectTargetViews" resultType="java.lang.String">
+        SELECT viewname
+        FROM pg_views
+        WHERE schemaname = 'public'
+          AND viewname LIKE 'v\_tgt\_%'
+        ORDER BY viewname
     </select>
 
     <!-- 锚点行关联凭证：正向按 target_record_id 直连；数据驱动冲销凭证经

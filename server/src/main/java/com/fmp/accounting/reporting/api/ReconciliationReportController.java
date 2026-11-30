@@ -39,7 +39,8 @@ public class ReconciliationReportController {
                     + "（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。"
                     + "手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。"
                     + "跳 A 业务值列本工单留 null 占位（工单 13）。"
-                    + "日期跨度 ≤31 天、缺省当月；bizNo 精确；diffType/currency 可选；服务端分页；"
+                    + "日期跨度 ≤31 天、缺省当月；bizNo/batchId 精确、status/diffType/currency 可选；"
+                    + "batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；"
                     + "对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。")
     @GetMapping
     public PageResponse<ReconciliationRow> reconciliation(
@@ -49,8 +50,13 @@ public class ReconciliationReportController {
             @RequestParam(required = false) String dateFrom,
             @Parameter(description = "会计日期终点 yyyy-MM-dd（缺省当月末）", example = "2099-01-31")
             @RequestParam(required = false) String dateTo,
-            @Parameter(description = "业务单号（可选，精确匹配）", example = "PAY20261101001")
+            @Parameter(description = "业务单号（可选，精确匹配锚点行；手工凭证行不受影响）", example = "PAY20261101001")
             @RequestParam(required = false) String bizNo,
+            @Parameter(description = "生成批次 ID（可选，精确匹配锚点行 target_record.batch_id；手工凭证行不适用、不过筛）", example = "1001")
+            @RequestParam(required = false) Long batchId,
+            @Parameter(description = "账务状态过滤（可选，仅锚点行；手工凭证行状态域不同、不过筛）："
+                    + "NEW/GENERATED/GENERATED_ERROR/REV_GENERATED")
+            @RequestParam(required = false) String status,
             @Parameter(description = "差异类型过滤（可选）：TARGET_VOUCHER_MISMATCH/AMOUNT_RULE_UNSUPPORTED/"
                     + "MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED")
             @RequestParam(required = false) String diffType,
@@ -58,6 +64,7 @@ public class ReconciliationReportController {
             @RequestParam(required = false) String currency,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "20") Integer pageSize) {
-        return reconciliationReportService.page(eventId, dateFrom, dateTo, bizNo, diffType, currency, page, pageSize);
+        return reconciliationReportService.page(eventId, dateFrom, dateTo, bizNo, batchId, status,
+                diffType, currency, page, pageSize);
     }
 }
