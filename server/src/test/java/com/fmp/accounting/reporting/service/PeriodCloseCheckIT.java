@@ -10,6 +10,7 @@ import com.fmp.accounting.reporting.api.PeriodCloseCheckCreateRequest;
 import com.fmp.accounting.reporting.api.PeriodCloseCheckDetailResponse;
 import com.fmp.accounting.reporting.api.PeriodCloseCheckItemResponse;
 import com.fmp.accounting.shared.api.PageResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,8 +50,11 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
     /**
      * 本夹具自有数据清理（基类只清 posting 属主表）：close_check_* 四表与 CLOSE_CHECK 批次、
      * 种出的 CC- 目标记录与接口行链——快照/计数断言对期间输入计数敏感，残留即互染。
+     * BeforeEach（用例隔离）与 AfterEach（用例后清库）共用：close_check_run.batch_id FK 引用
+     * batch_job，残留会挡住 job 模块测试对 batch_job 的全表清理。
      */
     @BeforeEach
+    @AfterEach
     void cleanCloseCheckData() {
         // 先把 CLOSE_CHECK 非终态批次压为终态：阻断后台 worker 继续认领
         jdbc.update("UPDATE batch_job SET status = 'FAILED' WHERE job_type = 'CLOSE_CHECK' "
