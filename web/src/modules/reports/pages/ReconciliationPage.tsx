@@ -12,21 +12,27 @@ import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
 import StatusTag from '@/components/StatusTag';
 import { DayRangePicker, ListToolbar, ServerPagination, useUrlQueryState } from '@/components/server-list';
+import { useExport } from '@/components/export/useExport';
+import ReconciliationRowDrawer from '../components/ReconciliationRowDrawer';
 
 /**
- * 业财对账页（工单 12，概要设计 §9.2 / ADR-0008）：ListToolbar + DayRangePicker（≤31 天、
- * 默认当月）+ 会计事件下拉（复用会计事件列表端点）+ bizNo/diffType/currency 筛选；
+ * 业财对账页（工单 12 + 13，概要设计 §9.2 / ADR-0008）：ListToolbar + DayRangePicker（≤31 天、
+ * 默认当月）+ 会计事件下拉（复用会计事件列表端点）+ bizNo/batchId/status/diffType/currency 筛选；
  * 条件进 URL search params、服务端分页；行 = 事件来源范围内目标记录（锚点）+ 手工凭证
  * 「财务自录」来源域行。列：业务单号/会计日期/状态（StatusTag 中文）/冲销状态/正向凭证号/
- * 锚点值/账务值/净额（金额右对齐仅格式化）/差异类型（多个 Tag，AMOUNT_RULE_UNSUPPORTED
- * 用中性灰提示色）/备注；差异行高亮；错误 ErrorAlert 含 traceId。
- * 跳 A 业务值列、双向穿透与导出归工单 13。
+ * 业务值（跳 A）/锚点值/账务值/差额（业务值 − 账务值，负数红字）/净额/差异类型（多个 Tag，
+ * 提示项按后端 advisory 标志渲染中性灰）/备注；差异行高亮；行点击打开对账行详情抽屉
+ * （双向穿透：查看凭证 VoucherDetailDrawer、查看原始单据接口行）；导出按钮接 useExport
+ * （参数 = 当前筛选，与列表同口径）。错误 ErrorAlert 含 traceId。
  */
 
 /** 差异类型中文文案（颜色不在此映射——由后端 advisory 标志单源决定：提示项中性灰、阻断差异红色） */
 const DIFF_TYPE_LABEL: Record<string, string> = {
   TARGET_VOUCHER_MISMATCH: '目标与凭证金额不一致',
+  IFACE_TARGET_MISMATCH: '业务值与目标列不一致',
   AMOUNT_RULE_UNSUPPORTED: '无法沿配置比对',
+  SAME_PERIOD_REVERSAL_PAIR: '同期红冲对',
+  NO_SOURCE_HISTORY: '无来源历史',
   MISSING_VOUCHER: '缺凭证',
   DUPLICATE_VOUCHER: '重复有效凭证',
   REVERSAL_LINK_MISSING: '红冲互链缺失',
@@ -126,6 +132,27 @@ function ReconciliationPage() {
     setConditions({ extras: { eventId: value != null ? String(value) : null } });
   };
 
+  const { exporting, error: exportError, exportFile, clearError: clearExportError } = useExport();
+
+  // 导出参数 = 当前 URL 筛选条件（与列表查询同口径；后端先校验行数上限再流式写出）
+  const handleExport = () => {
+    if (eventId == null) return;
+    const query = new URLSearchParams({
+      eventId: String(eventId),
+      dateFrom: state.dateFrom ?? '',
+      dateTo: state.dateTo ?? '',
+    });
+    if (state.extras.bizNo) query.set('bizNo', state.extras.bizNo);
+    if (state.extras.batchId) query.set('batchId', state.extras.batchId);
+    if (state.extras.status) query.set('status', state.extras.status);
+    if (state.extras.diffType) query.set('diffType', state.extras.diffType);
+    if (state.extras.currency) query.set('currency', state.extras.currency);
+    void exportFile(`/api/v1/reports/reconciliation/export?${query.toString()}`, '业财对账导出.xlsx');
+  };
+
+  // 对账行详情抽屉（双向穿透入口）
+  const [detailRow, setDetailRow] = useState<ReconciliationRow | undefined>(undefined);
+
   const error = listQuery.error instanceof ApiError ? listQuery.error : undefined;
   const rows = listQuery.data?.list ?? [];
 
@@ -180,6 +207,14 @@ function ReconciliationPage() {
       render: (v: string | null) => v ?? '—',
     },
     {
+      title: '业务值',
+      dataIndex: 'businessValue',
+      key: 'businessValue',
+      align: 'right',
+      width: 120,
+      render: (v: string | null) => <AmountText value={v} />,
+    },
+    {
       title: '锚点值',
       dataIndex: 'anchorValue',
       key: 'anchorValue',
@@ -193,6 +228,15 @@ function ReconciliationPage() {
       key: 'voucherValue',
       align: 'right',
       width: 120,
+      render: (v: string | null) => <AmountText value={v} />,
+    },
+    {
+      title: '差额',
+      dataIndex: 'varianceAmount',
+      key: 'varianceAmount',
+      align: 'right',
+      width: 120,
+      // 差额 = 业务值 − 账务值（§9.2-2 四列口径，展示指标）；负数红字由 AmountText 承载
       render: (v: string | null) => <AmountText value={v} />,
     },
     {
@@ -240,6 +284,16 @@ function ReconciliationPage() {
         </Typography.Paragraph>
       ),
     },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 90,
+      render: (_, row) => (
+        <a data-testid="row-detail-link" onClick={() => setDetailRow(row)}>
+          详情
+        </a>
+      ),
+    },
   ];
 
   return (
@@ -247,7 +301,14 @@ function ReconciliationPage() {
       <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
         业财对账
       </Typography.Title>
-      <ListToolbar onSearch={handleSearch} onReset={reset} loading={listQuery.isFetching}>
+      <ListToolbar
+        onSearch={handleSearch}
+        onReset={reset}
+        loading={listQuery.isFetching}
+        onExport={handleExport}
+        exporting={exporting}
+        exportDisabled={eventId == null}
+      >
         <Select
           showSearch
           optionFilterProp="label"
@@ -309,12 +370,24 @@ function ReconciliationPage() {
         />
       </ListToolbar>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        行 = 所选事件来源范围内的目标记录（锚点）+ 范围内手工凭证（财务自录）；跳 B 沿冻结快照比对
-        目标列值与分录金额；日期范围最多 31 天；业务值列（跳 A）与穿透、导出随后续工单交付。
+        行 = 所选事件来源范围内的目标记录（锚点）+ 范围内手工凭证（财务自录）；跳 A 沿数据规则冻结快照比对
+        接口行值与目标列、跳 B 沿事件冻结快照比对目标列值与分录金额；差额 = 业务值 − 账务值；
+        日期范围最多 31 天；点击「详情」可穿透凭证与原始单据。
       </Typography.Paragraph>
       {error ? (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert code={error.code} message={error.message} traceId={error.traceId ?? undefined} />
+        </div>
+      ) : null}
+      {exportError ? (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorAlert
+            code={exportError.code}
+            message={exportError.message}
+            traceId={exportError.traceId ?? undefined}
+            closable
+            onClose={clearExportError}
+          />
         </div>
       ) : null}
       <Table<ReconciliationRow>
@@ -335,6 +408,7 @@ function ReconciliationPage() {
         total={listQuery.data?.total ?? 0}
         onChange={(page, pageSize) => setPagination({ page, pageSize })}
       />
+      <ReconciliationRowDrawer row={detailRow} onClose={() => setDetailRow(undefined)} />
     </Card>
   );
 }

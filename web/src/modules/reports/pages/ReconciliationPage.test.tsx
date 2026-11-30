@@ -44,9 +44,15 @@ function anchorRow(over: Partial<ReconciliationRow> = {}): ReconciliationRow {
         creditAmount: '90.00',
         netAmount: '0.00',
         diffTypes: [{ type: 'TARGET_VOUCHER_MISMATCH', advisory: false }],
-        businessValue: null,
+        businessValue: '100.00',
         anchorValue: '100.00',
         voucherValue: '90.00',
+        varianceAmount: '10.00',
+        businessCurrency: 'CNY',
+        anchorCurrency: 'CNY',
+        sourceLineId: 31,
+        interfaceCode: 'PAY_ORDER',
+        voucherId: 3001,
         manualVoucher: false,
         createdBy: null,
         reviewStatus: null,
@@ -74,6 +80,12 @@ function manualRow(over: Partial<ReconciliationRow> = {}): ReconciliationRow {
         businessValue: null,
         anchorValue: null,
         voucherValue: null,
+        varianceAmount: null,
+        businessCurrency: null,
+        anchorCurrency: null,
+        sourceLineId: null,
+        interfaceCode: null,
+        voucherId: 3002,
         manualVoucher: true,
         createdBy: 'fin-01',
         reviewStatus: 'PENDING',
@@ -321,5 +333,114 @@ describe('ReconciliationPage 业财对账页', () => {
 
         expect(await screen.findByText('REPORT_RESULT_TOO_LARGE', {}, { timeout: 10000 })).toBeInTheDocument();
         expect(screen.getByText(/trace-12/)).toBeInTheDocument();
+    }, 60000);
+
+    it('工单13：业务值/差额列渲染与同期红冲对 Tag（中性灰）', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                return jsonResponse(pageBody([
+                    anchorRow({ businessValue: '100.00', varianceAmount: '10.00' }),
+                    anchorRow({
+                        targetRecordId: 203,
+                        bizNo: 'PAY20261101003',
+                        diffTypes: [{ type: 'SAME_PERIOD_REVERSAL_PAIR', advisory: true }],
+                        businessValue: '50.00',
+                        varianceAmount: '0.00',
+                    }),
+                ]));
+            }),
+        );
+
+        renderPage();
+
+        // 业务值列与差额列（跳 A 四列口径）——金额以 AmountText 渲染（差额 10.00 = 业务值 − 账务值）
+        const amounts = await screen.findAllByTestId('amount-text', {}, { timeout: 10000 });
+        expect(amounts.map((el) => el.textContent)).toContain('100.00'); // 业务值
+        expect(amounts.map((el) => el.textContent)).toContain('10.00'); // 差额
+        // 同期红冲对 Tag：提示项中性灰（非 error 色）
+        expect(await screen.findByText('同期红冲对')).toBeInTheDocument();
+        expect(screen.getByText('同期红冲对').className).not.toContain('ant-tag-error');
+        // 阻断差异仍为红色
+        expect(screen.getByText('目标与凭证金额不一致').className).toContain('ant-tag-error');
+    }, 60000);
+
+    it('工单13：详情抽屉打开并展示全量字段与两个穿透入口', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                if (url.includes('/api/v1/ingestion/target-records/')) {
+                    return jsonResponse({
+                        id: 201,
+                        bizNo: 'PAY20261101001',
+                        sourceLine: {
+                            id: 31,
+                            batchId: 7,
+                            interfaceCode: 'PAY_ORDER',
+                            lineNo: 1,
+                            bizNo: 'PAY20261101001',
+                            sourceRecordKey: 'PAY20261101001|2099-01-15',
+                            linePayload: JSON.stringify({ bizNo: 'PAY20261101001', amount: '100.00' }),
+                            lineValues: JSON.stringify({ bizNo: 'PAY20261101001', amount: '100.00', currency: 'CNY' }),
+                            payloadHash: 'h1',
+                            status: 'SYNCED',
+                            receivedAt: '2099-01-15T10:00:00+08:00',
+                        },
+                    });
+                }
+                return jsonResponse(pageBody([anchorRow()]));
+            }),
+        );
+        const user = userEvent.setup();
+
+        renderPage();
+
+        await screen.findAllByText('PAY20261101001', {}, { timeout: 10000 });
+        // 打开详情抽屉
+        await user.click(screen.getAllByTestId('row-detail-link')[0]);
+
+        // 全量字段：跳 A 四列与凭证信息
+        expect(await screen.findByText('业务值（跳 A）')).toBeInTheDocument();
+        expect(screen.getByText('差额（业务值 − 账务值）')).toBeInTheDocument();
+        expect(screen.getByText('业务币种（接口）')).toBeInTheDocument();
+        // 原单穿透：接口行关键字段与 payload/values 摘要（mock target-records 详情端点被调用）
+        expect(fetchUrls().some((u) => u.includes('/api/v1/ingestion/target-records/'))).toBe(true);
+        expect(await screen.findByTestId('drawer-line-values')).toBeInTheDocument();
+        expect(screen.getByTestId('drawer-line-values').textContent).toContain('100.00');
+        // 凭证穿透入口（查看凭证）
+        expect(screen.getByTestId('drawer-open-voucher')).toBeInTheDocument();
+    }, 60000);
+
+    it('工单13：导出按钮按当前筛选参数请求导出端点', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                if (url.includes('/api/v1/reports/reconciliation/export')) {
+                    return new Response(new Blob(['xlsx'], { type: 'application/vnd.ms-excel' }), { status: 200 });
+                }
+                return jsonResponse(pageBody([]));
+            }),
+        );
+        const user = userEvent.setup();
+
+        renderPage('/reports/reconciliation?eventId=101&bizNo=PAY20261101001&dateFrom=2099-01-01&dateTo=2099-01-31');
+
+        await screen.findByPlaceholderText('精确匹配');
+        await user.click(screen.getByRole('button', { name: '导 出' }));
+
+        await vi.waitFor(() => {
+            const exportUrl = fetchUrls().find((u) => u.includes('/api/v1/reports/reconciliation/export'));
+            expect(exportUrl).toBeTruthy();
+            expect(exportUrl).toContain('eventId=101');
+            expect(exportUrl).toContain('bizNo=PAY20261101001');
+            expect(exportUrl).toContain('dateFrom=2099-01-01');
+            expect(exportUrl).toContain('dateTo=2099-01-31');
+        });
     }, 60000);
 });
