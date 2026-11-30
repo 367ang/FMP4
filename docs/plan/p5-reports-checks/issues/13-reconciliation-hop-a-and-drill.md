@@ -1,14 +1,16 @@
 # 13: 业财对账补全（跳 A + 双向穿透 + 导出）
 
-**What to build:** 补上跳 A（接口行 → 目标列，按该记录最近一次历史行的数据规则版本），新增 `IFACE_TARGET_MISMATCH` 差异；同期红冲对计入提示项；差异行双向穿透（源接口记录 ↔ 账务明细）；对账结果导出。ATS-1/ATS-3 的对账口径自此可断言。
+**What to build:** 对账报表补全跳 A（接口行 → 目标列，数据规则版本取目标记录处理历史最近一次的冻结快照）、「业务值/锚点值/账务值/差额」四列、双向穿透（行 → 凭证 / 原始单据接口行）、导出与「同期红冲对」提示项。
 
 **Blocked by:** 12
 
-**Status:** ready-for-agent
+**Status:** done（2026-11-30，合并 `1e579c0`）
 
-- [ ] 跳 A：`line_values[sourceFieldCode] × symbol`（或常量）对目标列；版本取最近一次 `target_record_history.rule_release_id`；无历史行标「无法比对」（提示项）
-- [ ] 同期红冲对识别（同期间正向 + 冲销并存、净 0、明细两行）并计数为提示项，不计入异常
-- [ ] 双向穿透：差异行 → 源接口记录（原单穿透）与账务明细/凭证；穿透参数进 URL
-- [ ] `GET /api/v1/reports/reconciliation/export`（同条件、上限、超时口径同 04）
-- [ ] IT：跳 A 不一致用例；正常与红冲后差异 0、同期红冲对计数；无历史行标无法比对；导出 = 在线
-- [ ] 页面：提示项样式（非错误色）、穿透入口、导出；组件测试
+- [x] 跳 A：接口行 → 目标列（数据规则按处理历史最近一行的 `rule_release_id` 快照求值）；业务值列、业务/目标币种列；`IFACE_TARGET_MISMATCH`（阻断）与 `NO_SOURCE_HISTORY` 提示项；`MAPPING` 取值标 `AMOUNT_RULE_UNSUPPORTED`
+- [x] 差额列（业务值 − 账务值）与「业务值/锚点值/账务值/差额」四列齐备
+- [x] 双向穿透：对账行详情抽屉——「查看凭证」经全局凭证明细抽屉，「查看原始单据」经既有 `GET /api/v1/ingestion/target-records/{id}`（目标穿透详情，含来源接口行）
+- [x] 「同期红冲对」提示项（同一目标记录同一会计月正向 + 有效冲销并存，中性灰）
+- [x] 导出：同筛选参数（去分页）、行数上限预检 422、列与页面一致（含四列与差异类型中文文案）、文件名含期间
+- [x] IT：跳 A 一致/不一致/无历史/MAPPING/同期红冲对（同月有、跨月无）/导出行集 = 在线 JSON/超限 422
+
+**交付记录**：跳 A 期望 = `line_values[source_field_code] × symbol` 对**目标列值**比对（与跳 B 的分录金额比对分开，差异类型独立）；「最近一次处理历史」按 `created_at` 最大行（含 CORRECTION——更正后按新版本求值，ADR-0008 口径；`DISTINCT ON` + id 兜底保证并列时间戳确定性）。导出与列表共用 `REPORT_RESULT_TOO_LARGE` 行数预检（不引入第二个 422 码）。实现者中断后的前端收尾（穿透端点改 target-records 详情、摘要面板默认展开）与评审收口由 leader 完成。已登记：净额/账务值含红冲负值（承工单 12 净发生额口径）；抽屉态不进 URL（穿透链参数在页面层 URL，抽屉为本地 state）；跳 A 缺来源行/非法值与规则不支持共用提示项 `AMOUNT_RULE_UNSUPPORTED`（advisory 同质）；`DIFF_TYPE_EXPORT_LABELS` 等前后端双份文案、两个 ObjectMapper、`prettyJson` 重复等判断题留待收口工单 15。
