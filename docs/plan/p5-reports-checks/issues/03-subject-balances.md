@@ -15,3 +15,5 @@
 - [x] 概要设计 §9.1/§7.7 补充展示约定（方向 + 绝对值）与报表日期跨度规则
 
 **交付记录**：端点入参 `dimension`(DAY|MONTH)、`from`/`to`、`level`、`subjectCode`（前缀，作用于报表层级科目，选一级即含子树）、`currency`、`page/pageSize`；出参 `SubjectBalanceRow`（科目/上级/所属一级、币种、期间、期初方向与金额、借贷发生、期末方向与金额，金额两位小数十进制字符串）；错误码 `REPORT_RANGE_TOO_WIDE`/`REPORT_RANGE_REVERSED`/`REPORT_DATE_INVALID`/`REPORT_MONTH_INVALID`/`REPORT_DIMENSION_INVALID`/`REPORT_LEVEL_INVALID`。已登记口径：范围内「期初≠0 ∨ 期末≠0 ∨ 借≠0 ∨ 贷≠0」的期间都出行（零发生但余额非零的期间逐期出行，已写入 §7.7）；期间轴推进与分页在服务层内存完成，行数受日 ≤31 天/月 ≤12 月上限约束；e2e 的月份取凭证会计日期所在月（黄金样本凭证日期 = trans_date 所在月，与目标记录归期常量 2026-01-31 无关）。评审判断题留待收口：`dimension` 以字符串贯穿 service→Mapper；SQL 与 Java 双重排序；两个聚合行 record 字段近乎全同。`web/src/api/reports.ts` 沿用 `api/` 目录的 4 空格缩进先例（与 `.editorconfig` 的 2 空格不一致属既有混用，收口时统一）。
+
+**收口结论（工单 15）**：`dimension` 字符串贯穿、SQL/Java 双重排序、api/ 目录 4 空格缩进混用（仅登记、不整目录重排）→ **(b) 二期候选**；两个聚合行 record 字段近似全同 → **(c) 不处理**（重构收益低于冻结期回归风险）。
