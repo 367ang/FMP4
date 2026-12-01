@@ -25,5 +25,5 @@
 收口结论（判断题分类）：
 
 - **(a) 顺手修（文档级）**：GLOSSARY「科目余额表」币种表述、概要设计 §4.1/§10.3 与实现出入、P5 README「本机运行基线」契约导出端口（18090 → 18015 通用说明）。无 main 代码修改。
-- **(b) 登记二期候选**：工单 03（`dimension` 字符串贯穿、SQL/Java 双重排序、api/ 目录 4 空格缩进混用——仅登记不整目录重排）；工单 04（方向文案前后端双份）；工单 07/02（DayRangePicker 超限选择写 URL 靠解析回退整月；凭证表下拉 `pageSize=200` 截断候选）；工单 08（来源列空白字符串预览/运行期分歧、空值文案不同——维持「另立小工单」）；工单 12（对账状态文案后端 label 优先/StatusTag 兜底的双轨展示）；工单 13（`DIFF_TYPE_EXPORT_LABELS` 等前后端双份文案、reporting 内多个 ObjectMapper 实例——交付记录提及的 `prettyJson` 标识符在当前代码中不存在，实际重复点为 ObjectMapper 与文案映射）；工单 15 自身（ATS-3 e2e 层对账计数断言、M5 报告独立成文）。
+- **(b) 登记二期候选**：工单 03（`dimension` 字符串贯穿、SQL/Java 双重排序、api/ 目录 4 空格缩进混用——仅登记不整目录重排）；工单 04（方向文案前后端双份）；工单 07/02（DayRangePicker 超限选择写 URL 靠解析回退整月；凭证表下拉 `pageSize=200` 截断候选）；工单 08（来源列空白字符串预览/运行期分歧、空值文案不同——维持「另立小工单」）；工单 12（对账状态文案后端 label 优先/StatusTag 兜底的双轨展示）；工单 13（`DIFF_TYPE_EXPORT_LABELS` 等前后端双份文案、reporting 内多个 ObjectMapper 实例、`prettyJson` 在 `ReconciliationRowDrawer` 与 `TargetTraceDrawer` 各一份逐字重复——工单 15 初稿曾误记 prettyJson 不存在，经 leader 复核更正）；工单 15 自身（ATS-3 e2e 层对账计数断言、M5 报告独立成文）。
 - **(c) 不处理**：工单 03（两个聚合行 record 字段近似——重构收益低于冻结期回归风险）；工单 09（run-now/计划任务 requestId 幂等——表无该列，前端按钮已防重）；工单 10（计划任务列表无创建人列、`JOB_TYPE_OPTIONS` 静态清单——契约无字段、11 不新增类型，既有口径成立）；工单 14（异常清单穿透、对账类检查并入——已登记 §9.3 二期候选）。
