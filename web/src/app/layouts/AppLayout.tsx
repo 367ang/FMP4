@@ -69,8 +69,26 @@ const MENU_ITEMS: MenuProps['items'] = [
       { key: '/accounting/event-accounting', label: '事件账务' },
     ],
   },
-  { key: '/reports', icon: <FileSearchOutlined />, label: '查询报表' },
-  { key: '/jobs', icon: <ScheduleOutlined />, label: '任务中心' },
+  {
+    key: 'reports-group',
+    icon: <FileSearchOutlined />,
+    label: '查询报表',
+    children: [
+      { key: '/reports/subject-balances', label: '科目余额表' },
+      { key: '/reports/subject-ledger', label: '科目明细账' },
+      { key: '/reports/reconciliation', label: '业财对账' },
+      { key: '/reports/period-close', label: '关账检查' },
+    ],
+  },
+  {
+    key: 'jobs-group',
+    icon: <ScheduleOutlined />,
+    label: '任务中心',
+    children: [
+      { key: '/jobs/scheduled-jobs', label: '计划任务' },
+      { key: '/jobs/batches', label: '运行日志与批次' },
+    ],
+  },
 ];
 
 interface MenuUnit {

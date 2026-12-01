@@ -62,4 +62,38 @@
           AND row_version = #{expectedVersion}
     </update>
 
+    <!-- CAS 全量更新（工单 09）：job_code/job_type/cron/params/enabled，版本冲突 0 行由服务层转 409 -->
+    <update id="updateWithCas">
+        UPDATE scheduled_job
+        SET job_code    = #{jobCode},
+            job_type    = #{jobType},
+            cron        = #{cron},
+            params      = #{params}::jsonb,
+            enabled     = #{enabled},
+            updated_at  = now(),
+            row_version = row_version + 1
+        WHERE id = #{id}
+          AND row_version = #{expectedVersion}
+    </update>
+
+    <!-- 计划任务列表（工单 09）：updated_at 日期范围筛选（默认当月由服务层计算） -->
+    <sql id="pageWhere">
+        <where>
+            <if test="dateFrom != null">AND updated_at &gt;= #{dateFrom}::date</if>
+            <if test="dateTo != null">AND updated_at &lt; (#{dateTo}::date + INTERVAL '1 day')</if>
+        </where>
+    </sql>
+
+    <select id="countPage" resultType="long">
+        SELECT count(*) FROM scheduled_job
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="selectPage" resultMap="scheduledJobMap">
+        SELECT * FROM scheduled_job
+        <include refid="pageWhere"/>
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
 </mapper>

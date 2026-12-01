@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { SessionContext } from '@/app/session/session-context';
 import type { SessionContextValue } from '@/app/session/session-context';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import VoucherListPage from './VoucherListPage';
@@ -186,7 +186,7 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
       authenticated: true,
       hasRole: () => true,
     } as unknown as SessionContextValue;
-    const { container } = render(
+    render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SessionContext.Provider value={session}>
           <MemoryRouter initialEntries={['/accounting/vouchers']}>
@@ -197,7 +197,7 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
       </QueryClientProvider>,
     );
     await screen.findByText('MAN-20261101-0001');
-    const input = container.querySelector('#voucherNo') as HTMLInputElement;
+    const input = screen.getByLabelText('凭证号') as HTMLInputElement;
     await user.type(input, 'MAN-2026');
     await user.click(screen.getByRole('button', { name: /查\s*询/ }));
     await vi.waitFor(() => {
@@ -209,6 +209,131 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
         query: expect.objectContaining({ voucherNo: 'MAN-2026' }),
       }),
     );
+  });
+});
+
+describe('VoucherListPage 统一交互（P5-07 N5）', () => {
+  /** 计算当月起止（与 queryParams.currentMonthRange 同口径，供断言） */
+  function currentMonthRange(): [string, string] {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const first = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return [first, `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${last.getDate().toString().padStart(2, '0')}`];
+  }
+
+  it('默认期间为整月（替换「月初～今天」）：查询请求携带当月 1 日至月末', async () => {
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+    const [from, to] = currentMonthRange();
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/v1/vouchers',
+      expect.objectContaining({
+        query: expect.objectContaining({ dateFrom: from, dateTo: to }),
+      }),
+    );
+  });
+
+  it('重置：清空筛选条件并恢复整月默认、回到第 1 页', async () => {
+    const user = userEvent.setup();
+    const session = {
+      user: { id: 1, username: 'reviewer01', displayName: '复核员', roles: ['ROLE_ADMIN'] },
+      ready: true,
+      authenticated: true,
+      hasRole: () => true,
+    } as unknown as SessionContextValue;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SessionContext.Provider value={session}>
+          <MemoryRouter initialEntries={['/accounting/vouchers?voucherNo=MAN-2026&sourceType=MANUAL&page=3&pageSize=50']}>
+            <VoucherListPage />
+            <LocationProbe />
+          </MemoryRouter>
+        </SessionContext.Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getByRole('button', { name: /重\s*置/ }));
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).not.toContain('voucherNo=MAN-2026');
+      expect(search).not.toContain('sourceType=MANUAL');
+      expect(search).not.toContain('page=3');
+      // 公共件口径：重置恢复默认期间与第 1 页，保留当前 pageSize
+      expect(search).toContain('pageSize=50');
+      const [from, to] = currentMonthRange();
+      expect(search).toContain(`dateFrom=${from}`);
+      expect(search).toContain(`dateTo=${to}`);
+    });
+  });
+});
+
+describe('VoucherListPage 导出（P5-06）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function stubDownloadFetch(fetchMock: ReturnType<typeof vi.fn>) {
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    (URL as unknown as Record<string, unknown>).createObjectURL = vi.fn(() => 'blob:mock');
+    (URL as unknown as Record<string, unknown>).revokeObjectURL = vi.fn();
+  }
+
+  it('导出按钮触发下载且参数与当前筛选一致', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob(['x']), { headers: { 'Content-Type': 'application/octet-stream' } }),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage('/accounting/vouchers?voucherNo=MAN-2026&dateFrom=2026-11-01&dateTo=2026-11-30');
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain('/api/v1/vouchers/export?');
+    expect(url).toContain('voucherNo=MAN-2026');
+    expect(url).toContain('dateFrom=2026-11-01');
+    expect(url).toContain('dateTo=2026-11-30');
+  });
+
+  it('导出失败展示统一错误体（含 traceId）', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ code: 'POST_EXPORT_TOO_LARGE', message: '导出行数超过上限', traceId: 'trace-9' }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getByRole('button', { name: /导\s*出/ }));
+    expect(await screen.findByText('POST_EXPORT_TOO_LARGE')).toBeInTheDocument();
+    expect(screen.getByText(/trace-9/)).toBeInTheDocument();
+  });
+
+  it('明细抽屉导出分录触发单张凭证导出', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob(['x']), { headers: { 'Content-Type': 'application/octet-stream' } }),
+    );
+    stubDownloadFetch(fetchMock);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+
+    await user.click(screen.getAllByRole('button', { name: '分录明细' })[0]);
+    const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
+    await within(drawer).findByText('凭证明细 · MAN-20261101-0001');
+    await user.click(within(drawer).getByRole('button', { name: '导出分录' }));
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toContain('/api/v1/vouchers/11/entries/export');
   });
 });
 

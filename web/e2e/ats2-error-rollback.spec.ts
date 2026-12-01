@@ -103,7 +103,7 @@ test.describe('ATS-2 失败回滚重生成', () => {
       reversal: false,
       requestId: 'e2e-ats2-batch1-' + prefix,
     });
-    await waitBatchFinal(api, failedBatchId); // 等终态即可：并发测试同归期批次可能改变整批统计（记录级断言为准）
+    await waitBatchFinal(api, failedBatchId); // 等终态即可：workers:1 串行执行，无并发同归期批次干扰整批统计（仍以记录级断言为准）
     const failed = await waitRecordStatus(
       api,
       env.positiveEventId,

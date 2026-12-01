@@ -17,5 +17,9 @@
 
 - 批次认领、租约、并发、重试与统计由 `job` 的 `batch_job` 统一承载；本模块**不直接读写** `batch_job` / `batch_item`。
 - `release_id` 固定在 `accounting_batch`；重跑沿用原版本；修正规则后必须新建执行批。
+- 计划任务相对日期窗口（`dateWindow` TODAY/YESTERDAY，工单 11 / ADR-0009）：prepare 以批次
+  创建时刻为基准解析为绝对日期并固定当时最新的冻结版本（事件级 + 来源级快照各取最新），在
+  worker 首次认领时连同窗口留痕写入 `accounting_batch` 固化；运行时只读扩展行上的固化值，
+  重跑沿用同一行。
 - 逐条处理时按 `NEW + row_version` CAS 抢占；单记录短事务，失败仅置 `GENERATED_ERROR` + 完整 `remark`，不写有效凭证及投影，不阻塞其他记录。
 - 默认每批 5,000 条，keyset 选数、规则批量预加载。

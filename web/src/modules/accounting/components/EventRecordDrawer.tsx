@@ -1,19 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
-import { Descriptions, Drawer, Spin, Table, Tag, Typography } from 'antd';
+import { Descriptions, Drawer, Spin, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 
 import { httpClient } from '@/api/client';
 import StatusTag from '@/components/StatusTag';
+import type { components } from '@/api/schema.d.ts';
 
 /**
- * 事件账务记录抽屉（P4·12FE）：记录全量（三态/remark 完整/批次）+ 处理历史（accounting_attempt
- * append-only，完整 remark 定位失败）+ 原单穿透至接口行 + 批次运行态（GET /batch-jobs/{id} 组合）。
+ * 事件账务记录抽屉（P4·12FE；P5-06 类型由 OpenAPI 生成）：记录全量（三态/remark 完整/批次）+
+ * 处理历史（accounting_attempt append-only，完整 remark 定位失败）+ 原单穿透至接口行 +
+ * 批次运行态（GET /batch-jobs/{id} 组合）。
  */
-type RecordMap = Record<string, unknown>;
-
-function mapStr(map: Record<string, unknown> | undefined, key: string): string {
-  return map?.[key] == null ? '—' : String(map[key]);
-}
+type EventRecordDetail = components['schemas']['EventRecordDetailResponse'];
+type EventAttemptRow = NonNullable<EventRecordDetail['attempts']>[number];
 
 function EventRecordDrawer({
   eventId,
@@ -27,24 +26,24 @@ function EventRecordDrawer({
   const detailQuery = useQuery({
     queryKey: ['eventRecordDetail', eventId, recordId, 'event-accounting'],
     queryFn: () =>
-      httpClient.get<RecordMap>(`/api/v1/accounting-events/${eventId}/records/${recordId}`),
+      httpClient.get<EventRecordDetail>(`/api/v1/accounting-events/${eventId}/records/${recordId}`),
     enabled: eventId != null && recordId != null,
   });
 
   const detail = detailQuery.data;
-  const record = (detail?.record ?? undefined) as RecordMap | undefined;
-  const attempts = (detail?.attempts ?? undefined) as RecordMap[] | undefined;
-  const sourceLine = (detail?.sourceLine ?? undefined) as RecordMap | undefined;
+  const record = detail?.record;
+  const attempts = detail?.attempts;
+  const sourceLine = detail?.sourceLine;
   const batchId = record?.batch_id == null ? undefined : Number(record.batch_id);
 
   // 批次运行态：batch_job（BatchRuntime status）与会计批次组合的最小可查项
   const batchQuery = useQuery({
     queryKey: ['batchJob', batchId, 'event-accounting'],
-    queryFn: () => httpClient.get<RecordMap>(`/api/v1/batch-jobs/${batchId}`),
+    queryFn: () => httpClient.get<Record<string, unknown>>(`/api/v1/batch-jobs/${batchId}`),
     enabled: batchId != null,
   });
 
-  const attemptColumns: TableProps<RecordMap>['columns'] = [
+  const attemptColumns: TableProps<EventAttemptRow>['columns'] = [
     { title: '批次', dataIndex: 'batch_id', key: 'batch_id', width: 90 },
     { title: '状态', dataIndex: 'status', key: 'status', width: 110, render: (v: string) => <StatusTag status={v} /> },
     {
@@ -69,7 +68,7 @@ function EventRecordDrawer({
 
   return (
     <Drawer
-      title={record ? `记录详情 · ${mapStr(record, 'biz_no')}` : '记录详情'}
+      title={record ? `记录详情 · ${record.biz_no ?? '—'}` : '记录详情'}
       open={recordId != null}
       onClose={onClose}
       width={860}
@@ -83,17 +82,17 @@ function EventRecordDrawer({
               column={3}
               bordered
               items={[
-                { key: 'biz', label: '业务单号', children: mapStr(record, 'biz_no') },
-                { key: 'date', label: '会计日期', children: mapStr(record, 'accounting_date') },
+                { key: 'biz', label: '业务单号', children: record.biz_no ?? '—' },
+                { key: 'date', label: '会计日期', children: record.accounting_date ?? '—' },
                 {
                   key: 'status',
                   label: '账务状态',
-                  children: <StatusTag status={mapStr(record, 'accounting_status')} />,
+                  children: <StatusTag status={record.accounting_status ?? ''} />,
                 },
                 {
                   key: 'reversal',
                   label: '冲销状态',
-                  children: <StatusTag status={mapStr(record, 'reversal_status')} kind="reversal" />,
+                  children: <StatusTag status={record.reversal_status ?? ''} kind="reversal" />,
                 },
                 {
                   key: 'batch',
@@ -105,18 +104,22 @@ function EventRecordDrawer({
                       <Space2 batchStatus={batchQuery.data ? String(batchQuery.data.status) : undefined} batchId={batchId} />
                     ),
                 },
-                { key: 'source', label: '来源行', children: sourceLine && Object.keys(sourceLine).length > 0 ? `#${mapStr(sourceLine, 'source_line_id')}` : '—' },
+                {
+                  key: 'source',
+                  label: '来源行',
+                  children: sourceLine ? `#${sourceLine.source_line_id ?? '—'}` : '—',
+                },
               ]}
             />
             <Typography.Title level={5} style={{ margin: '16px 0 8px', fontSize: 14 }}>
               remark（完整）
             </Typography.Title>
             <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginBottom: 16 }}>
-              {mapStr(record, 'remark')}
+              {record.remark ?? '—'}
             </Typography.Paragraph>
           </>
         )}
-        {sourceLine && Object.keys(sourceLine).length > 0 && (
+        {sourceLine && (
           <>
             <Typography.Title level={5} style={{ margin: '0 0 8px', fontSize: 14 }}>
               原单穿透 · 接口行
@@ -127,10 +130,14 @@ function EventRecordDrawer({
               bordered
               style={{ marginBottom: 16 }}
               items={[
-                { key: 'code', label: '接口编码', children: mapStr(sourceLine, 'interface_code') },
-                { key: 'line', label: '行号', children: mapStr(sourceLine, 'line_no') },
-                { key: 'biz', label: '业务单号', children: mapStr(sourceLine, 'line_biz_no') },
-                { key: 'status', label: '行状态', children: <StatusTag status={mapStr(sourceLine, 'line_status')} /> },
+                { key: 'code', label: '接口编码', children: sourceLine.interface_code ?? '—' },
+                { key: 'line', label: '行号', children: String(sourceLine.line_no ?? '—') },
+                { key: 'biz', label: '业务单号', children: sourceLine.line_biz_no ?? '—' },
+                {
+                  key: 'status',
+                  label: '行状态',
+                  children: <StatusTag status={sourceLine.line_status ?? ''} />,
+                },
               ]}
             />
           </>
@@ -138,7 +145,7 @@ function EventRecordDrawer({
         <Typography.Title level={5} style={{ margin: '0 0 8px', fontSize: 14 }}>
           处理历史（accounting_attempt，append-only）
         </Typography.Title>
-        <Table<RecordMap>
+        <Table<EventAttemptRow>
           size="small"
           rowKey={(row) => String(row.id)}
           columns={attemptColumns}
@@ -152,15 +159,13 @@ function EventRecordDrawer({
   );
 }
 
-/** 批次运行态展示（批次 ID + BatchRuntime status） */
+/** 批次运行态展示（批次 ID + BatchRuntime status，状态走全局字典 StatusTag） */
 function Space2({ batchId, batchStatus }: { batchId: number; batchStatus?: string }) {
   return (
     <span>
       #{batchId}
       {batchStatus && (
-        <Tag style={{ marginLeft: 6, borderRadius: 999 }} color={batchStatus === 'SUCCEEDED' ? 'success' : batchStatus === 'FAILED' ? 'error' : 'processing'}>
-          {batchStatus}
-        </Tag>
+        <StatusTag status={batchStatus} />
       )}
     </span>
   );

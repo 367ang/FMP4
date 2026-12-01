@@ -11,7 +11,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,28 +71,28 @@ class EventAccountingQueryIT extends AbstractPostingIT {
         long reversed = createOrder("REV_GENERATED", 15, "ORD-Q3-" + uuid());
 
         // 全量（3 条）
-        Map<String, Object> all = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
+        var all = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
                 LocalDate.of(2099, 1, 31), null, null, 1, 20);
-        assertThat(((Number) all.get("total")).longValue()).isEqualTo(3);
+        assertThat(all.total()).isEqualTo(3);
 
         // 状态过滤：仅 GENERATED_ERROR
-        Map<String, Object> onlyError = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
+        var onlyError = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
                 LocalDate.of(2099, 1, 31), "GENERATED_ERROR", null, 1, 20);
-        assertThat(((Number) onlyError.get("total")).longValue()).isEqualTo(1);
+        assertThat(onlyError.total()).isEqualTo(1);
 
         // remark 完整随行（错误定位口径）
-        Map<?, ?> firstRow = (Map<?, ?>) ((List<?>) onlyError.get("list")).get(0);
-        assertThat(firstRow.get("remark").toString()).contains("失败原因示例");
+        var firstRow = onlyError.list().get(0);
+        assertThat(firstRow.remark()).contains("失败原因示例");
 
         // bizNo 精确过滤
-        Map<String, Object> byBiz = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
-                LocalDate.of(2099, 1, 31), null, firstRow.get("biz_no").toString(), 1, 20);
-        assertThat(((Number) byBiz.get("total")).longValue()).isEqualTo(1);
+        var byBiz = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
+                LocalDate.of(2099, 1, 31), null, firstRow.bizNo(), 1, 20);
+        assertThat(byBiz.total()).isEqualTo(1);
 
         // 分页 pageSize=2 第二页剩 1 条
-        Map<String, Object> p2 = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
+        var p2 = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
                 LocalDate.of(2099, 1, 31), null, null, 2, 2);
-        assertThat(((List<?>) p2.get("list")).size()).isEqualTo(1);
+        assertThat(p2.list().size()).isEqualTo(1);
 
         // 跨度守卫（32 天）
         assertThatThrownBy(() -> queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
@@ -120,16 +119,14 @@ class EventAccountingQueryIT extends AbstractPostingIT {
         attemptMapper.insert(new AccountingAttempt(null, batchId, aId, Long.parseLong(releaseId),
                 AccountingAttempt.SUCCEEDED, "入账完成", null, null));
 
-        Map<String, Object> detail = queryService.detail(EVENT_ID, aId);
-        List<?> attempts = (List<?>) detail.get("attempts");
-        assertThat(attempts.size()).isEqualTo(2);
+        var detail = queryService.detail(EVENT_ID, aId);
+        assertThat(detail.attempts().size()).isEqualTo(2);
         // remark 完整（含首条失败定位）
-        Map<?, ?> first = (Map<?, ?>) attempts.get(0);
-        assertThat(first.get("remark").toString()).contains("原单不存在");
+        assertThat(detail.attempts().get(0).remark()).contains("原单不存在");
 
         // 原单穿透至接口行（E取消：B → 取消接口行；此处 PAY_ORDER 记录穿透至来源接口行）
-        Map<String, Object> sourceLine = queryService.sourceLine(EVENT_ID, aId);
-        assertThat(sourceLine.get("interface_code")).isEqualTo("PAY_ORDER");
-        assertThat(sourceLine.get("line_status")).isNotNull();
+        var sourceLine = queryService.sourceLine(EVENT_ID, aId);
+        assertThat(sourceLine.interfaceCode()).isEqualTo("PAY_ORDER");
+        assertThat(sourceLine.lineStatus()).isNotNull();
     }
 }

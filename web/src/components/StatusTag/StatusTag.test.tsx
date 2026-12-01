@@ -41,10 +41,20 @@ describe('StatusTag（全局状态字典 §7）', () => {
     expect(screen.getByText('UNKNOWN')).toBeInTheDocument();
   });
 
+  it('已回滚为中性灰（P5-07 补齐 ROLLED_BACK，§7 回滚用中性灰）', () => {
+    render(<StatusTag status="ROLLED_BACK" />);
+    const tag = screen.getByText('已回滚');
+    expect(tag).toBeInTheDocument();
+    expect(tag.className).not.toContain('ant-tag-error');
+    expect(tag.className).not.toContain('ant-tag-success');
+  });
+
   it('红线：字典内已红冲/已回滚语义一律非危险色', () => {
-    // §7：红冲与回滚是中性灰；当前字典已定稿 REV_GENERATED，回滚编码待 P4/P5 落地
-    const reversed = STATUS_DICTIONARY['REV_GENERATED'];
-    expect(reversed?.color ?? 'default').not.toBe('error');
-    expect(reversed?.color ?? 'default').not.toBe('success');
+    // §7：红冲与回滚均为中性灰；REV_GENERATED 与 ROLLED_BACK 已定稿
+    for (const code of ['REV_GENERATED', 'ROLLED_BACK'] as const) {
+      const meta = STATUS_DICTIONARY[code];
+      expect(meta?.color ?? 'default').not.toBe('error');
+      expect(meta?.color ?? 'default').not.toBe('success');
+    }
   });
 });

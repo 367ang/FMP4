@@ -26,10 +26,22 @@ public interface BatchHandler {
     /**
      * 批次开始处理前的准备钩子（如写业务扩展批次行）。极简实现可为空操作。
      *
-     * @param batchId batch_job 主键（业务模块不得读写该表，仅作关联标识）
+     * @param context 批次上下文（batchId、批次创建时刻、来源计划任务；业务模块不得读 batch_job，
+     *                相对日期窗口等以批次创建时刻为基准的解析经此取得）
      * @param params  批次参数（创建批次时给定，JSON 文本）
      */
-    void prepare(long batchId, String params);
+    void prepare(BatchContext context, String params);
+
+    /**
+     * 批次参数校验钩子（工单 11）：计划任务创建/更新与批次创建入口在建批前按 jobType 调用，
+     * 非法参数即 400 拒绝——坏参数在配置时被发现，而不是半夜计划运行才失败。
+     * 默认不校验（无业务参数约束的 handler 保持空实现）。
+     *
+     * @param params 批次参数（JSON 文本，可能为 null/空白）
+     * @throws com.fmp.accounting.shared.api.BizException 参数非法时抛 400（业务模块自带错误码）
+     */
+    default void validateParams(String params) {
+    }
 
     /**
      * 选出本批次待处理 item 键（确定性顺序，如按业务主键升序）。

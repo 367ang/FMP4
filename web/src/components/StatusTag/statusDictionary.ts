@@ -34,6 +34,11 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   PARTIAL_FAILED: { label: '部分失败', color: 'error' },
   FAILED: { label: '失败', color: 'error' },
   INTERRUPTED: { label: '已中断', color: 'warning' },
+  // —— 批次明细态（batch_item.status，P5-09b）：跳过为中性灰（幂等命中，非错误）——
+  SKIPPED: { label: '已跳过', color: 'default' },
+  // —— 计划任务启停（scheduled_job.enabled，P5-10）：停用为中性灰（非错误态）——
+  ENABLED: { label: '启用', color: 'success' },
+  // —— 运行记录状态（job_run.status，P5-10）：编码与批次态一致，复用上方 ——
   // —— 接入批次/接口行状态（ingest_request.status / interface_line.status，P3-W4-09）——
   RECEIVED: { label: '已接收', color: 'default' },
   VALIDATED: { label: '已校验', color: 'processing' },
@@ -48,6 +53,7 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   // —— 生效态（effective_status）——
   INACTIVE: { label: '未生效' },
   EFFECTIVE: { label: '已生效', color: 'success' },
+  ROLLED_BACK: { label: '已回滚', color: 'default' },
   // —— 冲销状态（reversal_status）：红冲/回滚用中性灰（§7 非错误态不着红）——
   'reversal:NONE': { label: '—' },
   'reversal:REVERSED': { label: '已红冲' },
@@ -56,4 +62,11 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   REVERSAL: { label: '红冲凭证' },
   SYSTEM: { label: '系统凭证' },
   MANUAL: { label: '手工凭证' },
+  // —— 关账检查（close_check_run.status，P5-14）：检查结论语义，非批次执行状态（批次态复用上方）——
+  CHECK_PASSED: { label: '检查通过', color: 'success' },
+  HAS_EXCEPTIONS: { label: '存在异常', color: 'error' },
+  // —— 关账检查逐项状态（close_check_item.status，P5-14，平键照批次明细态风格）：
+  //     阻断异常红、提示项在页面按 advisory 计数渲染中性灰 ——
+  PASSED: { label: '通过', color: 'success' },
+  EXCEPTION: { label: '异常', color: 'error' },
 };

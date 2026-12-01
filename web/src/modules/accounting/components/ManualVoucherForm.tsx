@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, Card, DatePicker, Form, Input, Select, Space, Spin, Tag, Typography, Upload, message } from 'antd';
 import type { UploadProps } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -123,10 +123,25 @@ function ManualVoucherForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在回填数据变化时重填表单
   }, [backfill]);
 
+  // 凭证表按编码搜索（US-23：服务端筛选优先，GET /api/v1/voucher-templates?code= 包含匹配）；
+  // 输入防抖 300ms 后重查，避免逐键请求
+  const [templateSearch, setTemplateSearch] = useState('');
+  const templateSearchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // 卸载时清理防抖定时器，避免卸载后 300ms 仍 setState
+  useEffect(() => () => clearTimeout(templateSearchTimer.current), []);
+  const handleTemplateSearch = (keyword: string) => {
+    if (templateSearchTimer.current) clearTimeout(templateSearchTimer.current);
+    templateSearchTimer.current = setTimeout(() => setTemplateSearch(keyword.trim()), 300);
+  };
+  // 已选模板缓存：搜索词变化后候选列表收窄，仍回显已选模板的 code+name 标签
+  const [selectedTemplate, setSelectedTemplate] = useState<VoucherTemplateRow | null>(null);
+
   const templatesQuery = useQuery({
-    queryKey: ['voucherTemplates', 'manual-entry-options'],
+    queryKey: ['voucherTemplates', 'manual-entry-options', templateSearch],
     queryFn: () =>
-      httpClient.get<{ list?: VoucherTemplateRow[] }>('/api/v1/voucher-templates', { query: { page: 1, pageSize: 200 } }),
+      httpClient.get<{ list?: VoucherTemplateRow[] }>('/api/v1/voucher-templates', {
+        query: { page: 1, pageSize: 200, code: templateSearch || undefined },
+      }),
     staleTime: 5 * 60_000,
   });
   const fieldsQuery = useQuery({
@@ -145,6 +160,17 @@ function ManualVoucherForm({
    * 科目状态机为 DRAFT/FROZEN/DISABLED（无 ACTIVE），可用科目=已冻结科目
    * （与主数据冻结语义一致，ManualVoucherService 生效校验同口径）。
    */
+  // 凭证表候选：仅 FROZEN 可录入；搜索词变化后候选收窄，仍回显已选模板标签
+  const templateOptions = useMemo(() => {
+    const options = (templatesQuery.data?.list ?? [])
+      .filter((template) => template.status === 'FROZEN')
+      .map((template) => ({ value: template.id as number, label: `${template.code ?? ''} ${template.name ?? ''}` }));
+    if (selectedTemplate && !options.some((option) => option.value === selectedTemplate.id)) {
+      options.unshift({ value: selectedTemplate.id as number, label: `${selectedTemplate.code ?? ''} ${selectedTemplate.name ?? ''}` });
+    }
+    return options;
+  }, [templatesQuery.data, selectedTemplate]);
+
   const subjectOptions = useMemo(() => {
     const leaves: SubjectTreeNodeRow[] = [];
     const walk = (nodes?: SubjectTreeNodeRow[]) => {
@@ -327,14 +353,17 @@ function ManualVoucherForm({
           >
             <Select
               showSearch
-              optionFilterProp="label"
-              placeholder="选择凭证表"
+              placeholder="选择凭证表（可按编码搜索）"
               style={{ width: 240 }}
               loading={templatesQuery.isLoading}
-              onChange={() => form.setFieldValue('lines', [])}
-              options={(templatesQuery.data?.list ?? [])
-                .filter((template) => template.status === 'FROZEN')
-                .map((template) => ({ value: template.id as number, label: `${template.code ?? ''} ${template.name ?? ''}` }))}
+              onSearch={handleTemplateSearch}
+              onChange={(value) => {
+                // 切换凭证表：已选行字段定义随之变化，清空分录行
+                form.setFieldValue('lines', []);
+                const hit = (templatesQuery.data?.list ?? []).find((template) => template.id === value);
+                if (hit) setSelectedTemplate(hit);
+              }}
+              options={templateOptions}
             />
           </Form.Item>
           <Form.Item

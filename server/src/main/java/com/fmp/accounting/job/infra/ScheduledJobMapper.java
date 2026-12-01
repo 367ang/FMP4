@@ -41,4 +41,26 @@ public interface ScheduledJobMapper {
     int setEnabledWithCas(@Param("id") long id,
                           @Param("expectedVersion") int expectedVersion,
                           @Param("enabled") boolean enabled);
+
+    /**
+     * CAS 更新计划定义（工单 09）：job_code/job_type/cron/params/enabled 全量替换，
+     * 仅 row_version 匹配时生效；冲突由调用方转 409。
+     */
+    int updateWithCas(@Param("id") long id,
+                      @Param("expectedVersion") int expectedVersion,
+                      @Param("jobCode") String jobCode,
+                      @Param("jobType") String jobType,
+                      @Param("cron") String cron,
+                      @Param("params") String params,
+                      @Param("enabled") boolean enabled);
+
+    /** 计划任务列表总数（工单 09：updated_at 日期范围筛选，默认当月由服务层计算）。 */
+    long countPage(@Param("dateFrom") java.time.LocalDate dateFrom,
+                   @Param("dateTo") java.time.LocalDate dateTo);
+
+    /** 计划任务列表分页（按 id 倒序）。 */
+    List<ScheduledJob> selectPage(@Param("dateFrom") java.time.LocalDate dateFrom,
+                                  @Param("dateTo") java.time.LocalDate dateTo,
+                                  @Param("limit") int limit,
+                                  @Param("offset") int offset);
 }

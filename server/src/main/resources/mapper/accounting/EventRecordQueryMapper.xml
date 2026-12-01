@@ -14,9 +14,51 @@
         </where>
     </sql>
 
-    <select id="selectRecordPage" resultType="map">
-        SELECT id, target_type, biz_no, accounting_date, accounting_status,
-               reversal_status, reversal_date, remark, batch_id, source_line_id
+    <!-- 行 record：使用构造器映射，实参顺序须与 record 组件顺序一致 -->
+    <resultMap id="eventRecordRowMap" type="com.fmp.accounting.accounting.infra.EventRecordRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="target_type" javaType="java.lang.String"/>
+            <arg column="biz_no" javaType="java.lang.String"/>
+            <arg column="accounting_date" javaType="java.time.LocalDate"/>
+            <arg column="accounting_status" javaType="java.lang.String"/>
+            <arg column="reversal_status" javaType="java.lang.String"/>
+            <arg column="reversal_date" javaType="java.time.LocalDate"/>
+            <arg column="remark" javaType="java.lang.String"/>
+            <arg column="batch_id" javaType="java.lang.Long"/>
+            <arg column="source_line_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="eventAttemptRowMap" type="com.fmp.accounting.accounting.infra.EventAttemptRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="batch_id" javaType="java.lang.Long"/>
+            <arg column="release_id" javaType="java.lang.Long"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="remark" javaType="java.lang.String"/>
+            <arg column="voucher_id" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="eventSourceLineRowMap" type="com.fmp.accounting.accounting.infra.EventSourceLineRow">
+        <constructor>
+            <idArg column="source_line_id" javaType="java.lang.Long"/>
+            <arg column="interface_code" javaType="java.lang.String"/>
+            <arg column="line_no" javaType="java.lang.Integer"/>
+            <arg column="line_biz_no" javaType="java.lang.String"/>
+            <arg column="line_status" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="recordColumns">
+        id, target_type, biz_no, accounting_date, accounting_status,
+        reversal_status, reversal_date, remark, batch_id, source_line_id
+    </sql>
+
+    <select id="selectRecordPage" resultMap="eventRecordRowMap">
+        SELECT <include refid="recordColumns"/>
         FROM target_record
         <include refid="recordWhere"/>
         ORDER BY accounting_date DESC, id DESC
@@ -28,24 +70,34 @@
         <include refid="recordWhere"/>
     </select>
 
-    <!-- 详情按主键取整行 -->
-    <select id="selectRecordById" resultType="map">
-        SELECT id, target_type, biz_no, accounting_date, accounting_status,
-               reversal_status, reversal_date, remark, batch_id, source_line_id
+    <!-- 记录导出批次：与分页共用 recordWhere 与排序键；按 (accounting_date, id) 降序 keyset
+         分批（每批 2000 行），语句级超时兜底（§10.3 导出端点） -->
+    <select id="selectExportBatch" resultMap="eventRecordRowMap" timeout="60">
+        SELECT <include refid="recordColumns"/>
         FROM target_record
-        WHERE id = #{recordId}
+        <include refid="recordWhere"/>
+        <if test="keyDate != null">AND (accounting_date, id) &lt; (#{keyDate}, #{keyId})</if>
+        ORDER BY accounting_date DESC, id DESC
+        LIMIT #{limit}
     </select>
 
     <!-- 处理历史：逐条 attempt（append-only，完整 remark 供错误定位） -->
-    <select id="selectAttempts" resultType="map">
+    <select id="selectAttempts" resultMap="eventAttemptRowMap">
         SELECT id, batch_id, release_id, status, remark, voucher_id, created_at
         FROM accounting_attempt
         WHERE target_record_id = #{targetRecordId}
         ORDER BY id
     </select>
 
+    <!-- 详情按主键取整行 -->
+    <select id="selectRecordById" resultMap="eventRecordRowMap">
+        SELECT <include refid="recordColumns"/>
+        FROM target_record
+        WHERE id = #{recordId}
+    </select>
+
     <!-- 原单穿透至接口行（E取消：B → 取消接口行 → 接口编码） -->
-    <select id="selectSourceLine" resultType="map">
+    <select id="selectSourceLine" resultMap="eventSourceLineRowMap">
         SELECT l.id            AS source_line_id,
                h.interface_code AS interface_code,
                l.line_no        AS line_no,

@@ -10,7 +10,7 @@
 | --- | --- |
 | `api/` | 统一错误体（`code` / `message` / `details` / `traceId`）、分页参数与响应约定、金额（十进制字符串）与日期（`yyyy-MM-dd` / ISO 8601）序列化规则 |
 | `config/` | Spring Security、Spring Session Redis、MyBatis、Actuator / Micrometer 等全局配置 |
-| `support/` | 审计上下文、traceId 贯通、幂等键生成（Redis 短时缓存，R2）等横切支撑 |
+| `support/` | 审计上下文、traceId 贯通、幂等键生成（Redis 短时缓存，R2）、统一导出的流式 xlsx 写入件（`XlsxStreamer`，无业务逻辑）等横切支撑 |
 
 ## 约束
 

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.reporting.infra.SubjectBalanceReportMapper">
+
+    <!-- 科目余额表只读 SQL（工单 03，概要设计 §7.7/§9.1）：
+         数据源仅 subject_daily_activity（posting 投影，只含有效凭证）+ subject 只读；
+         末级科目沿 parent_id 向上自连接两级（科目固定三级，不做递归）映射到报表层级科目，
+         一/二级行 = 末级后代之和，父级与三级行不重复计算 -->
+
+    <!-- 报表层级科目别名：一级行取 s1、二级行取 s2、三级行取 s3（末级） -->
+    <sql id="reportSubject">
+        <choose>
+            <when test="level == 1">s1</when>
+            <when test="level == 2">s2</when>
+            <otherwise>s3</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 直接上级展示列：三级行为所属二级（s2）、二级行为所属一级（s1）、一级行无上级 -->
+    <sql id="parentColumns">
+        <choose>
+            <when test="level == 3">s2.code AS parent_code, s2.name AS parent_name,</when>
+            <when test="level == 2">s1.code AS parent_code, s1.name AS parent_name,</when>
+            <otherwise>NULL AS parent_code, NULL AS parent_name,</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 期间分组粒度：月维度 yyyy-MM、日维度 yyyy-MM-dd（日/月同一来源，月 = 该月每日之和） -->
+    <sql id="periodExpression">
+        <choose>
+            <when test="'MONTH'.equals(dimension)">to_char(a.accounting_date, 'YYYY-MM')</when>
+            <otherwise>to_char(a.accounting_date, 'YYYY-MM-DD')</otherwise>
+        </choose>
+    </sql>
+
+    <sql id="subjectJoin">
+        FROM subject_daily_activity a
+        JOIN subject s3 ON s3.id = a.subject_id
+        LEFT JOIN subject s2 ON s2.id = s3.parent_id
+        LEFT JOIN subject s1 ON s1.id = s2.parent_id
+    </sql>
+
+    <sql id="filters">
+        <if test="currency != null and currency != ''">AND a.currency = #{currency}</if>
+        <if test="subjectCode != null and subjectCode != ''">
+            AND <include refid="reportSubject"/>.code LIKE CONCAT(CAST(#{subjectCode} AS varchar), '%')
+        </if>
+    </sql>
+
+    <!-- 期间内发生额聚合：科目 × 币种 × 期间（§7.7 net_change = debit − credit 由服务层计算）；
+         语句超时 60s（分页与导出共用，§10.3 导出语句设超时口径与工单 06 一致） -->
+    <select id="selectActivity" resultType="com.fmp.accounting.reporting.infra.SubjectActivityAggregateRow" timeout="60">
+        SELECT <include refid="reportSubject"/>.id     AS subject_id,
+               <include refid="reportSubject"/>.code   AS subject_code,
+               <include refid="reportSubject"/>.name   AS subject_name,
+               <include refid="reportSubject"/>.level  AS subject_level,
+               s1.code AS root_code,
+               s1.name AS root_name,
+               <include refid="parentColumns"/>
+               a.currency,
+               <include refid="periodExpression"/> AS period,
+               SUM(a.debit_amount)  AS debit_amount,
+               SUM(a.credit_amount) AS credit_amount
+        <include refid="subjectJoin"/>
+        WHERE a.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+        <include refid="filters"/>
+        GROUP BY <include refid="reportSubject"/>.id, <include refid="reportSubject"/>.code,
+                 <include refid="reportSubject"/>.name, <include refid="reportSubject"/>.level,
+                 s1.id, s1.code, s1.name, s2.id, s2.code, s2.name,
+                 a.currency, <include refid="periodExpression"/>
+        ORDER BY <include refid="reportSubject"/>.code, period
+    </select>
+
+    <!-- 期初累计净额：期间开始日之前全部 debit − credit 之和（晚到历史数据自然反映）；语句超时 60s -->
+    <select id="selectOpening" resultType="com.fmp.accounting.reporting.infra.SubjectOpeningNetRow" timeout="60">
+        SELECT <include refid="reportSubject"/>.id     AS subject_id,
+               <include refid="reportSubject"/>.code   AS subject_code,
+               <include refid="reportSubject"/>.name   AS subject_name,
+               <include refid="reportSubject"/>.level  AS subject_level,
+               s1.code AS root_code,
+               s1.name AS root_name,
+               <include refid="parentColumns"/>
+               a.currency,
+               SUM(a.debit_amount - a.credit_amount) AS opening_net
+        <include refid="subjectJoin"/>
+        WHERE a.accounting_date &lt; #{beforeDate}
+        <include refid="filters"/>
+        GROUP BY <include refid="reportSubject"/>.id, <include refid="reportSubject"/>.code,
+                 <include refid="reportSubject"/>.name, <include refid="reportSubject"/>.level,
+                 s1.id, s1.code, s1.name, s2.id, s2.code, s2.name,
+                 a.currency
+        ORDER BY <include refid="reportSubject"/>.code
+    </select>
+
+</mapper>

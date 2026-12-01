@@ -423,7 +423,7 @@ class AccountingBatchIT extends AbstractPostingIT {
 
         var params = new com.fmp.accounting.accounting.domain.BatchParams(
                 eventRel, sourceRel, REVERSAL_EVENT_ID,
-                LocalDate.of(2099, 12, 1), LocalDate.of(2099, 12, 31), true);
+                LocalDate.of(2099, 12, 1), LocalDate.of(2099, 12, 31), true, null);
 
         // attempt.batch_id FK：先建真实批次（不 tick，worker 不参与），20 线程直接并发处理同一目标
         long batchId = batchService.create(createRequest(sourceRel, eventRel,

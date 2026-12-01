@@ -27,8 +27,12 @@ const AccountingPage = lazy(() => import('@/modules/accounting/pages/AccountingP
 const ManualVoucherEntryPage = lazy(() => import('@/modules/accounting/pages/ManualVoucherEntryPage'));
 const VoucherListPage = lazy(() => import('@/modules/accounting/pages/VoucherListPage'));
 const EventAccountingPage = lazy(() => import('@/modules/accounting/pages/EventAccountingPage'));
-const ReportsPage = lazy(() => import('@/modules/reports/pages/ReportsPage'));
-const JobsPage = lazy(() => import('@/modules/jobs/pages/JobsPage'));
+const SubjectBalancePage = lazy(() => import('@/modules/reports/pages/SubjectBalancePage'));
+const SubjectLedgerPage = lazy(() => import('@/modules/reports/pages/SubjectLedgerPage'));
+const ReconciliationPage = lazy(() => import('@/modules/reports/pages/ReconciliationPage'));
+const PeriodClosePage = lazy(() => import('@/modules/reports/pages/PeriodClosePage'));
+const ScheduledJobsPage = lazy(() => import('@/modules/jobs/pages/ScheduledJobsPage'));
+const BatchRunsPage = lazy(() => import('@/modules/jobs/pages/BatchRunsPage'));
 
 function LazyOutlet() {
   return (
@@ -77,8 +81,16 @@ export const router = createBrowserRouter([
           { path: 'accounting/manual-vouchers', element: <ManualVoucherEntryPage /> },
           { path: 'accounting/vouchers', element: <VoucherListPage /> },
           { path: 'accounting/event-accounting', element: <EventAccountingPage /> },
-          { path: 'reports', element: <ReportsPage /> },
-          { path: 'jobs', element: <JobsPage /> },
+          // /reports 概览占位页由科目余额表取代（tracer），旧路径重定向
+          { path: 'reports', element: <Navigate to="/reports/subject-balances" replace /> },
+          { path: 'reports/subject-balances', element: <SubjectBalancePage /> },
+          { path: 'reports/subject-ledger', element: <SubjectLedgerPage /> },
+          { path: 'reports/reconciliation', element: <ReconciliationPage /> },
+          { path: 'reports/period-close', element: <PeriodClosePage /> },
+          // 任务中心两页（P5-10）：/jobs 重定向到计划任务页
+          { path: 'jobs', element: <Navigate to="/jobs/scheduled-jobs" replace /> },
+          { path: 'jobs/scheduled-jobs', element: <ScheduledJobsPage /> },
+          { path: 'jobs/batches', element: <BatchRunsPage /> },
         ],
       },
       { path: '*', element: <Navigate to="/" replace /> },

@@ -66,7 +66,7 @@ class JobFrameworkIT {
         }
 
         @Override
-        public void prepare(long batchId, String params) {
+        public void prepare(com.fmp.accounting.shared.batch.BatchContext context, String params) {
             prepareCount.incrementAndGet();
         }
 

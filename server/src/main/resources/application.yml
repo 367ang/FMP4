@@ -1,6 +1,10 @@
 spring:
   application:
     name: fmp-accounting-server
+  # P5-06 统一导出：StreamingResponseBody 异步请求超时对齐反向代理 120s（§10.3 导出端点）
+  mvc:
+    async:
+      request-timeout: 120000
   # P3-11：调度线程池 ≥ 2——worker 运行循环与租约心跳需并行（心跳在批次处理期间续租）
   task:
     scheduling:
@@ -61,7 +65,7 @@ iam:
     clients:
       demo-client: ${UPSTREAM_DEMO_SECRET:demo-secret-key-do-not-log}
     client-interfaces:
-      demo-client: ${UPSTREAM_DEMO_INTERFACES:PAY_ORDER}
+      demo-client: ${UPSTREAM_DEMO_INTERFACES:PAY_ORDER,PAY_ORDER_CANCEL}
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
@@ -95,6 +99,11 @@ logging:
 
 # ===== P1-08 自有配置命名空间（与他人字段不冲突） =====
 fmp:
+  # P5-06 统一导出：单次导出行数上限（超出 422；测试经 @DynamicPropertySource 调低覆盖）
+  export:
+    max-rows: 100000
+    # keyset 分批大小（测试调小覆盖跨批迭代）
+    batch-size: 2000
   # P3-11 job 运行时开关（IT 用 @DynamicPropertySource 控制；生产默认开）
   job:
     worker:

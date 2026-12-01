@@ -10,6 +10,10 @@ import { defineConfig, devices } from '@playwright/test';
  * <p>ATS 旅程依赖后端（{@code E2E_API_BASE_URL}，默认 127.0.0.1:8080）：不可达时
  * 各 spec beforeAll 显式 skip（退出 0，skipped 合法）。完整运行需 compose 栈
  * （docker compose -f deploy/docker/docker-compose.yml up）。
+ *
+ * <p>{@code workers: 1} 串行执行各 spec：避免并发旅程在同归期创建批次互相改变
+ * 整批统计（批次级断言以串行顺序为准），环境夹具（ensureEnvironment）也因此
+ * 无并发竞争。
  */
 
 // 浏览器通道：默认 'chrome'（本地复用系统 Chrome，避免下载 chromium 网络阻塞）；
@@ -22,6 +26,8 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
   expect: { timeout: 10_000 },
+  // 串行执行：并发旅程同归期批次可能互相改变整批统计，ATS 旅程按 spec 顺序逐个跑
+  workers: 1,
   retries: 0,
   reporter: [['list']],
   use: {

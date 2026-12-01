@@ -31,6 +31,8 @@
         <!-- P4-01：事件来源模式二受限 SQL 静态校验解析器（单条 SELECT/表白名单/函数白名单，概要设计 §5.4） -->
         <jsqlparser.version>4.9</jsqlparser.version>
         <logstash-logback.version>8.1</logstash-logback.version>
+        <!-- P5-02 统一导出：Apache POI 当前稳定 5.x（父 POM 不管理，需显式指定） -->
+        <poi.version>5.4.1</poi.version>
         <!-- P3 遗留项依赖审计处置：Boot BOM 滞后于 2026 年 CVE 修复线，按 Spring Boot 官方
              BOM 属性覆盖机制收敛 OWASP/OSS Index CVSS≥9 真命中（tomcat 安全约束绕过 ×6、
              netty SNI clientAuth/OCSP 绕过 ×2；均取分支最新 patch）。framework 6.2.20 与
@@ -108,6 +110,12 @@
             <groupId>com.github.jsqlparser</groupId>
             <artifactId>jsqlparser</artifactId>
             <version>${jsqlparser.version}</version>
+        </dependency>
+        <!-- P5-02 统一导出：SXSSF 流式 xlsx 写入件（shared/support），版本自管（Spring Boot 父 POM 不管理 POI） -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

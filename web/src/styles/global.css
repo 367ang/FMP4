@@ -111,3 +111,8 @@ body {
 .ant-table-thead > tr > th {
   font-size: 12px;
 }
+
+/* 业财对账差异行高亮（工单 12）：含阻断差异的行浅红背景（提示项 AMOUNT_RULE_UNSUPPORTED 不高亮） */
+.fmp4-diff-row > td {
+  background: color-mix(in srgb, var(--danger) 6%, transparent) !important;
+}

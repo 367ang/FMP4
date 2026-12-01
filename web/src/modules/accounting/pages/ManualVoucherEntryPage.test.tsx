@@ -141,6 +141,24 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     expect(document.getElementById('lines_0_DIRECTION')).toBeNull();
   });
 
+  it('凭证表下拉按编码搜索：输入防抖后携带 code 参数走服务端筛选（US-23）', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText('手工凭证录入')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('combobox')[0]);
+    await visibleDropdown();
+    await user.type(screen.getAllByRole('combobox')[0], 'PAY');
+
+    // 防抖后重查：携带 code=PAY 的服务端查询（非仅前端过滤）
+    await vi.waitFor(() => {
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/api/v1/voucher-templates',
+        expect.objectContaining({ query: expect.objectContaining({ code: 'PAY' }) }),
+      );
+    });
+  });
+
   it('借贷不平预检拦截：差额精确展示、保存被阻止不发请求', async () => {
     const user = userEvent.setup();
     renderPage();

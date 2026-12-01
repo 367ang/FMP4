@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fmp.accounting.reporting.infra.ReconciliationReportMapper">
+
+    <!-- 业财对账只读 SQL（工单 12，ADR-0008 / 概要设计 §9.2）：
+         锚点 = 事件来源视图内的目标记录（accounting_date 范围内，状态全部包含——
+         NEW/GENERATED_ERROR/REV_GENERATED 同样出行，§9.2-4 不以差异 0 伪装闭环）；
+         视图名与金额/币种列名来自冻结快照并经服务层标识符校验（红线 9：不做外部输入拼接）；
+         手工凭证（MANUAL，无目标记录）独立查询归「财务自录」来源域行。
+         语句超时 60s（与报表 SQL 一致） -->
+
+    <!-- 锚点行公共 WHERE：日期范围（含首尾）+ 可选 bizNo/batchId（target_record，经 tr 别名）/状态/币种；
+     默认全包含（NEW/GENERATED_ERROR/REV_GENERATED 同样出行，§9.2-4 不以差异 0 伪装闭环）；
+     视图 v_tgt_* 不暴露 batch_id，batch_id 过滤经 JOIN target_record tr 实现 -->
+    <sql id="anchorWhere">
+        <where>
+            v.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+            <if test="bizNo != null and bizNo != ''">AND v.biz_no = #{bizNo}</if>
+            <if test="batchId != null">AND tr.batch_id = #{batchId}</if>
+            <if test="status != null and status != ''">AND v.accounting_status = #{status}</if>
+            <if test="currency != null and currency != ''">AND v.currency = #{currency}</if>
+        </where>
+    </sql>
+
+    <select id="selectAnchors"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationAnchorRow" timeout="60">
+        SELECT v.target_id        AS target_record_id,
+               v.biz_no           AS biz_no,
+               v.accounting_date  AS accounting_date,
+               v.accounting_status AS accounting_status,
+               v.reversal_status  AS reversal_status,
+               v.remark           AS remark,
+               v.${amountColumn}  AS amount,
+               v.currency          AS currency,
+               tr.source_line_id   AS source_line_id
+        FROM ${view} v
+        JOIN target_record tr ON tr.id = v.target_id
+        <include refid="anchorWhere"/>
+        ORDER BY v.accounting_date DESC, v.target_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAnchors" resultType="long" timeout="60">
+        SELECT count(*)
+        FROM ${view} v
+        JOIN target_record tr ON tr.id = v.target_id
+        <include refid="anchorWhere"/>
+    </select>
+
+    <!-- 目标层逻辑视图清单（红线 9 白名单，与 rule/mapper/rule/TargetViewWhitelistMapper.xml 同款只读 SQL：
+         pg_views 动态读取 public schema 下 v_tgt_ 前缀视图；LIKE 中 \_ 为字面转义避免通配误命中） -->
+    <select id="selectTargetViews" resultType="java.lang.String">
+        SELECT viewname
+        FROM pg_views
+        WHERE schemaname = 'public'
+          AND viewname LIKE 'v\_tgt\_%'
+        ORDER BY viewname
+    </select>
+
+    <!-- 锚点行关联凭证：正向按 target_record_id 直连；数据驱动冲销凭证经
+         reversal_of_voucher_id 归集（冲销凭证自身 target_record_id 指向取消记录 B，
+         但对账以正向记录为锚点，红冲互链检查需一并取回） -->
+    <select id="selectVouchers"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationVoucherRow" timeout="60">
+        SELECT v.id                     AS voucher_id,
+               v.voucher_no             AS voucher_no,
+               v.accounting_date        AS accounting_date,
+               v.source_type            AS source_type,
+               v.entry_kind             AS entry_kind,
+               v.reversal_of_voucher_id AS reversal_of_voucher_id,
+               v.effective_status       AS effective_status,
+               v.review_status          AS review_status,
+               v.created_by             AS created_by,
+               v.rule_release_id        AS rule_release_id,
+               v.target_record_id       AS target_record_id
+        FROM voucher v
+        WHERE v.target_record_id IN
+              <foreach collection="targetRecordIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+           OR v.reversal_of_voucher_id IN (
+               SELECT o.id FROM voucher o
+               WHERE o.target_record_id IN
+                     <foreach collection="targetRecordIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+                 AND o.entry_kind = 'NORMAL'
+           )
+        ORDER BY v.id
+    </select>
+
+    <!-- 手工凭证行（财务自录来源域）：范围内 MANUAL 正向凭证——
+         PENDING+INACTIVE（未复核）与 APPROVED+EFFECTIVE（已复核）均出行（复核状态列展示），
+         未复核凭证不得进入有效合计（红线 2：只对 EFFECTIVE 行做指标与平衡检查） -->
+    <select id="selectManualVouchers"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationVoucherRow" timeout="60">
+        SELECT v.id              AS voucher_id,
+               v.voucher_no      AS voucher_no,
+               v.accounting_date AS accounting_date,
+               v.source_type     AS source_type,
+               v.entry_kind      AS entry_kind,
+               v.reversal_of_voucher_id AS reversal_of_voucher_id,
+               v.effective_status AS effective_status,
+               v.review_status  AS review_status,
+               v.created_by     AS created_by,
+               v.rule_release_id AS rule_release_id
+        FROM voucher v
+        WHERE v.source_type = 'MANUAL'
+          AND v.entry_kind = 'NORMAL'
+          AND v.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+        <if test="currency != null and currency != ''">
+            AND EXISTS (SELECT 1 FROM entry_line e WHERE e.voucher_id = v.id AND e.currency = #{currency})
+        </if>
+        ORDER BY v.accounting_date DESC, v.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countManualVouchers" resultType="long" timeout="60">
+        SELECT count(*)
+        FROM voucher v
+        WHERE v.source_type = 'MANUAL'
+          AND v.entry_kind = 'NORMAL'
+          AND v.accounting_date BETWEEN #{dateFrom} AND #{dateTo}
+        <if test="currency != null and currency != ''">
+            AND EXISTS (SELECT 1 FROM entry_line e WHERE e.voucher_id = v.id AND e.currency = #{currency})
+        </if>
+    </select>
+
+    <!-- 对账分录行：锚点相关凭证的分录（跳 B 逐分录比对与借贷合计/币种结构检查） -->
+    <select id="selectEntryLines"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationEntryLineRow" timeout="60">
+        SELECT e.voucher_id      AS voucher_id,
+               e.line_no         AS line_no,
+               e.target_record_id AS target_record_id,
+               e.direction       AS direction,
+               e.amount          AS amount,
+               e.currency        AS currency,
+               e.rule_release_id AS rule_release_id
+        FROM entry_line e
+        WHERE e.voucher_id IN
+              <foreach collection="voucherIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY e.voucher_id, e.line_no
+    </select>
+
+    <!-- 事件最新冻结快照定位与读取（对账按事件维度；与 accounting 同口径，红线 4） -->
+    <select id="selectLatestReleaseId" resultType="java.lang.Long">
+        SELECT release_id
+        FROM rule_release
+        WHERE config_type = 'accounting_event'
+          AND config_id = #{configId}
+        ORDER BY version_no DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectContentJson" resultType="java.lang.String">
+        SELECT content_json::text
+        FROM rule_release
+        WHERE release_id = #{releaseId}
+    </select>
+
+    <select id="selectDependencyJson" resultType="java.lang.String">
+        SELECT dependency_json::text
+        FROM rule_release
+        WHERE release_id = #{releaseId}
+    </select>
+
+    <!-- 跳 A 数据规则版本（工单 13）：目标处理历史 append-only，每目标记录取 created_at 最大一行
+         的 rule_release_id（最近一次处理实际使用的 data_rule 冻结快照，红线 4）；
+         无历史行的记录不出现在结果中（调用方标 NO_SOURCE_HISTORY 提示项） -->
+    <select id="selectLatestHistories"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationHistoryRow" timeout="60">
+        <!-- DISTINCT ON + id 兜底：同一记录并列 created_at 时取行确定（红线 8 确定性） -->
+        SELECT DISTINCT ON (h.target_record_id)
+               h.target_record_id AS target_record_id,
+               h.rule_release_id  AS rule_release_id
+        FROM target_record_history h
+        WHERE h.target_record_id IN
+              <foreach collection="targetRecordIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY h.target_record_id, h.created_at DESC, h.id DESC
+    </select>
+
+    <!-- 来源接口行（工单 13 跳 A 求值输入 + 原单穿透锚点）：line_values 规范化值（键 = 接口字段
+         编码 scope=LINE）与接口编码；ingestion 属主表，reporting 自有只读 SQL -->
+    <select id="selectSourceLines"
+            resultType="com.fmp.accounting.reporting.infra.ReconciliationSourceLineRow" timeout="60">
+        SELECT l.id             AS source_line_id,
+               l.interface_code AS interface_code,
+               l.line_values::text AS line_values
+        FROM interface_line l
+        WHERE l.id IN
+              <foreach collection="sourceLineIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY l.id
+    </select>
+
+</mapper>

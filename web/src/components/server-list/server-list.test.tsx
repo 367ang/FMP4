@@ -1,10 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import dayjs from 'dayjs';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
-import QueryFilterBar from './QueryFilterBar';
+import DayRangePicker from './DayRangePicker';
+import ListToolbar from './ListToolbar';
+import MonthRangePicker from './MonthRangePicker';
+import ServerPagination from './ServerPagination';
+import { currentMonth, currentMonthRange } from './queryParams';
 import { useUrlQueryState } from './useUrlQueryState';
 
 function LocationProbe() {
@@ -12,31 +15,8 @@ function LocationProbe() {
   return <output data-testid="location-search">{loc.search}</output>;
 }
 
-describe('QueryFilterBar 关键交互', () => {
-  it('URL 中的日期跨度 > 31 天时，提交被表单校验拦截且不调用 onSearch', async () => {
-    const user = userEvent.setup();
-    const onSearch = vi.fn();
-    // 直接给组件传入跨度为 60 天的范围（模拟手工输入后绕过 URL 校验的情形）
-    render(
-      <MemoryRouter>
-        <QueryFilterBar
-          dateFrom="2026-01-01"
-          dateTo="2026-03-01"
-          onSearch={onSearch}
-          onReset={() => {}}
-        />
-      </MemoryRouter>,
-    );
-
-    await user.click(screen.getByRole('button', { name: '查 询' }));
-
-    await waitFor(() => {
-      expect(screen.getByText(/日期跨度最多 31 天/)).toBeInTheDocument();
-    });
-    expect(onSearch).not.toHaveBeenCalled();
-  });
-
-  it('URL 同步：查询后 page/dateFrom/dateTo 写入 URL，重置回当月并回到第 1 页', async () => {
+describe('useUrlQueryState 日模式（默认）URL 同步', () => {
+  it('查询后 dateFrom/dateTo 写入 URL；翻页写 page；重置回当月并回到第 1 页', async () => {
     const user = userEvent.setup();
 
     function Demo() {
@@ -46,12 +26,12 @@ describe('QueryFilterBar 关键交互', () => {
       });
       return (
         <>
-          <QueryFilterBar
-            dateFrom={state.dateFrom}
-            dateTo={state.dateTo}
-            onSearch={(c) => setConditions(c)}
-            onReset={reset}
-          />
+          <ListToolbar onSearch={() => setPagination({ page: 1 })} onReset={reset}>
+            <DayRangePicker
+              value={[state.dateFrom, state.dateTo]}
+              onChange={([dateFrom, dateTo]) => setConditions({ dateFrom, dateTo })}
+            />
+          </ListToolbar>
           <button type="button" onClick={() => setPagination({ page: 3 })}>
             翻到第3页
           </button>
@@ -69,17 +49,14 @@ describe('QueryFilterBar 关键交互', () => {
       </MemoryRouter>,
     );
 
-    // 初始：当月
-    expect(screen.getByTestId('location-search').textContent).toBe('');
-
     // 翻到第 3 页：URL 应携带 page=3
     await user.click(screen.getByRole('button', { name: '翻到第3页' }));
     await waitFor(() => {
       expect(screen.getByTestId('location-search').textContent).toContain('page=3');
     });
 
-    // 重置：回到当月、page=1（URL 清空 page）
-    await user.click(screen.getByRole('button', { name: '重 置' }));
+    // 重置：回到当月整月、page=1（URL 清空 page）
+    await user.click(screen.getByRole('button', { name: /重\s*置/ }));
     await waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).toContain('dateFrom=2026-11-01');
@@ -90,58 +67,143 @@ describe('QueryFilterBar 关键交互', () => {
     expect(state.page).toBe(1);
   });
 
-  it('重置恢复默认期间：初始为合法日期时点击重置仍回当月', async () => {
-    // 构造一个 URL 是合法日期的场景，确认重置按钮行为
+  it('URL 日期非法时回退当月', () => {
     function Demo() {
-      const { state, setConditions, reset } = useUrlQueryState({
-        extraKeys: [],
-        today: new Date('2026-11-14'),
-      });
-      return (
-        <>
-          <QueryFilterBar
-            dateFrom={state.dateFrom}
-            dateTo={state.dateTo}
-            onSearch={(c) => setConditions(c)}
-            onReset={reset}
-          />
-          <LocationProbe />
-        </>
-      );
+      const { state } = useUrlQueryState({ extraKeys: [], today: new Date('2026-11-14') });
+      return <output data-testid="state">{JSON.stringify(state)}</output>;
     }
-    const user = userEvent.setup();
     render(
-      <MemoryRouter initialEntries={['/?dateFrom=2026-11-01&dateTo=2026-11-15']}>
+      <MemoryRouter initialEntries={['/?dateFrom=2026-01-01&dateTo=2026-12-31']}>
         <Routes>
           <Route path="/" element={<Demo />} />
         </Routes>
       </MemoryRouter>,
     );
-    // 直接点重置：应回到 2026-11-01 ~ 2026-11-30
-    await user.click(screen.getByRole('button', { name: '重 置' }));
-    await waitFor(() => {
-      const s = screen.getByTestId('location-search').textContent ?? '';
-      expect(s).toContain('dateFrom=2026-11-01');
-      expect(s).toContain('dateTo=2026-11-30');
-    });
+    const state = JSON.parse(screen.getByTestId('state').textContent ?? '{}');
+    expect(state.dateFrom).toBe('2026-11-01');
+    expect(state.dateTo).toBe('2026-11-30');
   });
+});
 
-  it('dayjs 与 RangePicker 默认值正确传入', () => {
+describe('useUrlQueryState 月模式（报表页月维度）', () => {
+  it('默认当月（单月 = 整月口径）', () => {
+    function Demo() {
+      const { state } = useUrlQueryState({ mode: 'month', extraKeys: [], today: new Date('2026-11-14') });
+      return <output data-testid="state">{JSON.stringify(state)}</output>;
+    }
     render(
-      <MemoryRouter>
-        <QueryFilterBar dateFrom="2026-11-01" dateTo="2026-11-30" onSearch={() => {}} onReset={() => {}} />
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<Demo />} />
+        </Routes>
       </MemoryRouter>,
     );
+    const state = JSON.parse(screen.getByTestId('state').textContent ?? '{}');
+    expect(state.monthFrom).toBe('2026-11');
+    expect(state.monthTo).toBe('2026-11');
+  });
+
+  it('URL 月跨度超 12 个月时回退当月', () => {
+    function Demo() {
+      const { state } = useUrlQueryState({ mode: 'month', extraKeys: [], today: new Date('2026-11-14') });
+      return <output data-testid="state">{JSON.stringify(state)}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/?monthFrom=2026-01&monthTo=2027-01']}>
+        <Routes>
+          <Route path="/" element={<Demo />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const state = JSON.parse(screen.getByTestId('state').textContent ?? '{}');
+    expect(state.monthFrom).toBe('2026-11');
+    expect(state.monthTo).toBe('2026-11');
+  });
+
+  it('URL 同步：默认当月喂给 MonthRangePicker，查询写入 URL、选值更新、重置回当月', async () => {
+    const user = userEvent.setup();
+
+    function Demo() {
+      const { state, setConditions, setPagination, reset } = useUrlQueryState({
+        mode: 'month',
+        extraKeys: [],
+        today: new Date('2026-11-14'),
+      });
+      return (
+        <>
+          <ListToolbar onSearch={() => setPagination({ page: 1 })} onReset={reset}>
+            <MonthRangePicker
+              value={[state.monthFrom, state.monthTo]}
+              onChange={([monthFrom, monthTo]) => setConditions({ monthFrom, monthTo })}
+            />
+          </ListToolbar>
+          <LocationProbe />
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<Demo />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // 默认当月喂给选择器
     const inputs = document.querySelectorAll<HTMLInputElement>('.ant-picker-input input');
-    expect(inputs.length).toBeGreaterThanOrEqual(2);
-    expect(inputs[0].value).toBe('2026-11-01');
-    expect(inputs[1].value).toBe('2026-11-30');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].value).toBe(currentMonth(new Date('2026-11-14')));
+    expect(inputs[1].value).toBe(currentMonth(new Date('2026-11-14')));
+
+    // 点查询：默认当月写入 URL
+    await user.click(screen.getByRole('button', { name: /查\s*询/ }));
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('monthFrom=2026-11');
+      expect(search).toContain('monthTo=2026-11');
+    });
+
+    // 面板选 2026-01 ~ 2026-12（12 个连续月，合法）→ URL 更新
+    await user.click(inputs[0]);
+    await user.click(document.querySelector('.ant-picker-month-panel .ant-picker-cell[title="2026-01"]')!);
+    await user.click(document.querySelector('.ant-picker-month-panel .ant-picker-cell[title="2026-12"]')!);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('monthFrom=2026-01');
+      expect(search).toContain('monthTo=2026-12');
+    });
+
+    // 重置：回当月、回到第 1 页
+    await user.click(screen.getByRole('button', { name: /重\s*置/ }));
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('monthFrom=2026-11');
+      expect(search).toContain('monthTo=2026-11');
+      expect(search).not.toContain('page=');
+    });
+  });
+});
+
+describe('ServerPagination', () => {
+  it('渲染页码与总数，翻页回调 page/pageSize', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ServerPagination page={2} pageSize={20} total={45} onChange={onChange} />);
+
+    expect(screen.getByText('共 45 条')).toBeInTheDocument();
+    // 翻到第 3 页
+    const page3 = document.querySelector('.ant-pagination-item-3');
+    expect(page3).not.toBeNull();
+    await user.click(page3!);
+    expect(onChange).toHaveBeenCalledWith(3, 20);
   });
 });
 
 // 防止 dayjs 仅被部分打包器按需引入造成类型问题（保留导出可访问性验证）
 describe('dayjs 依赖', () => {
-  it('可正常构造', () => {
-    expect(dayjs('2026-11-14').isValid()).toBe(true);
+  it('currentMonthRange / currentMonth 可正常构造', () => {
+    expect(currentMonthRange(new Date('2026-11-14T10:00:00'))).toEqual(['2026-11-01', '2026-11-30']);
+    expect(currentMonth(new Date('2026-11-14T10:00:00'))).toBe('2026-11');
   });
 });
