@@ -13,7 +13,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 **双引擎定位**（产品能力域，非后端模块）：数据引擎与会计引擎以**目标表**为界——数据引擎止于目标表（上游接入 → 条件组/数据映射 → 目标层），会计引擎始于目标表（事件来源 → 会计事件 → 会计分类 → 会计规则 → 凭证生成）且止于凭证生成；凭证落库/投影/回滚/红冲/手工/关账归「账务处理」独立域。
 
-**当前仓库状态**：P1 平台骨架、P2 配置基础、P3 数据引擎与 **P4 会计闭环已交付（M1～M4 验收证据齐备，[M4 验收报告](docs/plan/p4-accounting-loop/M4-验收报告.md)）**——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit`/`accounting`/`posting` 八模块已实现，`reporting` 仍为占位（P5 范围）。**P4 交付内容**：事件来源（两模式+安全 8 项）、会计事件（冲销事件三属性）、分类/分录/映射与事件级冻结快照、取消链路（双表双事件）、执行批双路径、凭证/编号/借贷平衡、投影三表、统一冲销（人工+数据驱动同路径）、两类回滚（REVERSAL 联动）、手工凭证（复核+附件确认流）、基础查询、Playwright ATS-1～4、5,000 条基准。任务包与验收见 `docs/plan/p4-accounting-loop/`。占位包与占位目录是刻意的预留约定（模块包用 `package-info.java` 与 README，`mapper/`、`test/` 子目录用 `.gitkeep`），**不要清理它们**；开发到对应模块时以实际文件替换。
+**当前仓库状态**：P1 平台骨架、P2 配置基础、P3 数据引擎、**P4 会计闭环与 P5 报表检查已交付（M1～M4 验收证据齐备，[M4 验收报告](docs/plan/p4-accounting-loop/M4-验收报告.md)；P5 收口证据见 `docs/plan/p5-reports-checks/`）**——构建工程（`server/pom.xml`、`web/package.json`）与 CI 正式流水线（`.github/workflows/ci.yml`，纯 run 实现）就绪；`iam`/`masterdata`/`ingestion`/`rule`/`job`/`audit`/`accounting`/`posting`/`reporting` 九模块已实现。**P4 交付内容**：事件来源（两模式+安全 8 项）、会计事件（冲销事件三属性）、分类/分录/映射与事件级冻结快照、取消链路（双表双事件）、执行批双路径、凭证/编号/借贷平衡、投影三表、统一冲销（人工+数据驱动同路径）、两类回滚（REVERSAL 联动）、手工凭证（复核+附件确认流）、基础查询、5,000 条基准。**P5 交付内容**：报表四页（科目余额表/科目明细账/业财对账/关账检查）+ 统一导出（后端 `.xlsx`）+ 任务中心（计划任务/批次/账务日生成）+ 查询契约收紧 + 规则守卫 + Playwright ATS-1～5（e2e 夹具自足）。任务包与验收见 `docs/plan/p4-accounting-loop/` 与 `docs/plan/p5-reports-checks/`。占位包与占位目录是刻意的预留约定（模块包用 `package-info.java` 与 README，`mapper/`、`test/` 子目录用 `.gitkeep`），**不要清理它们**；开发到对应模块时以实际文件替换。
 
 ## 权威文档与决策顺序
 
@@ -79,21 +79,21 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 | 模块 | 职责 | 不承担 |
 | --- | --- | --- |
-| `shared` | 横切契约：统一错误体、分页约定、全局配置、traceId/幂等支撑 | 任何业务逻辑、任何表所有权 |
+| `shared` | 横切契约：统一错误体、分页约定、全局配置、traceId/幂等支撑、批处理 SPI（`batch/`：`BatchHandler`/`BatchContext`/`BatchLauncher`）与流式导出公共件（`support/`） | 任何业务逻辑、任何表所有权 |
 | `iam` | 登录、会话、基础权限、上游客户端认证 | 二期组织级授权 |
 | `masterdata` | 科目、值集、凭证表及引用约束 | 业务规则执行 |
 | `ingestion` | 接口定义、原始报文、防重、验证、目标层同步 | 凭证生成 |
 | `rule` | 条件、映射、事件、分类、分录规则及发布快照 | 任意脚本执行（无 SpEL/脚本引擎） |
 | `accounting` | 事件选数、规则匹配、借贷校验、执行批业务处理（批次调度与状态机由 job 承载） | ERP 入账；凭证落库归 posting |
 | `posting` | 凭证、手工复核、红冲、回滚、汇总投影、编号 | 上游接口协议；规则匹配 |
-| `reporting` | 凭证、账表、对账、关账检查、导出 | 修改账务事实（模块整体只读） |
-| `job` | 计划、通用批处理执行层（认领、租约、并发限制、重试、统计）、运行日志 | 具体会计算法（只编排应用服务） |
+| `reporting` | 查询与对账模块：科目余额表、科目明细账、业财对账、关账检查及报表导出（全模块只读，读事实表/投影/快照走自己的只读 SQL） | 修改账务事实；凭证查询在 posting、事件账务查询在 accounting |
+| `job` | 计划任务、任务中心 API、通用批处理执行层（认领、租约、并发限制、重试、统计）、`BatchHandlerRegistry`（worker 认领与入口校验共用）、运行日志 | 具体会计算法（只编排应用服务） |
 | `audit` | 操作日志（追加式）、附件、原始数据清理留痕 | 业务状态判断 |
 
 - 调用方向：配置与主数据被数据引擎和会计引擎引用；会计执行调用凭证投影；报表只读事实和投影。**禁止报表反向修改会计模块、禁止跨模块直接更新他方表**——每张表有唯一属主模块。
 - 业务模块内分层：`api/`（端点）→ `service/`（用例编排）→ `domain/`（模型与算法）→ `infra/`（Mapper 等实现细节）；`shared` 只有 `api/`、`config/`、`support/`。
 - 单一模块专用的类型不得放入 shared；出现第二个使用方之前留在所属模块内。
-- 批次分层：`job` 拥有通用执行层 `batch_job`/`batch_item`（认领、租约、并发、重试、统计、批次状态机）；业务模块拥有业务扩展表与逐条处理历史（如 `accounting` 的 `accounting_batch`/`accounting_attempt`）。业务模块不直接读写 `batch_job`/`batch_item`，经 `shared` 批处理 SPI 交互。
+- 批次分层：`job` 拥有通用执行层 `batch_job`/`batch_item`（认领、租约、并发、重试、统计、批次状态机）；业务模块拥有业务扩展表与逐条处理历史（如 `accounting` 的 `accounting_batch`/`accounting_attempt`、`reporting` 的 `close_check_run`/`close_check_item`）。业务模块不直接读写 `batch_job`/`batch_item`，经 `shared` 批处理 SPI（`BatchHandler`/`BatchContext`/`BatchLauncher`）交互；`BatchHandler` 含 `prepare` 快照、`selectItemKeys`、`processItem` 与 `validateParams`（默认空，计划任务/建批入口按 jobType 校验参数）。
 
 ### 账务正确性红线（违反即 S1 缺陷）
 
@@ -140,7 +140,7 @@ cd web && pnpm lint && pnpm typecheck && pnpm test        # ESLint / 类型检�
 cd web && pnpm audit                                      # 前端依赖漏洞扫描；后端 OWASP 与 CI job 见 README「依赖安全审计」
 ```
 
-`pnpm e2e` 已承载 ATS-1～ATS-4 用户旅程（环境探活门：后端不可达时显式 skip 退出 0；完整运行需 compose 栈或本地 PG/Redis/Kafka/MinIO）；ATS-5 与导出/报表旅程随 P5 补齐；CI 另跑 `pnpm build`。其余脚本见 `web/package.json`。
+`pnpm e2e` 已承载 ATS-1～ATS-4 用户旅程与 AT-5 报表旅程（`at5-reports.spec.ts`：余额表勾稽 → 穿透明细账与分录 → 业财对账 → 关账检查列表与详情抽屉；环境探活门：后端不可达时显式 skip 退出 0；完整运行需本地 PG/Redis/Kafka/MinIO 或 compose 栈，夹具自足可重复）；CI 另跑 `pnpm build`。其余脚本见 `web/package.json`。
 
 测试要求（DoD 摘要）：
 
