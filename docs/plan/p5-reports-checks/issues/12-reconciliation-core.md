@@ -14,3 +14,5 @@
 - [x] 页面：筛选、差异类型列（提示项中性灰）、业务值/锚点值/账务值/净额、状态列；组件测试
 
 **交付记录**：差异类型 `TARGET_VOUCHER_MISMATCH`/`MISSING_VOUCHER`/`DUPLICATE_VOUCHER`/`REVERSAL_LINK_MISSING`/`CURRENCY_MISMATCH`/`UNBALANCED` + 提示项 `AMOUNT_RULE_UNSUPPORTED`；契约 `diffTypes` 为 `{type, advisory}` 对象数组（advisory 后端单源，前端颜色按其渲染）；合并分页 = 两路全量取行 → 稳定排序合并 → diffType 过滤（分页前）→ 统一截取；筛选含 `batchId`/`status`（仅锚点行，手工行状态域不同——Swagger 写明）；视图经 `pg_views` 动态白名单 + 正则双校验（reporting 自建只读副本）；快照常量非法 422 `REPORT_SNAPSHOT_INVALID`；状态文案后端 label 优先、StatusTag 兜底。已登记：UNBALANCED 无法直插构造（数据库 DEFERRED 触发器兜底），IT 覆盖平衡分支 + 契约层类型出口；eventId 缺省走服务层 400（优于 Spring 缺参 500，契约标 required）；锚点范围取事件最新快照（baseView 变更后历史锚点口径随最新快照漂移，只读报表固有口径，README 注明）；附带横切修复 `MethodArgumentTypeMismatchException` → 400 统一错误体（shared 14 行，全仓既有端点同受益，leader 已确认归属）。留给 13：跳 A 业务值列（本包 null 占位）、双向穿透、导出、同期红冲对、差额列与 §9.2 补跳 A 段。
+
+**收口结论（工单 15）**：前端对账状态文案双轨（后端 `accountingStatusLabel` 优先、`StatusTag` 字典兜底，筛选 `STATUS_OPTIONS` 与字典并存）→ **(b) 二期候选**（文案单源化属重构，advisory 颜色已由后端单源，无双源风险）；UNBALANCED 无法直插构造、eventId 缺省服务层 400、锚点范围随最新快照漂移 → 维持已登记口径。

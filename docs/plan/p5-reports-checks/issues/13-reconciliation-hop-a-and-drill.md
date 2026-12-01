@@ -14,3 +14,5 @@
 - [x] IT：跳 A 一致/不一致/无历史/MAPPING/同期红冲对（同月有、跨月无）/导出行集 = 在线 JSON/超限 422
 
 **交付记录**：跳 A 期望 = `line_values[source_field_code] × symbol` 对**目标列值**比对（与跳 B 的分录金额比对分开，差异类型独立）；「最近一次处理历史」按 `created_at` 最大行（含 CORRECTION——更正后按新版本求值，ADR-0008 口径；`DISTINCT ON` + id 兜底保证并列时间戳确定性）。导出与列表共用 `REPORT_RESULT_TOO_LARGE` 行数预检（不引入第二个 422 码）。实现者中断后的前端收尾（穿透端点改 target-records 详情、摘要面板默认展开）与评审收口由 leader 完成。已登记：净额/账务值含红冲负值（承工单 12 净发生额口径）；抽屉态不进 URL（穿透链参数在页面层 URL，抽屉为本地 state）；跳 A 缺来源行/非法值与规则不支持共用提示项 `AMOUNT_RULE_UNSUPPORTED`（advisory 同质）；`DIFF_TYPE_EXPORT_LABELS` 等前后端双份文案、两个 ObjectMapper、`prettyJson` 重复等判断题留待收口工单 15。
+
+**收口结论（工单 15）**：`DIFF_TYPE_EXPORT_LABELS` 等前后端双份文案、reporting 内多个 ObjectMapper 实例 → **(b) 二期候选**（文案单源化与 JSON 读模型收敛属重构，均无行为差异，冻结期不动）；交付记录提及的 `prettyJson` 标识符在当前代码中不存在（全仓 grep 无命中），实际重复点为 ObjectMapper 实例与文案映射，已在结论中如实更正。
