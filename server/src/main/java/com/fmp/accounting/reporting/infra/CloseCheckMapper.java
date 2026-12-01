@@ -73,15 +73,24 @@ public interface CloseCheckMapper {
     /** 按运行取逐项结果（六行）。 */
     List<CloseCheckItemRow> selectItemsByRunId(@Param("runId") long runId);
 
+    /** 按运行与检查类型取单个逐项行（执行器 CAS 前读取状态与 row_version，红线 5）。 */
+    Optional<CloseCheckItemRow> selectItem(@Param("runId") long runId, @Param("checkType") String checkType);
+
     /** 按运行取逐类计数（六行）。 */
     List<CloseCheckSummaryRow> selectSummariesByRunId(@Param("runId") long runId);
 
-    /** 逐项状态 CAS（红线 5）：置执行中 / 置终态，仅允许从 RUNNING 迁出。 */
+    /**
+     * 逐项状态 CAS（红线 5）：前置状态 + row_version 条件更新，影响行数 0 即停止
+     * （调用方不得继续写后续状态）；置终态时写入命中摘要。
+     *
+     * @return 影响行数（0 = 前置状态或版本失配）
+     */
     int casItemStatus(@Param("runId") long runId,
                       @Param("checkType") String checkType,
                       @Param("fromStatus") String fromStatus,
                       @Param("toStatus") String toStatus,
-                      @Param("resultMessage") String resultMessage);
+                      @Param("resultMessage") String resultMessage,
+                      @Param("expectedRowVersion") long expectedRowVersion);
 
     /** 未完成逐项键（selectItemKeys：重跑只补未完成类——PENDING/RUNNING 的 check_type）。 */
     List<String> selectUnfinishedItemKeys(@Param("runId") long runId);

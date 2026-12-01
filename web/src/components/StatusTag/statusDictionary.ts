@@ -65,7 +65,8 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   // —— 关账检查（close_check_run.status，P5-14）：检查结论语义，非批次执行状态（批次态复用上方）——
   CHECK_PASSED: { label: '检查通过', color: 'success' },
   HAS_EXCEPTIONS: { label: '存在异常', color: 'error' },
-  // —— 关账检查逐项状态（close_check_item.status，P5-14）：阻断异常红、提示项在页面按 advisory 计数渲染中性灰 ——
-  'check:PASSED': { label: '通过', color: 'success' },
-  'check:EXCEPTION': { label: '异常', color: 'error' },
+  // —— 关账检查逐项状态（close_check_item.status，P5-14，平键照批次明细态风格）：
+  //     阻断异常红、提示项在页面按 advisory 计数渲染中性灰 ——
+  PASSED: { label: '通过', color: 'success' },
+  EXCEPTION: { label: '异常', color: 'error' },
 };

@@ -41,13 +41,13 @@ function checkTypeLabel(type: string): string {
 /** 逐项状态渲染：EXCEPTION 红；PASSED 且命中提示项灰（提示项不计入异常、不阻断通过） */
 function ItemStatusCell({ item }: { item: PeriodCloseCheckItem }) {
   if (item.status === 'EXCEPTION') {
-    return <StatusTag status="check:EXCEPTION" />;
+    return <StatusTag status="EXCEPTION" />;
   }
   if (item.status === 'PASSED' && (item.advisory ?? 0) > 0) {
     return <Tag>提示 {item.advisory}</Tag>;
   }
   if (item.status === 'PASSED') {
-    return <StatusTag status="check:PASSED" />;
+    return <StatusTag status="PASSED" />;
   }
   return <StatusTag status={item.status ?? ''} />;
 }

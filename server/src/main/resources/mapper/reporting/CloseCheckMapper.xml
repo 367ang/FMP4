@@ -100,6 +100,13 @@
         ORDER BY id
     </select>
 
+    <select id="selectItem" resultType="com.fmp.accounting.reporting.infra.CloseCheckItemRow">
+        SELECT <include refid="itemColumns"/>
+        FROM close_check_item
+        WHERE run_id = #{runId}
+          AND check_type = #{checkType}
+    </select>
+
     <select id="selectSummariesByRunId" resultType="com.fmp.accounting.reporting.infra.CloseCheckSummaryRow">
         SELECT run_id, check_type, total, passed, exception, advisory
         FROM close_check_summary
@@ -107,7 +114,8 @@
         ORDER BY id
     </select>
 
-    <!-- 逐项状态 CAS（红线 5）：置 RUNNING 或置终态（resultMessage 为 null 时不覆写摘要） -->
+    <!-- 逐项状态 CAS（红线 5）：前置状态 + row_version 条件更新，影响行数 0 即停止；
+         resultMessage 为 null 时不覆写摘要 -->
     <update id="casItemStatus">
         UPDATE close_check_item
         SET status = #{toStatus},
@@ -117,6 +125,7 @@
         WHERE run_id = #{runId}
           AND check_type = #{checkType}
           AND status = #{fromStatus}
+          AND row_version = #{expectedRowVersion}
     </update>
 
     <select id="selectUnfinishedItemKeys" resultType="java.lang.String">
@@ -163,7 +172,7 @@
     <!-- 快照统计（prepare 一次写入 content_json）：
          凭证数/手工凭证数按 accounting_month 归期；目标记录数按 accounting_date 归期；
          接口行数按 received_at 归期（ADR-0007：按接收月而非业务月） -->
-    <select id="selectPeriodStats" resultType="com.fmp.accounting.reporting.infra.CloseCheckStatsRow">
+    <select id="selectPeriodStats" resultType="com.fmp.accounting.reporting.infra.CloseCheckStatsRow" timeout="60">
         SELECT (SELECT count(*) FROM voucher
                     WHERE accounting_month = #{month})                                AS voucher_count,
                (SELECT count(*) FROM voucher
@@ -176,13 +185,13 @@
     </select>
 
     <!-- UNREVIEWED_VOUCHERS：候选 = 期间内手工凭证 -->
-    <select id="countManualVouchers" resultType="long">
+    <select id="countManualVouchers" resultType="long" timeout="60">
         SELECT count(*)
         FROM voucher
         WHERE accounting_month = #{month} AND source_type = 'MANUAL'
     </select>
 
-    <select id="countUnreviewedVouchers" resultType="long">
+    <select id="countUnreviewedVouchers" resultType="long" timeout="60">
         SELECT count(*)
         FROM voucher
         WHERE accounting_month = #{month}
@@ -206,7 +215,7 @@
 
     <!-- UNBALANCED_VOUCHERS：候选 = 期间内非回滚凭证 × 币种组合；
          数据库触发器兜底下正常不出现，出现即 S1（检查保留，工单 14） -->
-    <select id="countVoucherCurrencyPairs" resultType="long">
+    <select id="countVoucherCurrencyPairs" resultType="long" timeout="60">
         SELECT count(*)
         FROM (SELECT DISTINCT v.id, l.currency
               FROM voucher v
@@ -215,7 +224,7 @@
                 AND v.effective_status &lt;&gt; 'ROLLED_BACK') pairs
     </select>
 
-    <select id="countUnbalancedVouchers" resultType="long">
+    <select id="countUnbalancedVouchers" resultType="long" timeout="60">
         SELECT count(*)
         FROM (SELECT v.id, l.currency,
                      COALESCE(SUM(CASE WHEN l.direction = 'DEBIT' THEN l.amount END), 0)  AS debit_sum,
@@ -251,13 +260,13 @@
 
     <!-- ROLLBACK_PROJECTION_MISMATCH：候选 = 期间内已回滚凭证；
          命中 = 投影台账无 REVERSE 反向冲减行（投影反向冲减未完成，投影中仍有该凭证净额） -->
-    <select id="countRolledBackVouchers" resultType="long">
+    <select id="countRolledBackVouchers" resultType="long" timeout="60">
         SELECT count(*)
         FROM voucher
         WHERE accounting_month = #{month} AND effective_status = 'ROLLED_BACK'
     </select>
 
-    <select id="countRollbackProjectionMismatch" resultType="long">
+    <select id="countRollbackProjectionMismatch" resultType="long" timeout="60">
         SELECT count(*)
         FROM voucher v
         WHERE v.accounting_month = #{month}
@@ -284,13 +293,13 @@
     </select>
 
     <!-- 目标记录类候选：accounting_date 落在该月（GENERATED_ERROR_RECORDS 与 UNGENERATED_RECORDS 共用候选域） -->
-    <select id="countTargetRecordsInPeriod" resultType="long">
+    <select id="countTargetRecordsInPeriod" resultType="long" timeout="60">
         SELECT count(*)
         FROM target_record
         WHERE accounting_date BETWEEN #{dateFrom} AND #{dateTo}
     </select>
 
-    <select id="countGeneratedErrorRecords" resultType="long">
+    <select id="countGeneratedErrorRecords" resultType="long" timeout="60">
         SELECT count(*)
         FROM target_record
         WHERE accounting_date BETWEEN #{dateFrom} AND #{dateTo}
@@ -311,7 +320,7 @@
         LIMIT #{limit}
     </select>
 
-    <select id="countUngeneratedRecords" resultType="long">
+    <select id="countUngeneratedRecords" resultType="long" timeout="60">
         SELECT count(*)
         FROM target_record
         WHERE accounting_date BETWEEN #{dateFrom} AND #{dateTo}
@@ -333,14 +342,14 @@
     </select>
 
     <!-- 接口行候选：received_at 落在该月（ADR-0007 归期口径，照 job 模块 created_at 范围过滤写法） -->
-    <select id="countInterfaceLinesInPeriod" resultType="long">
+    <select id="countInterfaceLinesInPeriod" resultType="long" timeout="60">
         SELECT count(*)
         FROM interface_line
         WHERE received_at &gt;= #{dateFrom}::date
           AND received_at &lt; (#{dateTo}::date + INTERVAL '1 day')
     </select>
 
-    <select id="countInterfaceFailedLines" resultType="long">
+    <select id="countInterfaceFailedLines" resultType="long" timeout="60">
         SELECT count(*)
         FROM interface_line
         WHERE received_at &gt;= #{dateFrom}::date

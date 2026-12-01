@@ -71,7 +71,8 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         jdbc.update("DELETE FROM close_check_run");
         jdbc.update("DELETE FROM batch_item WHERE batch_id IN (SELECT id FROM batch_job WHERE job_type = 'CLOSE_CHECK')");
         jdbc.update("DELETE FROM job_run WHERE batch_id IN (SELECT id FROM batch_job WHERE job_type = 'CLOSE_CHECK')");
-        jdbc.update("DELETE FROM job_permit");
+        // 并发许可按 batch 维度过滤：只清本夹具批次，不误删其它测试持有的许可行
+        jdbc.update("DELETE FROM job_permit WHERE batch_id IN (SELECT id FROM batch_job WHERE job_type = 'CLOSE_CHECK')");
         jdbc.update("DELETE FROM batch_job WHERE job_type = 'CLOSE_CHECK'");
         // 目标记录与接口行链（先删引用方：target_record → interface_line → interface_header → ingest_request）；
         // 'PT-%' 为 posting 基类夹具产生的 NEW 目标记录（accounting_date 落 2099-01，残留即污染期间候选计数）
@@ -303,7 +304,8 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         assertThat(closeCheckService.getById(runId).status()).isEqualTo("HAS_EXCEPTIONS");
 
         // 第二次检查：worker 认领前注入单类技术失败——逐项行在 prepare 才由 ON CONFLICT 沿用创建，
-        // 故此处预插六行（UNBALANCED_VOUCHERS 的批次项键为非法类型键）：类型解析失败 = 该类技术失败
+        // 故此处预插六行（UNBALANCED_VOUCHERS 的批次项键为非法类型键）：类型解析在检查事务内抛出，
+        // 事务回滚（逐项行保持未完成），运行 FAILED 标记由 handler 以独立新事务写入（真实失败路径）
         long runId2 = closeCheckService.create(createRequest(PERIOD_JAN, "close-check-fail-2nd")).id();
         assertThat(runId2).isNotEqualTo(runId);
         jdbc.update("""
@@ -320,12 +322,16 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         awaitBatchTerminal(batchId2);
 
         PeriodCloseCheckDetailResponse failedRun = closeCheckService.getById(runId2);
-        // 其余五类完成；失败类保持未完成；运行标 FAILED（重跑前）
+        // 其余五类完成；失败类保持未完成（检查事务回滚）；运行标 FAILED（重跑前）
         assertThat(failedRun.status()).isEqualTo("FAILED");
         var items = closeCheckService.getItems(runId2);
         assertThat(items).filteredOn(i -> !i.checkType().equals("UNBALANCED_VOUCHERS"))
                 .allSatisfy(i -> assertThat(i.status()).isIn("PASSED", "EXCEPTION"));
         assertThat(itemOf(runId2, "UNBALANCED_VOUCHERS").status()).isEqualTo("PENDING");
+        // 失败原因随批次项 result_message 留痕
+        assertThat(jdbc.queryForObject(
+                "SELECT result_message FROM batch_item WHERE batch_id = ? AND status = 'FAILED'",
+                String.class, batchId2)).contains("NOT_A_TYPE");
         // 批次终态 FAILED（存在失败明细）
         assertThat(jdbc.queryForObject(
                 "SELECT status FROM batch_job WHERE id = (SELECT batch_id FROM close_check_run WHERE id = ?)",
