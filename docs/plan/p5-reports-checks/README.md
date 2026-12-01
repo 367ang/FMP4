@@ -2,7 +2,7 @@
 
 ## 交付总结（工单 15 收口，2026-12-01）
 
-- **工单 01～15 全部 done**，集成分支 `feat/p5-reports-checks`（基线 `8daf142`），各工单验收清单与交付记录见 [issues/](issues/)，判断题逐条落在各工单交付记录末尾「收口结论」。
+- **工单 01～15 全部 done**，集成分支 `feat/p5-reports-checks` 收口提交 `3c6fb70`，各工单验收清单与交付记录见 [issues/](issues/)，判断题逐条落在各工单交付记录末尾「收口结论」。
 - **门禁结果（收口全量复跑）**：`mvn verify` Tests run 430 / Failures 0 / Errors 0 / **Skipped 243**（Testcontainers 门禁用例本机无 Docker 跳过，本地 PG 直连 IT 全量执行）；`pnpm lint && pnpm typecheck && pnpm test` 全绿；干净库 `pnpm e2e` **12 passed**（ATS-1～4 + home + 新增 AT-5 报表旅程）。无 S1/S2。
 - **AT-5 报表旅程**：`web/e2e/at5-reports.spec.ts`——余额表勾稽 → 科目穿透到明细账 → 分录抽屉 → 凭证抽屉 → 业财对账行渲染 → 关账检查列表与详情抽屉；夹具自足，关账检查经真实 API 发起并等批次终态。
 - **需求覆盖**：BR-E1～E5、BR-D5、BR-A5、N5 均有实现与测试证据（概要设计 §14 矩阵与实施计划 §5.1 任务级追踪已更新）；N9 原始报文清理顺延二期（§1.5/§7.8/§13.4、BRD 第十章、实施计划已标注）。
