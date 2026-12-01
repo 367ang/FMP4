@@ -20,6 +20,7 @@ import ListToolbar from '@/components/server-list/ListToolbar';
 import MonthRangePicker from '@/components/server-list/MonthRangePicker';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { useUrlQueryState } from '@/components/server-list/useUrlQueryState';
+import { useSession } from '@/app/session/session-context';
 import PeriodCloseDetailDrawer from '../components/PeriodCloseDetailDrawer';
 
 /**
@@ -73,6 +74,8 @@ function PeriodClosePage() {
   const [actionError, setActionError] = useState<ReturnType<typeof toApiError> | null>(null);
   const queryClient = useQueryClient();
   const [messageApi, messageContextHolder] = message.useMessage();
+  // 发起人 = 当前登录用户（会话上下文；RequireAuth 保证页面内已登录）
+  const { user } = useSession();
 
   const listQuery = useQuery({
     queryKey: ['periodCloseChecks', state.monthFrom, state.monthTo, runStatus, state.page, state.pageSize],
@@ -96,7 +99,7 @@ function PeriodClosePage() {
   // 发起检查（异步批次，202 + {id, batchId}）；requestId 幂等由后端承载（重复提交返回原运行）
   const createMutation = useMutation({
     mutationFn: (period: string) =>
-      createPeriodCloseCheck({ period, createdBy: 'fin-user' }),
+      createPeriodCloseCheck({ period, createdBy: user?.username ?? 'unknown' }),
     onSuccess: (resp) => {
       messageApi.success(`检查已发起（运行 #${resp.id ?? ''}），开始轮询批次状态`, 3);
       setPolledBatchId(resp.batchId != null ? String(resp.batchId) : null);

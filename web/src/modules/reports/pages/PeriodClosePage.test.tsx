@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SessionContext } from '@/app/session/session-context';
+import type { SessionContextValue } from '@/app/session/session-context';
 import { httpClient } from '@/api/client';
 import PeriodClosePage from './PeriodClosePage';
 
@@ -105,14 +107,22 @@ function LocationProbe() {
 
 function renderPage(initialEntry = '/reports/period-close') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const session = {
+    user: { id: 1, username: 'fin-lead-01', displayName: '财务负责人', roles: ['ROLE_ADMIN'] },
+    ready: true,
+    authenticated: true,
+    hasRole: () => true,
+  } as unknown as SessionContextValue;
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route path="/reports/period-close" element={<PeriodClosePage />} />
-        </Routes>
-        <LocationProbe />
-      </MemoryRouter>
+      <SessionContext.Provider value={session}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route path="/reports/period-close" element={<PeriodClosePage />} />
+          </Routes>
+          <LocationProbe />
+        </MemoryRouter>
+      </SessionContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -176,7 +186,8 @@ describe('PeriodClosePage', () => {
     await waitFor(() => expect(mockedPost).toHaveBeenCalledTimes(1));
     const postOptions = mockedPost.mock.calls[0][1] as { body: { period: string; createdBy: string } };
     expect(postOptions.body.period).toMatch(/^\d{4}-\d{2}$/);
-    expect(postOptions.body.createdBy).toBe('fin-user');
+    // 发起人取当前会话用户名
+    expect(postOptions.body.createdBy).toBe('fin-lead-01');
 
     // 202 + batchId → BatchStatusPoller 轮询（批次 #201）→ 终态刷新列表
     // （批次 mock 直接终态：轮询完成即列表重拉；Poller 在终态后卸载，不断言其残留文案）
