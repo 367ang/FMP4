@@ -948,6 +948,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/period-close-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 关账检查历史运行列表
+         * @description 期间范围（periodFrom/periodTo，yyyy-MM）+ 状态筛选 + 服务端分页：两端均缺省时默认当月（照任务中心当月口径）；只给一端与另一端同月；跨度最多 1 个自然月（≤31 天口径的自然月映射），超宽 400（REPORT_RANGE_TOO_WIDE）、颠倒 400（REPORT_RANGE_REVERSED）；按发起时间倒序。
+         */
+        get: operations["list"];
+        put?: never;
+        /**
+         * 发起关账检查
+         * @description 对指定自然月发起六类检查（异步批次，202 + {id, batchId}）：经 shared BatchLauncher 创建批次、同事务写检查运行行（batch_id 1:1），执行由 job worker 认领，六类检查逐类一个批次项（每类一个事务，失败隔离、重跑只补未完成类）。requestId 幂等：重复提交原样返回已有运行（202，不新建、不产生重复快照）；同一期间允许多次检查（不传 requestId 或传新 requestId，每次产生新运行与新快照）。period 非法返回 400（REPORT_PERIOD_INVALID）。批次状态经 GET /api/v1/batch-jobs/{batchId} 轮询；完成后 GET /{id} 看检查结果（CHECK_PASSED / HAS_EXCEPTIONS）。
+         */
+        post: operations["create_4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mappings": {
         parameters: {
             query?: never;
@@ -965,7 +989,7 @@ export interface paths {
          * 创建映射定义
          * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。
          */
-        post: operations["create_4"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1033,7 +1057,7 @@ export interface paths {
          * 创建接口
          * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；code 全局唯一，冲突返回 409。
          */
-        post: operations["create_5"];
+        post: operations["create_6"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1221,7 +1245,7 @@ export interface paths {
          * 创建条件组
          * @description logic 缺省 AND（AND/OR）；status 缺省 DRAFT（DRAFT/FROZEN/DISABLED）；code 全局唯一，冲突返回 409。
          */
-        post: operations["create_6"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1269,7 +1293,7 @@ export interface paths {
          * 创建事件来源
          * @description 一律 DRAFT；绑定身份（sourceMode/targetType/baseView）一经创建不可变；模式二保存前执行受限 SQL 静态校验与 EXPLAIN（安全框架 8 项）；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。
          */
-        post: operations["create_7"];
+        post: operations["create_8"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1373,7 +1397,7 @@ export interface paths {
          * 创建数据规则
          * @description status 缺省 DRAFT（DRAFT/FROZEN/DISABLED，FROZEN 语义为已发布）；绑定接口与目标类型为绑定身份，创建后不可变；code 全局唯一冲突返回 409；绑定接口不存在返回 404、筛选门控条件组不存在返回 422。
          */
-        post: operations["create_8"];
+        post: operations["create_9"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1501,7 +1525,7 @@ export interface paths {
          * 创建批次
          * @description 只创建 PENDING 批次并返回 202（执行由 worker 认领）；jobType 未注册 BatchHandler 返回 400（避免无人认领的积压批次）；params 经对应 handler 业务校验，非法返回 400（工单 11）。
          */
-        post: operations["create_9"];
+        post: operations["create_10"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1609,7 +1633,7 @@ export interface paths {
          * 创建回滚批次
          * @description 错误回滚（GENERATED_ERROR→NEW）/ 财务回滚（GENERATED→ROLLED_BACK 逻辑失效）均为命令参数显式二选一；异步批次执行（202 + batchId），requestId 幂等（重复返回原批次）；逐条前置状态不匹配记跳过并说明原因；REVERSAL 冲销凭证回滚联动恢复原单。
          */
-        post: operations["create_10"];
+        post: operations["create_11"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1633,7 +1657,7 @@ export interface paths {
          * 创建会计事件
          * @description 一律 DRAFT；事件与来源一对一（同一来源仅一个事件）；绑定身份一经创建不可变；字段映射须存在于来源视图列；冲销事件须提供正向事件引用与关联键映射；code 全局唯一冲突 409；requestId 幂等重放返回首次结果。
          */
-        post: operations["create_11"];
+        post: operations["create_12"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1777,7 +1801,7 @@ export interface paths {
          * 创建会计分类
          * @description 事件须存在且非冲销事件（冲销事件不配置分类/分录规则，后端约束）；子事件须属于该事件；绑定身份一经创建不可变；code 全局唯一冲突 409；requestId 幂等。
          */
-        post: operations["create_12"];
+        post: operations["create_13"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1965,7 +1989,7 @@ export interface paths {
          * 创建执行批
          * @description 异步创建账务生成批次（202 + batchId）：requestId 幂等（重复返回原批次）；批次固定 release_id（红线 4），执行由 job worker 认领，逐条独立事务失败隔离。批次状态/统计经 GET /api/v1/batch-jobs/{id} 轮询。
          */
-        post: operations["create_13"];
+        post: operations["create_14"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2221,7 +2245,7 @@ export interface paths {
         };
         /**
          * 业财对账导出
-         * @description 与分页查询同一查询服务、同一筛选条件（去掉分页）的流式 xlsx 导出：行集在内存合并后先校验行数上限（超过 fmp.export.max-rows 返回 422 统一错误体 REPORT_EXPORT_TOO_LARGE），列与页面一致（业务值/锚点值/账务值/差额四列，方向/状态/差异类型输出中文文案、提示项标注「（提示项）」后缀），Content-Disposition 文件名「业财对账_<from>_<to>.xlsx」。
+         * @description 与分页查询同一查询服务、同一筛选条件（去掉分页）的流式 xlsx 导出：行集在内存合并后先校验行数上限（超过 fmp.export.max-rows 返回 422 统一错误体 REPORT_RESULT_TOO_LARGE，与列表分页同一预检），列与页面一致（业务值/锚点值/账务值/差额四列，方向/状态/差异类型输出中文文案、提示项标注「（提示项）」后缀），Content-Disposition 文件名「业财对账_<from>_<to>.xlsx」。
          */
         get: operations["exportReconciliation"];
         put?: never;
@@ -2243,7 +2267,47 @@ export interface paths {
          * 查询配置线全部发布快照
          * @description 按 configType/configId 返回全部快照（version_no 倒序），首项为最新冻结快照（当前生效版本）。
          */
-        get: operations["list"];
+        get: operations["list_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/period-close-checks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 关账检查运行详情
+         * @description 运行全量 + 不可变检查快照摘要（期间边界与检查输入计数，写入后不可变）+ 六类计数（total/passed/exception/advisory——提示项命中计入 advisory、不计入异常、不阻断通过）。批次状态/统计经 GET /api/v1/batch-jobs/{batchId} 组合（前端组合，batch_job 唯一来源）。运行不存在 404（统一错误体）。
+         */
+        get: operations["detail_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/period-close-checks/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 关账检查逐项结果
+         * @description 六类检查逐项（按检查类型声明序）：check_type/status（PENDING/RUNNING/PASSED/EXCEPTION）/计数/result_message 命中摘要。阻断异常命中 EXCEPTION（红色渲染），提示项命中仍 PASSED（中性灰渲染，advisory 计数 > 0）。运行不存在 404。
+         */
+        get: operations["items"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2503,7 +2567,7 @@ export interface paths {
          * 批次逐条明细分页
          * @description P4 规格「逐条失败原因在批次查询中可见」：按批次分页返回逐条明细（itemKey/status/resultMessage/createdAt/updatedAt，排序 updated_at 倒序、再按 id，不读全量明细）；可选 status 过滤（PENDING/SUCCEEDED/FAILED/SKIPPED，非法值 400）；批次不存在返回 404。分页 page 从 1 起、pageSize 上限 200。
          */
-        get: operations["items"];
+        get: operations["items_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2595,7 +2659,7 @@ export interface paths {
          * 记录详情
          * @description 目标记录 + 处理历史（accounting_attempt）+ 原单穿透至接口行（E取消：B → 取消接口行）。
          */
-        get: operations["detail_1"];
+        get: operations["detail_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5509,6 +5573,44 @@ export interface components {
              */
             createdAt?: string;
         };
+        /** @description 关账检查创建命令（异步，202 + batchId） */
+        PeriodCloseCheckCreateRequest: {
+            /**
+             * @description 检查期间（yyyy-MM 自然月）
+             * @example 2099-01
+             */
+            period: string;
+            /**
+             * @description 幂等键（可选；重复提交返回原运行）
+             * @example close-check-209901-001
+             */
+            requestId?: string;
+            /**
+             * @description 发起人
+             * @example fin-lead-01
+             */
+            createdBy: string;
+        };
+        /** @description 关账检查创建响应（异步） */
+        PeriodCloseCheckCreatedResponse: {
+            /**
+             * Format: int64
+             * @description 检查运行 ID
+             * @example 101
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 批次 ID（轮询批次状态用）
+             * @example 201
+             */
+            batchId?: number;
+            /**
+             * @description 运行状态：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED
+             * @example PENDING
+             */
+            status?: string;
+        };
         /** @description 映射定义创建命令 */
         MappingDefCreateRequest: {
             /**
@@ -7814,6 +7916,248 @@ export interface components {
             createdBy?: string | null;
             /** @description 手工凭证复核状态：PENDING/APPROVED/REJECTED（非手工凭证为 null） */
             reviewStatus?: string | null;
+        };
+        /** @description 通用分页响应 */
+        PageResponsePeriodCloseCheckRow: {
+            /**
+             * Format: int64
+             * @description 总条数
+             * @example 57
+             */
+            total?: number;
+            /**
+             * Format: int32
+             * @description 当前页码
+             * @example 1
+             */
+            page?: number;
+            /**
+             * Format: int32
+             * @description 每页条数
+             * @example 20
+             */
+            pageSize?: number;
+            /** @description 当前页数据列表 */
+            list?: components["schemas"]["PeriodCloseCheckRow"][];
+        };
+        /** @description 关账检查历史运行行 */
+        PeriodCloseCheckRow: {
+            /**
+             * Format: int64
+             * @description 运行 ID
+             * @example 101
+             */
+            id?: number;
+            /**
+             * @description 检查期间 yyyy-MM
+             * @example 2099-01
+             */
+            period?: string;
+            /** @description 幂等键（未传为空） */
+            requestId?: string | null;
+            /**
+             * Format: int64
+             * @description 批次 ID（批次状态经 /batch-jobs/{batchId} 组合）
+             * @example 201
+             */
+            batchId?: number;
+            /**
+             * @description 运行状态：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED
+             * @example HAS_EXCEPTIONS
+             */
+            status?: string;
+            /**
+             * Format: date-time
+             * @description 开始时间
+             */
+            startedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 完成时间
+             */
+            finishedAt?: string | null;
+            /**
+             * @description 发起人
+             * @example fin-lead-01
+             */
+            createdBy?: string;
+            /**
+             * Format: date-time
+             * @description 发起时间
+             */
+            createdAt?: string;
+        };
+        /** @description 关账检查运行详情 */
+        PeriodCloseCheckDetailResponse: {
+            /**
+             * Format: int64
+             * @description 运行 ID
+             * @example 101
+             */
+            id?: number;
+            /**
+             * @description 检查期间 yyyy-MM
+             * @example 2099-01
+             */
+            period?: string;
+            /** @description 幂等键（未传为空） */
+            requestId?: string | null;
+            /**
+             * Format: int64
+             * @description 批次 ID（批次状态经 /batch-jobs/{batchId} 轮询）
+             * @example 201
+             */
+            batchId?: number;
+            /**
+             * @description 运行状态：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED（提示项命中不影响通过；FAILED = 存在执行失败的检查类，重跑补做）
+             * @example HAS_EXCEPTIONS
+             */
+            status?: string;
+            /**
+             * Format: date-time
+             * @description 开始时间
+             */
+            startedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 完成时间
+             */
+            finishedAt?: string | null;
+            /**
+             * @description 发起人
+             * @example fin-lead-01
+             */
+            createdBy?: string;
+            /**
+             * Format: date-time
+             * @description 发起时间
+             */
+            createdAt?: string;
+            /** @description 检查快照摘要（prepare 前为空；写入后不可变） */
+            snapshot?: components["schemas"]["PeriodCloseCheckSnapshotResponse"];
+            /** @description 六类计数（检查完成前为计数 0 占位） */
+            summaries?: components["schemas"]["PeriodCloseCheckSummaryResponse"][];
+        };
+        /** @description 关账检查快照摘要（不可变） */
+        PeriodCloseCheckSnapshotResponse: {
+            /**
+             * @description 检查期间 yyyy-MM
+             * @example 2099-01
+             */
+            period?: string;
+            /**
+             * @description 期间首日
+             * @example 2099-01-01
+             */
+            periodStart?: string;
+            /**
+             * @description 期间末日
+             * @example 2099-01-31
+             */
+            periodEnd?: string;
+            /**
+             * Format: int64
+             * @description 期间内凭证数（按会计月归期）
+             * @example 30
+             */
+            voucherCount?: number;
+            /**
+             * Format: int64
+             * @description 期间内手工凭证数
+             * @example 2
+             */
+            manualVoucherCount?: number;
+            /**
+             * Format: int64
+             * @description 期间内目标记录数（按会计日期归期）
+             * @example 25
+             */
+            targetRecordCount?: number;
+            /**
+             * Format: int64
+             * @description 期间内接口行数（按接收月归期）
+             * @example 40
+             */
+            interfaceLineCount?: number;
+        };
+        /** @description 关账检查逐类计数 */
+        PeriodCloseCheckSummaryResponse: {
+            /**
+             * @description 检查类型
+             * @example UNREVIEWED_VOUCHERS
+             */
+            checkType?: string;
+            /**
+             * Format: int64
+             * @description 本类扫描的候选对象数
+             * @example 12
+             */
+            total?: number;
+            /**
+             * Format: int64
+             * @description 通过（无异常无提示）对象数
+             * @example 11
+             */
+            passed?: number;
+            /**
+             * Format: int64
+             * @description 命中阻断异常数
+             * @example 1
+             */
+            exception?: number;
+            /**
+             * Format: int64
+             * @description 提示项命中数（不计入异常、不阻断通过）
+             * @example 0
+             */
+            advisory?: number;
+        };
+        /** @description 关账检查逐项结果 */
+        PeriodCloseCheckItemResponse: {
+            /**
+             * @description 检查类型
+             * @example UNREVIEWED_VOUCHERS
+             */
+            checkType?: string;
+            /**
+             * @description 批次项键（= check_type）
+             * @example UNREVIEWED_VOUCHERS
+             */
+            itemKey?: string;
+            /**
+             * @description 逐项状态：PENDING/RUNNING/PASSED/EXCEPTION
+             * @example EXCEPTION
+             */
+            status?: string;
+            /**
+             * @description 命中摘要或提示项说明（阻断异常红色、提示项中性灰渲染）
+             * @example 命中未复核手工凭证：#12 MAN-209901-000001（手工凭证）；…（异常清单仅列前 5 条）
+             */
+            resultMessage?: string | null;
+            /**
+             * Format: int64
+             * @description 本类扫描的候选对象数
+             * @example 12
+             */
+            total?: number;
+            /**
+             * Format: int64
+             * @description 通过（无异常无提示）对象数
+             * @example 11
+             */
+            passed?: number;
+            /**
+             * Format: int64
+             * @description 命中阻断异常数
+             * @example 1
+             */
+            exception?: number;
+            /**
+             * Format: int64
+             * @description 提示项命中数（提示项命中时 status 仍为 PASSED）
+             * @example 0
+             */
+            advisory?: number;
         };
         /** @description 通用分页响应 */
         PageResponseMappingDefResponse: {
@@ -13946,6 +14290,137 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description 检查期间起 yyyy-MM（缺省当月）
+                 * @example 2099-01
+                 */
+                periodFrom?: string;
+                /**
+                 * @description 检查期间止 yyyy-MM（缺省当月）
+                 * @example 2099-01
+                 */
+                periodTo?: string;
+                /** @description 运行状态过滤（可选）：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED */
+                status?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponsePeriodCloseCheckRow"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodCloseCheckCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseCheckCreatedResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     page_5: {
         parameters: {
             query?: {
@@ -14023,7 +14498,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -14350,7 +14825,7 @@ export interface operations {
             };
         };
     };
-    create_5: {
+    create_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -15057,7 +15532,7 @@ export interface operations {
             };
         };
     };
-    create_6: {
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -15322,7 +15797,7 @@ export interface operations {
             };
         };
     };
-    create_7: {
+    create_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -15717,7 +16192,7 @@ export interface operations {
             };
         };
     };
-    create_8: {
+    create_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -16216,7 +16691,7 @@ export interface operations {
             };
         };
     };
-    create_9: {
+    create_10: {
         parameters: {
             query?: never;
             header?: never;
@@ -16580,7 +17055,7 @@ export interface operations {
             };
         };
     };
-    create_10: {
+    create_11: {
         parameters: {
             query?: never;
             header?: never;
@@ -16717,7 +17192,7 @@ export interface operations {
             };
         };
     };
-    create_11: {
+    create_12: {
         parameters: {
             query?: never;
             header?: never;
@@ -17235,7 +17710,7 @@ export interface operations {
             };
         };
     };
-    create_12: {
+    create_13: {
         parameters: {
             query?: never;
             header?: never;
@@ -17949,7 +18424,7 @@ export interface operations {
             };
         };
     };
-    create_13: {
+    create_14: {
         parameters: {
             query?: never;
             header?: never;
@@ -18953,7 +19428,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query: {
                 /**
@@ -18980,6 +19455,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseResponse"][];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    detail_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseCheckDetailResponse"];
+                };
+            };
+            /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 资源不存在（统一错误体 code/message/details/traceId） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 版本或状态冲突（统一错误体 code/message/details/traceId） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 服务内部错误（统一错误体 code/message/details/traceId） */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseCheckItemResponse"][];
                 };
             };
             /** @description 请求参数校验失败（统一错误体 code/message/details/traceId） */
@@ -19855,7 +20446,7 @@ export interface operations {
             };
         };
     };
-    items: {
+    items_1: {
         parameters: {
             query?: {
                 status?: string;
@@ -20160,7 +20751,7 @@ export interface operations {
             };
         };
     };
-    detail_1: {
+    detail_2: {
         parameters: {
             query?: never;
             header?: never;
