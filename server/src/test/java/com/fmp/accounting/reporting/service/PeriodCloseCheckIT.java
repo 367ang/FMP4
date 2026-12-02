@@ -74,9 +74,17 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         // 并发许可按 batch 维度过滤：只清本夹具批次，不误删其它测试持有的许可行
         jdbc.update("DELETE FROM job_permit WHERE batch_id IN (SELECT id FROM batch_job WHERE job_type = 'CLOSE_CHECK')");
         jdbc.update("DELETE FROM batch_job WHERE job_type = 'CLOSE_CHECK'");
-        // 目标记录与接口行链（先删引用方：target_record → interface_line → interface_header → ingest_request）；
-        // 'PT-%' 为 posting 基类夹具产生的 NEW 目标记录（accounting_date 落 2099-01，残留即污染期间候选计数）
-        jdbc.update("DELETE FROM target_record WHERE biz_no LIKE 'CC-%' OR biz_no LIKE 'PT-%'");
+        // 目标记录与接口行链（先删引用方：target_record → interface_line → interface_header → ingest_request）。
+        // 按会计日期清理测试期间（2098-12 / 2099-01）的目标记录：关账检查候选口径即 accounting_date + 状态，
+        // 同库前置测试残留的 ORD-* 记录同样落在该期间，只按 biz_no 前缀（CC-/PT-）清理会漏掉并污染期间计数。
+        String periodTargets = "accounting_date BETWEEN DATE '2098-12-01' AND DATE '2099-01-31'";
+        jdbc.update("DELETE FROM target_record_history WHERE target_record_id IN "
+                + "(SELECT id FROM target_record WHERE " + periodTargets + ")");
+        jdbc.update("DELETE FROM tgt_pay_order WHERE target_id IN "
+                + "(SELECT id FROM target_record WHERE " + periodTargets + ")");
+        jdbc.update("DELETE FROM tgt_pay_order_cancel WHERE target_id IN "
+                + "(SELECT id FROM target_record WHERE " + periodTargets + ")");
+        jdbc.update("DELETE FROM target_record WHERE " + periodTargets);
         jdbc.update("DELETE FROM interface_line WHERE interface_code = 'PAY_ORDER' "
                 + "AND source_record_key LIKE 'CC|PAY_ORDER|%'");
         jdbc.update("DELETE FROM interface_header WHERE source_system = 'it-close-check'");
