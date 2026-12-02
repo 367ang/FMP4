@@ -74,17 +74,12 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         // 并发许可按 batch 维度过滤：只清本夹具批次，不误删其它测试持有的许可行
         jdbc.update("DELETE FROM job_permit WHERE batch_id IN (SELECT id FROM batch_job WHERE job_type = 'CLOSE_CHECK')");
         jdbc.update("DELETE FROM batch_job WHERE job_type = 'CLOSE_CHECK'");
-        // 目标记录与接口行链（先删引用方：target_record → interface_line → interface_header → ingest_request）。
-        // 按会计日期清理测试期间（2098-12 / 2099-01）的目标记录：关账检查候选口径即 accounting_date + 状态，
-        // 同库前置测试残留的 ORD-* 记录同样落在该期间，只按 biz_no 前缀（CC-/PT-）清理会漏掉并污染期间计数。
-        String periodTargets = "accounting_date BETWEEN DATE '2098-12-01' AND DATE '2099-01-31'";
-        jdbc.update("DELETE FROM target_record_history WHERE target_record_id IN "
-                + "(SELECT id FROM target_record WHERE " + periodTargets + ")");
-        jdbc.update("DELETE FROM tgt_pay_order WHERE target_id IN "
-                + "(SELECT id FROM target_record WHERE " + periodTargets + ")");
-        jdbc.update("DELETE FROM tgt_pay_order_cancel WHERE target_id IN "
-                + "(SELECT id FROM target_record WHERE " + periodTargets + ")");
-        jdbc.update("DELETE FROM target_record WHERE " + periodTargets);
+        // 目标记录与接口行链（先删引用方：target_record → interface_line → interface_header → ingest_request）；
+        // 'PT-%' 为 posting 基类夹具产生的 NEW 目标记录（accounting_date 落 2099-01，残留即污染期间候选计数）。
+        // 只清本夹具前缀：同库其它测试（如对账 IT 的 ORD-*）的残留不在清理范围——那类残留由断言口径
+        // 以「运行前实测值 + 本次增量」相对化吸收（见 countTargetRecordsInPeriod / countNewTargetRecordsInPeriod），
+        // 避免扩大清理范围误删其它测试仍在使用的数据。
+        jdbc.update("DELETE FROM target_record WHERE biz_no LIKE 'CC-%' OR biz_no LIKE 'PT-%'");
         jdbc.update("DELETE FROM interface_line WHERE interface_code = 'PAY_ORDER' "
                 + "AND source_record_key LIKE 'CC|PAY_ORDER|%'");
         jdbc.update("DELETE FROM interface_header WHERE source_system = 'it-close-check'");
@@ -95,6 +90,9 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
 
     @Test
     void 干净期间_六类全PASSED_运行CHECK_PASSED_快照落库() {
+        // 期间候选计数按「运行前实测值 + 本次增量」断言：同库其它测试类残留（如对账 IT 的 ORD-* NEW
+        // 记录，accounting_date 同样落在 2099-01）不属本夹具清理范围，绝对计数会随执行顺序漂移。
+        long targetRecordsBefore = countTargetRecordsInPeriod();
         long voucherId = postingService.post(systemDraft(JAN_DATE)).voucherId();
         projectionService.apply(voucherId, Map.of("AMT", "100.00"));
 
@@ -106,11 +104,11 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         assertThat(detail.snapshot().period()).isEqualTo(PERIOD_JAN);
         assertThat(detail.snapshot().periodStart()).isEqualTo("2099-01-01");
         assertThat(detail.snapshot().periodEnd()).isEqualTo("2099-01-31");
-        // 快照输入摘要：期间内 1 张凭证、0 张手工凭证；系统分录夹具自带的 1 条 NEW 目标记录
+        // 快照输入摘要：期间内 1 张凭证、0 张手工凭证；系统分录夹具新增的 1 条 NEW 目标记录
         // （分录来源完整性要求）即 UNGENERATED_RECORDS 提示项的输入；接口行 0 条
         assertThat(detail.snapshot().voucherCount()).isEqualTo(1);
         assertThat(detail.snapshot().manualVoucherCount()).isZero();
-        assertThat(detail.snapshot().targetRecordCount()).isEqualTo(1);
+        assertThat(detail.snapshot().targetRecordCount()).isEqualTo(targetRecordsBefore + 1);
         assertThat(detail.snapshot().interfaceLineCount()).isZero();
         assertThat(detail.summaries()).hasSize(6);
         assertThat(detail.summaries()).allSatisfy(s -> assertThat(s.exception()).isZero());
@@ -233,7 +231,9 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
 
     @Test
     void 未生成记录为提示项_命中不阻断通过() {
-        // 月末未生成允许次日补：NEW 目标记录命中提示项，计入 advisory、不计入异常
+        // 月末未生成允许次日补：NEW 目标记录命中提示项，计入 advisory、不计入异常。
+        // 同库其它测试类的 NEW 残留同样落在 2099-01，故以「运行前实测值 + 本次增量」断言。
+        long newRecordsBefore = countNewTargetRecordsInPeriod();
         seedTargetRecord("NEW", JAN_DATE, null);
 
         long runId = createAndRun(PERIOD_JAN, null);
@@ -243,15 +243,15 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         assertThat(detail.status()).isEqualTo("CHECK_PASSED");
         var item = itemOf(runId, "UNGENERATED_RECORDS");
         assertThat(item.status()).isEqualTo("PASSED");
-        assertThat(item.advisory()).isEqualTo(1);
+        assertThat(item.advisory()).isEqualTo(newRecordsBefore + 1);
         assertThat(item.exception()).isZero();
         assertThat(item.resultMessage()).contains("提示").contains("不阻断");
         // summary 同步 advisory 计数、exception 为 0
         var summary = detail.summaries().stream()
                 .filter(s -> s.checkType().equals("UNGENERATED_RECORDS")).findFirst().orElseThrow();
-        assertThat(summary.advisory()).isEqualTo(1);
+        assertThat(summary.advisory()).isEqualTo(newRecordsBefore + 1);
         assertThat(summary.exception()).isZero();
-        assertThat(summary.total()).isEqualTo(1);
+        assertThat(summary.total()).isEqualTo(newRecordsBefore + 1);
         assertThat(summary.passed()).isZero();
     }
 
@@ -400,6 +400,23 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
     }
 
     // ------------------------------------------------------------- 夹具
+
+    /** 期间内目标记录数（与关账检查候选口径一致：accounting_date 落在 2099-01）。 */
+    private long countTargetRecordsInPeriod() {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM target_record "
+                        + "WHERE accounting_date BETWEEN DATE '2099-01-01' AND DATE '2099-01-31'",
+                Long.class);
+    }
+
+    /** 期间内 NEW 目标记录数（UNGENERATED_RECORDS 提示项的候选口径）。 */
+    private long countNewTargetRecordsInPeriod() {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM target_record "
+                        + "WHERE accounting_date BETWEEN DATE '2099-01-01' AND DATE '2099-01-31' "
+                        + "AND accounting_status = 'NEW'",
+                Long.class);
+    }
 
     /** 发起检查并同步驱动 worker 到终态，返回运行 ID。 */
     private long createAndRun(String period, String requestId) {
