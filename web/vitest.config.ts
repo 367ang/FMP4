@@ -2,6 +2,9 @@ import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+// CI runner 默认 UTC，本地开发为 Asia/Shanghai；任务中心时间断言按带 +08:00 的夹具展期，
+// 固定时区以保证 CI 与本地同口径（forks worker 继承该环境变量，Date 初始化前即生效）。
+process.env.TZ = 'Asia/Shanghai';
 
 export default defineConfig({
   plugins: [react()],
