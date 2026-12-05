@@ -171,8 +171,21 @@ test.describe('AT-5 报表旅程', () => {
     await ledgerRow.getByRole('button', { name: '分录明细 ' + SUBJECT_DR }).click();
     const entriesDrawer = page.locator('.ant-drawer').filter({ hasText: '分录明细' });
     await expect(entriesDrawer).toBeVisible();
-    // 抽屉列有效分录：黄金样本凭证号行 + 点击凭证号穿透到凭证明细
+    // 抽屉列有效分录：黄金样本凭证号行 + 点击凭证号穿透到凭证明细。
+    // 共享 dev 库累积多批数据时，黄金样本可能不在第 1 页——先按分页查找。
     const entryRow = entriesDrawer.locator('tbody tr').filter({ hasText: voucherNo });
+    const nextPageButton = entriesDrawer.locator('.ant-pagination-next button');
+    const activePage = entriesDrawer.locator('.ant-pagination-item-active');
+    // 等第 1 页数据加载完成（底栏「共 N 条」出现）后再查，避免加载中误翻页
+    await expect(entriesDrawer.locator('.fmp4-table-total')).toContainText('共');
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if ((await entryRow.count()) > 0) break;
+      if (await nextPageButton.isDisabled()) break;
+      const before = await activePage.innerText();
+      await nextPageButton.click();
+      await expect(activePage).not.toHaveText(before);
+      await page.waitForTimeout(300);
+    }
     await expect(entryRow).toBeVisible();
     await entryRow.getByRole('button', { name: '穿透到凭证 ' + voucherNo }).click();
     const voucherDrawer = page.locator('.ant-drawer').filter({ hasText: '凭证明细 · ' + voucherNo });
@@ -190,6 +203,10 @@ test.describe('AT-5 报表旅程', () => {
     // antd 5 下拉选项的 DOM role 非.option（快照呈现为 generic），按选项类名 + 文本定位
     await page.locator('.ant-select-item-option').filter({ hasText: POSITIVE_EVENT_CODE }).first().click();
     await expect(page).toHaveURL(new RegExp('/reports/reconciliation\\?.*eventId=' + env.positiveEventId));
+    // 事件选择后先等列表查询完成（查询按钮 loading 期间点击会被忽略），再按业务单号精确过滤
+    await page.waitForTimeout(800);
+    await page.getByRole('textbox', { name: '业务单号' }).fill(prefix + '-0001');
+    await page.getByRole('button', { name: '查 询' }).click();
     const reconRow = page.getByRole('row', { name: new RegExp(prefix + '-0001') });
     await expect(reconRow).toBeVisible();
     await expect(reconRow.getByText('已记账')).toBeVisible(); // StatusTag：GENERATED

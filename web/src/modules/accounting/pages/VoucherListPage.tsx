@@ -1,10 +1,12 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Card, Input, Select, Table, Typography } from 'antd';
+import { Button, Input, Select, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
 import { httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQueryState } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import { useExport } from '@/components/export/useExport';
@@ -127,10 +129,10 @@ function VoucherListPage() {
   ];
 
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        凭证查询
-      </Typography.Title>
+    <PageShell
+      title="凭证查询"
+      description="凭证号为精确匹配；查询日期跨度最多 31 天（§4.2）。红冲/回滚状态为中性灰展示，红冲行金额为负数（红色）。"
+    >
       <ListToolbar onSearch={handleSearch} onReset={reset} onExport={handleExport} loading={listQuery.isFetching} exporting={exporting}>
         <Input
           aria-label="凭证号"
@@ -186,9 +188,6 @@ function VoucherListPage() {
           ]}
         />
       </ListToolbar>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        凭证号为精确匹配；查询日期跨度最多 31 天（§4.2）；红冲/回滚状态为中性灰展示，红冲行金额为负数（红色）。
-      </Typography.Paragraph>
       {exportError && (
         <div style={{ marginBottom: 8 }}>
           <ErrorAlert
@@ -201,23 +200,25 @@ function VoucherListPage() {
           />
         </div>
       )}
-      <Table<VoucherRow>
-        size="small"
-        rowKey={(row) => String(row.id)}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: '暂无凭证' }}
-      />
-      <ServerPagination page={state.page} pageSize={state.pageSize} total={listQuery.data?.total ?? 0} onChange={(page, pageSize) => setPagination({ page, pageSize })} />
+      <Panel>
+        <Table<VoucherRow>
+          size="small"
+          rowKey={(row) => String(row.id)}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          pagination={false}
+          locale={{ emptyText: '暂无凭证' }}
+        />
+        <ServerPagination page={state.page} pageSize={state.pageSize} total={listQuery.data?.total ?? 0} onChange={(page, pageSize) => setPagination({ page, pageSize })} />
+      </Panel>
 
       <VoucherDetailDrawer
         voucherId={detailId}
         onClose={() => setDetailId(undefined)}
         onOpenVoucher={(id) => setDetailId(id)}
       />
-    </Card>
+    </PageShell>
   );
 }
 

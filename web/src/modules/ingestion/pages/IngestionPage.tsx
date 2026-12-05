@@ -1,11 +1,15 @@
-import { Card, Empty, Typography } from 'antd';
+import { Empty } from 'antd';
+
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 
 function IngestionPage() {
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>数据引擎</Typography.Title>
-      <Empty description="建设中" />
-    </Card>
+    <PageShell title="数据引擎" description="接口定义、数据规则、导入数据查看。">
+      <Panel padded>
+        <Empty description="建设中" />
+      </Panel>
+    </PageShell>
   );
 }
 

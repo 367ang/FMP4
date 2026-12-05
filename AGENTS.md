@@ -114,6 +114,9 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 - 组件放置：优先提升至全局 `src/components/`（金额、状态、条件树、动态字段、穿透抽屉）；确属模块私有者在本模块下新增 `components/`，**不预建空壳**。
 - 交互统一约定（概要设计 §4.2）：列表默认当月、日期跨度最多 31 天；服务端分页；金额右对齐且仅做格式化展示（不用 `number` 运算）；危险动作（回滚、红冲、删除、冻结）二次确认并展示影响范围；异步动作返回批次号后轮询状态；错误展示完整 `remark`、规则路径和 `traceId`。
 - 视觉与主题遵守《[会计中台前端设计规范](docs/design/会计中台前端设计规范.md)》：Geist 亮 / Linear 暗双主题（三态切换、默认跟随系统、`localStorage` 键 `fmp4-theme`）；密度两档（财务列表紧凑/配置器默认）；状态统一走 `StatusTag` 字典且**红冲/回滚用中性灰、负数金额用红**；危险确认统一 `ConfirmDangerModal`（不用 Popconfirm 承载影响范围）。
+- 页面骨架统一 `PageShell` + `Panel`（`web/src/components/PageShell`、`Panel`）：`src/modules/**/pages` 禁止用 `Card` 当页面容器、禁止 `Typography.Title level={4}` 当页标题；表格页用 `ListToolbar` + `ServerPagination`，弹层用全局 `ConfirmDangerModal` / `ErrorAlert`，状态色只走 `StatusTag`。
+- 主按钮色以 reference `--btn-bg` 为准（亮 `#171717` / 暗 `#5e6ad2`）；`--accent` 只用于链接、焦点、选中、进行中/进度；组件形态与页面骨架以 [reference.html](docs/design/style-explorations/reference.html) 为视觉基准。
+- 新页面视觉验收按《规范》§8/§13，亮/暗两主题截图比对 reference.html；纯 token 改动不算完成对齐。
 - 导出由后端按当前查询条件和权限生成 `.xlsx`，前端不拼接全量数据。
 - API 类型由 `openapi-typescript` 从 OpenAPI 契约生成（`src/api/`），先契约后页面，不手写字段类型。
 

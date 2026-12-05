@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Typography, message } from 'antd';
+import { Button, Form, Input, Modal, Select, Space, Switch, Table, Typography, message } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
@@ -17,6 +17,8 @@ import {
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
 import DayRangePicker from '@/components/server-list/DayRangePicker';
 import ListToolbar from '@/components/server-list/ListToolbar';
@@ -291,11 +293,11 @@ function ScheduledJobsPage() {
   const listError = listQuery.error ? toApiError(listQuery.error) : null;
 
   return (
-    <Card>
+    <PageShell
+      title="计划任务"
+      description="Cron 配置、启停与立即执行；立即执行返回批次号后轮询状态，终态自动刷新列表与运行日志。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        计划任务
-      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -310,7 +312,7 @@ function ScheduledJobsPage() {
       )}
       {/* 立即执行返回 batchId 后轮询批次状态（§4.2 第 5 条），终态后失效列表与运行日志缓存 */}
       {polledBatchId ? (
-        <div style={{ marginBottom: 16 }}>
+        <Panel>
           <BatchStatusPoller
             batchId={polledBatchId}
             fetchStatus={fetchBatchStatus}
@@ -329,7 +331,7 @@ function ScheduledJobsPage() {
               }
             }}
           />
-        </div>
+        </Panel>
       ) : null}
       {/* 列表查询错误统一走 ErrorAlert（统一错误体含 traceId） */}
       {listError && (
@@ -364,21 +366,23 @@ function ScheduledJobsPage() {
           新建计划任务
         </Button>
       </ListToolbar>
-      <Table<ScheduledJob>
-        size="small"
-        rowKey={(row) => String(row.id)}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: '暂无计划任务' }}
-      />
-      <ServerPagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(page, pageSize) => setPagination({ page, pageSize })}
-      />
+      <Panel>
+        <Table<ScheduledJob>
+          size="small"
+          rowKey={(row) => String(row.id)}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          pagination={false}
+          locale={{ emptyText: '暂无计划任务' }}
+        />
+        <ServerPagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(page, pageSize) => setPagination({ page, pageSize })}
+        />
+      </Panel>
 
       <Modal
         title={editing ? '编辑计划任务' : '新建计划任务'}
@@ -549,7 +553,7 @@ function ScheduledJobsPage() {
           setRunNowFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

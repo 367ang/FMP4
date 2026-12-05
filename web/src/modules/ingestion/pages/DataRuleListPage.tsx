@@ -1,7 +1,6 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   Drawer,
   Empty,
   Form,
@@ -24,6 +23,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import StatusTag from '@/components/StatusTag';
 import ServerPagination from '@/components/server-list/ServerPagination';
@@ -423,11 +424,11 @@ function DataRuleListPage() {
   };
 
   return (
-    <Card>
+    <PageShell
+      title="数据规则"
+      description="字段传递、取值、符号、插入/更新方式与绑定目标表；发布后冻结，修改须解冻回草稿。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        数据规则
-      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -466,28 +467,30 @@ function DataRuleListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Table<DataRuleRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无数据规则" /> }}
-        pagination={false}
-      />
-      <ServerPagination
-        page={page}
-        pageSize={pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          const next = new URLSearchParams(searchParams);
-          if (nextPage > 1) next.set('page', String(nextPage));
-          else next.delete('page');
-          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-          else next.delete('pageSize');
-          setSearchParams(next);
-        }}
-      />
+      <Panel>
+        <Table<DataRuleRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          locale={{ emptyText: <Empty description="暂无数据规则" /> }}
+          pagination={false}
+        />
+        <ServerPagination
+          page={page}
+          pageSize={pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(nextPage, nextPageSize) => {
+            const next = new URLSearchParams(searchParams);
+            if (nextPage > 1) next.set('page', String(nextPage));
+            else next.delete('page');
+            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+            else next.delete('pageSize');
+            setSearchParams(next);
+          }}
+        />
+      </Panel>
 
       <Modal
         title={editing ? '编辑数据规则' : '新建数据规则'}
@@ -644,7 +647,7 @@ function DataRuleListPage() {
         open={versionsFor !== null}
         onClose={() => setVersionsFor(null)}
       />
-    </Card>
+    </PageShell>
   );
 }
 

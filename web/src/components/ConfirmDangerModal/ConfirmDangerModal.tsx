@@ -1,12 +1,13 @@
-import { Modal, Typography } from 'antd';
+import { Button, Modal } from 'antd';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 /**
- * 危险动作二次确认（§4.2 第 4 条）：
+ * 危险动作二次确认（§4.2 第 4 条；形态对齐 reference.html `.modal`）：
  * - 回滚、红冲、删除、冻结/解冻必须二次确认；
  * - 展示影响范围（必填）；
- * - 提交后禁用按钮，防重复点击。
+ * - 提交后禁用按钮，防重复点击；
+ * - 底部为 ghost 取消 + 描边危险确认（不是实心红）。
  *
  * 复用方式：通过 `open` 控制显隐；`onConfirm` 可为异步函数，期间按钮 loading。
  */
@@ -64,20 +65,32 @@ function ConfirmDangerModal({
     <Modal
       open={open}
       title={title}
+      width={440}
       onCancel={onCancel}
-      onOk={handleConfirm}
-      okText={confirmText}
-      cancelText="取消"
-      okButtonProps={{ danger: true, loading: submitting, disabled: submitting }}
-      cancelButtonProps={{ disabled: submitting }}
       maskClosable={!submitting}
       closable={!submitting}
       destroyOnHidden
+      footer={[
+        <Button key="cancel" onClick={onCancel} disabled={submitting}>
+          取消
+        </Button>,
+        <Button
+          key="confirm"
+          danger
+          loading={submitting}
+          disabled={submitting}
+          onClick={handleConfirm}
+        >
+          {confirmText}
+        </Button>,
+      ]}
     >
-      {description ? <Typography.Paragraph>{description}</Typography.Paragraph> : null}
-      <Typography.Paragraph strong>影响范围</Typography.Paragraph>
-      <div style={{ marginBottom: 8 }}>{impact}</div>
-      <Typography.Text type="danger">危险动作执行后不可在页面内撤销，请确认已了解影响。</Typography.Text>
+      {description ? <p style={{ margin: '0 0 12px' }}>{description}</p> : null}
+      <p style={{ margin: '0 0 8px', fontWeight: 600, color: 'var(--fg)' }}>影响范围</p>
+      <div className="fmp4-impact">{impact}</div>
+      <p className="fmp4-error-detail" style={{ margin: '12px 0 0' }}>
+        危险动作执行后不可在页面内撤销，请确认已了解影响。
+      </p>
     </Modal>
   );
 }

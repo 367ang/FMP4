@@ -269,6 +269,6 @@ describe('SubjectLedgerPage 科目明细账页', () => {
 
         await user.click(screen.getByRole('button', { name: /导\s*出/ }));
         expect(await screen.findByText('REPORT_EXPORT_TOO_LARGE')).toBeInTheDocument();
-        expect(screen.getByText(/trace-9/)).toBeInTheDocument();
+        expect(screen.getByText('trace-9')).toBeInTheDocument();
     }, 60000);
 });

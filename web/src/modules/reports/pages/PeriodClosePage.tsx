@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, DatePicker, Select, Space, Table, Typography, message } from 'antd';
+import { Button, DatePicker, Select, Space, Table, Typography, message } from 'antd';
 import type { TableProps } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { useState } from 'react';
@@ -14,6 +14,8 @@ import {
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
 import { STATUS_DICTIONARY } from '@/components/StatusTag/statusDictionary';
 import ListToolbar from '@/components/server-list/ListToolbar';
@@ -139,17 +141,11 @@ function PeriodClosePage() {
   ];
 
   return (
-    <Card>
+    <PageShell
+      title="关账检查"
+      description="对指定自然月执行六类账务完整性检查；存在异常即「期间账务尚未闭环」，全部处理后须重新执行检查才可通过（一期只检查、不锁定期间）。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        关账检查
-      </Typography.Title>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message="对指定自然月执行六类账务完整性检查；存在异常即「期间账务尚未闭环」，全部处理后须重新执行检查才可通过（一期只检查、不锁定期间）。"
-      />
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -163,7 +159,7 @@ function PeriodClosePage() {
         </div>
       )}
       {polledBatchId ? (
-        <div style={{ marginBottom: 16 }}>
+        <Panel>
           <BatchStatusPoller
             batchId={polledBatchId}
             fetchStatus={fetchBatchStatus}
@@ -180,7 +176,7 @@ function PeriodClosePage() {
               }
             }}
           />
-        </div>
+        </Panel>
       ) : null}
       <Space style={{ marginBottom: 16 }} wrap>
         <DatePicker
@@ -221,21 +217,23 @@ function PeriodClosePage() {
           onChange={(value) => setConditions({ extras: { status: value ?? null } })}
         />
       </ListToolbar>
-      <Table<PeriodCloseCheckRow>
-        size="small"
-        rowKey={(row) => String(row.id)}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: '暂无检查运行' }}
-      />
-      <ServerPagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(page, pageSize) => setConditions({ page, pageSize })}
-      />
+      <Panel>
+        <Table<PeriodCloseCheckRow>
+          size="small"
+          rowKey={(row) => String(row.id)}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          pagination={false}
+          locale={{ emptyText: '暂无检查运行' }}
+        />
+        <ServerPagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(page, pageSize) => setConditions({ page, pageSize })}
+        />
+      </Panel>
 
       <PeriodCloseDetailDrawer runId={detailRunId} onClose={() => setDetailRunId(null)} />
 
@@ -280,7 +278,7 @@ function PeriodClosePage() {
           setConfirmOpen(false);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

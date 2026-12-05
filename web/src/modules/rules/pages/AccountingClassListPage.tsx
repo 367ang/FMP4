@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   DatePicker,
   Descriptions,
   Drawer,
@@ -28,6 +27,8 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
 import StatusTag from '@/components/StatusTag';
@@ -926,11 +927,11 @@ function AccountingClassListPage() {
   }));
 
   return (
-    <Card>
+    <PageShell
+      title="会计分类与规则"
+      description="场景筛选、明细分类、逐行分录取值；分类与规则随事件整体冻结，冻结前可用样本预览。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        会计分类与规则
-      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -986,16 +987,18 @@ function AccountingClassListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Table<AccountingClassRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无会计分类" /> }}
-        pagination={false}
-      />
-      <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />
+      <Panel>
+        <Table<AccountingClassRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          locale={{ emptyText: <Empty description="暂无会计分类" /> }}
+          pagination={false}
+        />
+        <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />
+      </Panel>
 
       <Modal
         title="新建会计分类"
@@ -1216,9 +1219,9 @@ function AccountingClassListPage() {
               </Form.Item>
             </Form>
 
-            <Card
-              size="small"
+            <Panel
               title="分录规则（一行规则 = 一行分录）"
+              padded
               extra={
                 classRow.status === 'DRAFT' && (
                   <Button size="small" type="dashed" onClick={() => setRuleModal({ mode: 'create' })}>
@@ -1226,7 +1229,6 @@ function AccountingClassListPage() {
                   </Button>
                 )
               }
-              style={{ marginTop: 8 }}
             >
               <Table<AccountingRuleRow>
                 rowKey={(row) => row.id ?? row.code ?? ''}
@@ -1245,7 +1247,7 @@ function AccountingClassListPage() {
                 }}
                 locale={{ emptyText: <Empty description="暂无分录规则；至少一组完整取值方可冻结（§5.3）" /> }}
               />
-            </Card>
+            </Panel>
 
             <Space style={{ marginTop: 16 }}>
               <Button type="primary" loading={saveMutation.isPending} onClick={handleSave}>
@@ -1611,7 +1613,7 @@ function AccountingClassListPage() {
           fieldDeleteMutation.mutate(deleteFieldFor as { rule: AccountingRuleRow; field: AccountingRuleFieldRow });
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

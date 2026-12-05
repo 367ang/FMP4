@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   DatePicker,
   Drawer,
   Empty,
@@ -12,7 +11,6 @@ import {
   Space,
   Spin,
   Table,
-  Typography,
   message,
 } from 'antd';
 import type { TableProps } from 'antd';
@@ -24,6 +22,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ConditionTreeEditor from '@/components/ConditionTreeEditor';
 import type {
@@ -491,11 +491,11 @@ function FilterGroupListPage() {
   ];
 
   return (
-    <Card>
+    <PageShell
+      title="条件组配置"
+      description="AND/OR 条件树与类型化操作符；条件组可被数据规则、事件来源等配置引用。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        条件组配置
-      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -541,28 +541,30 @@ function FilterGroupListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Table<FilterGroupRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无条件组" /> }}
-        pagination={false}
-      />
-      <ServerPagination
-        page={page}
-        pageSize={pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          const next = new URLSearchParams(searchParams);
-          if (nextPage > 1) next.set('page', String(nextPage));
-          else next.delete('page');
-          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-          else next.delete('pageSize');
-          setSearchParams(next);
-        }}
-      />
+      <Panel>
+        <Table<FilterGroupRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          locale={{ emptyText: <Empty description="暂无条件组" /> }}
+          pagination={false}
+        />
+        <ServerPagination
+          page={page}
+          pageSize={pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(nextPage, nextPageSize) => {
+            const next = new URLSearchParams(searchParams);
+            if (nextPage > 1) next.set('page', String(nextPage));
+            else next.delete('page');
+            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+            else next.delete('pageSize');
+            setSearchParams(next);
+          }}
+        />
+      </Panel>
 
       <Modal
         title="新建条件组"
@@ -753,7 +755,7 @@ function FilterGroupListPage() {
           setDeleteFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

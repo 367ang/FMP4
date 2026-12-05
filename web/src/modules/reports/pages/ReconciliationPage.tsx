@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Card, Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Input, Select, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useEffect, useState } from 'react';
 
@@ -10,6 +10,8 @@ import type { ReconciliationDiffItem, ReconciliationQuery, ReconciliationRow } f
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
 import { DayRangePicker, ListToolbar, ServerPagination, useUrlQueryState } from '@/components/server-list';
 import { useExport } from '@/components/export/useExport';
@@ -297,10 +299,10 @@ function ReconciliationPage() {
   ];
 
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        业财对账
-      </Typography.Title>
+    <PageShell
+      title="业财对账"
+      description="行 = 所选事件来源范围内的目标记录（锚点）+ 范围内手工凭证（财务自录）；跳 A 沿数据规则冻结快照比对接口行值与目标列，跳 B 沿事件冻结快照比对目标列值与分录金额；差额 = 业务值 − 账务值；日期范围最多 31 天。"
+    >
       <ListToolbar
         onSearch={handleSearch}
         onReset={reset}
@@ -369,11 +371,6 @@ function ReconciliationPage() {
           onChange={(e) => setDraftCurrency(e.target.value)}
         />
       </ListToolbar>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        行 = 所选事件来源范围内的目标记录（锚点）+ 范围内手工凭证（财务自录）；跳 A 沿数据规则冻结快照比对
-        接口行值与目标列、跳 B 沿事件冻结快照比对目标列值与分录金额；差额 = 业务值 − 账务值；
-        日期范围最多 31 天；点击「详情」可穿透凭证与原始单据。
-      </Typography.Paragraph>
       {error ? (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert code={error.code} message={error.message} traceId={error.traceId ?? undefined} />
@@ -390,26 +387,28 @@ function ReconciliationPage() {
           />
         </div>
       ) : null}
-      <Table<ReconciliationRow>
-        size="small"
-        rowKey={(row) => (row.targetRecordId != null ? `T${row.targetRecordId}` : `V${row.voucherNo}`)}
-        columns={columns}
-        dataSource={rows}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: eventId == null ? '请先选择会计事件' : '暂无数据' }}
-        rowClassName={(row) =>
-          (row.diffTypes ?? []).some((item) => !item.advisory) ? 'fmp4-diff-row' : ''
-        }
-      />
-      <ServerPagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(page, pageSize) => setPagination({ page, pageSize })}
-      />
+      <Panel>
+        <Table<ReconciliationRow>
+          size="small"
+          rowKey={(row) => (row.targetRecordId != null ? `T${row.targetRecordId}` : `V${row.voucherNo}`)}
+          columns={columns}
+          dataSource={rows}
+          loading={listQuery.isFetching}
+          pagination={false}
+          locale={{ emptyText: eventId == null ? '请先选择会计事件' : '暂无数据' }}
+          rowClassName={(row) =>
+            (row.diffTypes ?? []).some((item) => !item.advisory) ? 'fmp4-diff-row' : ''
+          }
+        />
+        <ServerPagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(page, pageSize) => setPagination({ page, pageSize })}
+        />
+      </Panel>
       <ReconciliationRowDrawer row={detailRow} onClose={() => setDetailRow(undefined)} />
-    </Card>
+    </PageShell>
   );
 }
 

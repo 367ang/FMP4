@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Card, Input, Select, Space, Segmented, Table, Typography } from 'antd';
+import { Input, Select, Space, Segmented, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -9,6 +9,8 @@ import type { SubjectBalanceRow } from '@/api/reports';
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import { useExport } from '@/components/export/useExport';
 import { ListToolbar, ServerPagination, DayRangePicker, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
 import { balanceCell, subjectCell } from '../components/subjectCells';
@@ -158,10 +160,10 @@ function SubjectBalancePage() {
   ];
 
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        科目余额表
-      </Typography.Title>
+    <PageShell
+      title="科目余额表"
+      description="期初/期末余额按「方向 + 绝对值」展示；一/二级行为其末级后代科目汇总；日维度最多 31 天、月维度最多 12 个连续月。"
+    >
       <ListToolbar onSearch={applyDrafts} onReset={reset} onExport={handleExport} exporting={exporting} loading={listQuery.isFetching}>
         <Space size={8} wrap>
           <Segmented
@@ -206,9 +208,6 @@ function SubjectBalancePage() {
           />
         </Space>
       </ListToolbar>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        期初/期末余额按「方向 + 绝对值」展示；一/二级行为其末级后代科目汇总；日维度最多 31 天、月维度最多 12 个连续月。
-      </Typography.Paragraph>
       {error ? (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert code={error.code} message={error.message} traceId={error.traceId ?? undefined} />
@@ -225,22 +224,24 @@ function SubjectBalancePage() {
           />
         </div>
       ) : null}
-      <Table<SubjectBalanceRow>
-        size="small"
-        rowKey={(row) => `${row.subjectId}-${row.currency}-${row.period}`}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: '暂无数据' }}
-      />
-      <ServerPagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(page, pageSize) => setPagination({ page, pageSize })}
-      />
-    </Card>
+      <Panel>
+        <Table<SubjectBalanceRow>
+          size="small"
+          rowKey={(row) => `${row.subjectId}-${row.currency}-${row.period}`}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          pagination={false}
+          locale={{ emptyText: '暂无数据' }}
+        />
+        <ServerPagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(page, pageSize) => setPagination({ page, pageSize })}
+        />
+      </Panel>
+    </PageShell>
   );
 }
 

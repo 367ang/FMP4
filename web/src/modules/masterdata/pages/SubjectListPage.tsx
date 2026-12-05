@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   DatePicker,
   Empty,
   Form,
@@ -28,6 +27,8 @@ import type { ErrorResponse } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 
 /** 科目树节点：children 在契约中为 unknown[]，此处递归收窄为页面树转换所需类型 */
 type SubjectTreeNode = components['schemas']['SubjectTreeNode'] & {
@@ -540,11 +541,11 @@ function SubjectListPage() {
     ];
 
     return (
-        <Card>
+        <PageShell
+            title="科目管理"
+            description="科目树维护：新增、修改说明、删除、冻结/解冻、初始化导入。"
+        >
             {messageContextHolder}
-            <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-                科目管理
-            </Typography.Title>
             <Form<FilterValues>
                 layout="inline"
                 onFinish={handleSearch}
@@ -574,15 +575,17 @@ function SubjectListPage() {
                     </Space>
                 </Form.Item>
             </Form>
-            {treeQuery.isLoading ? (
-                <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
-                    <Spin />
-                </div>
-            ) : treeData.length === 0 ? (
-                <Empty description="暂无科目" />
-            ) : (
-                <Tree treeData={treeData} defaultExpandAll showLine />
-            )}
+            <Panel padded>
+                {treeQuery.isLoading ? (
+                    <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+                        <Spin />
+                    </div>
+                ) : treeData.length === 0 ? (
+                    <Empty description="暂无科目" />
+                ) : (
+                    <Tree treeData={treeData} defaultExpandAll showLine />
+                )}
+            </Panel>
 
             <Modal
                 title={editing ? '编辑科目' : '新增科目'}
@@ -689,7 +692,7 @@ function SubjectListPage() {
                 }}
                 onConfirm={confirmDanger}
             />
-        </Card>
+        </PageShell>
     );
 }
 

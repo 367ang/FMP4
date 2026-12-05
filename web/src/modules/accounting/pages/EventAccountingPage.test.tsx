@@ -116,7 +116,7 @@ describe('EventAccountingPage 导出（P5-06）', () => {
 
     await user.click(screen.getByRole('button', { name: /导\s*出/ }));
     expect(await screen.findByText('ACC_EXPORT_TOO_LARGE')).toBeInTheDocument();
-    expect(screen.getByText(/trace-8/)).toBeInTheDocument();
+    expect(screen.getByText('trace-8')).toBeInTheDocument();
   });
 });
 
@@ -144,7 +144,7 @@ describe('EventAccountingPage 事件账务页（12FE）', () => {
     expect(within(drawer).getByText('#33')).toBeInTheDocument();
     expect(within(drawer).getAllByText('已成功').length).toBeGreaterThan(0);
     const succeededTag = within(drawer).getAllByText('已成功')[0];
-    expect(succeededTag.className).toContain('ant-tag-success');
+    expect(succeededTag.className).toContain('fmp4-badge--success');
     // 原单穿透：接口编码/行号/业务单号/行状态
     expect(within(drawer).getByText('PAY_ORDER')).toBeInTheDocument();
     expect(within(drawer).getAllByText('已同步').length).toBeGreaterThan(0);

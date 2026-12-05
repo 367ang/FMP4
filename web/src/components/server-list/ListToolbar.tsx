@@ -1,10 +1,13 @@
-import { Button, Space } from 'antd';
+import { Button, ConfigProvider } from 'antd';
 import type { ReactNode } from 'react';
 
 /**
- * 统一查询工具条（N5）：查询 / 重置 / 导出三枚按钮；导出可选——
- * 未传 onExport 时不显示。筛选字段（DayRangePicker、输入框等）由调用方以 children 注入。
- * 供列表页与报表页共用（配合 DayRangePicker / MonthRangePicker + useUrlQueryState）。
+ * 统一查询工具条（N5；reference.html 的紧凑档按钮行）：
+ * 查询 / 重置 / 导出三枚按钮；导出可选——未传 onExport 时不显示。
+ * 筛选字段（DayRangePicker、输入框等）由调用方以 children 注入。
+ *
+ * 密度（规范 §6）：工具条内控件走紧凑档 28px，通过嵌套 ConfigProvider 覆盖 controlHeight，
+ * 不污染表单/配置器的默认档 32px。
  */
 export interface ListToolbarProps {
   /** 提交查询 */
@@ -25,20 +28,22 @@ export interface ListToolbarProps {
 
 function ListToolbar({ onSearch, onReset, onExport, exportDisabled, loading, exporting, children }: ListToolbarProps) {
   return (
-    <Space wrap style={{ rowGap: 8, marginBottom: 16 }}>
-      {children}
-      <Button type="primary" onClick={onSearch} loading={loading}>
-        查询
-      </Button>
-      <Button onClick={onReset} disabled={loading}>
-        重置
-      </Button>
-      {onExport ? (
-        <Button onClick={onExport} loading={exporting} disabled={exportDisabled || loading}>
-          导出
+    <ConfigProvider theme={{ token: { controlHeight: 28 } }}>
+      <div className="fmp4-toolbar">
+        {children}
+        <Button type="primary" onClick={onSearch} loading={loading}>
+          查询
         </Button>
-      ) : null}
-    </Space>
+        <Button onClick={onReset} disabled={loading}>
+          重置
+        </Button>
+        {onExport ? (
+          <Button onClick={onExport} loading={exporting} disabled={exportDisabled || loading}>
+            导出
+          </Button>
+        ) : null}
+      </div>
+    </ConfigProvider>
   );
 }
 

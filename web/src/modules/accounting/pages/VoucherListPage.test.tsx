@@ -314,7 +314,7 @@ describe('VoucherListPage 导出（P5-06）', () => {
 
     await user.click(screen.getByRole('button', { name: /导\s*出/ }));
     expect(await screen.findByText('POST_EXPORT_TOO_LARGE')).toBeInTheDocument();
-    expect(screen.getByText(/trace-9/)).toBeInTheDocument();
+    expect(screen.getByText('trace-9')).toBeInTheDocument();
   });
 
   it('明细抽屉导出分录触发单张凭证导出', async () => {

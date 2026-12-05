@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   Descriptions,
   Drawer,
   Empty,
@@ -13,7 +12,6 @@ import {
   Space,
   Spin,
   Table,
-  Typography,
   message,
 } from 'antd';
 import type { TableProps } from 'antd';
@@ -24,6 +22,8 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
 import StatusTag from '@/components/StatusTag';
@@ -451,11 +451,11 @@ function EventSourceListPage() {
   ];
 
   return (
-    <Card>
+    <PageShell
+      title="事件来源配置"
+      description="目标表或受限 SQL 两种模式、筛选条件、字段解析与冻结；冻结前可用样本记录校验。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        事件来源配置
-      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -511,21 +511,23 @@ function EventSourceListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Table<EventSourceRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无事件来源" /> }}
-        pagination={false}
-      />
-      <ServerPagination
-        page={page}
-        pageSize={pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={handlePageChange}
-      />
+      <Panel>
+        <Table<EventSourceRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          locale={{ emptyText: <Empty description="暂无事件来源" /> }}
+          pagination={false}
+        />
+        <ServerPagination
+          page={page}
+          pageSize={pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={handlePageChange}
+        />
+      </Panel>
 
       <Modal
         title="新建事件来源"
@@ -717,7 +719,7 @@ function EventSourceListPage() {
                       }))}
                     />
                   </Form.Item>
-                  <Card size="small" title={`字段解析 · ${editorState.baseView ?? ''}（只读）`} style={{ marginBottom: 16 }}>
+                  <Panel title={`字段解析 · ${editorState.baseView ?? ''}（只读）`} padded>
                     <Table<FilterFieldMetaRow>
                       rowKey={(row) => row.fieldName ?? String(row.id ?? '')}
                       size="small"
@@ -728,7 +730,7 @@ function EventSourceListPage() {
                       scroll={{ y: 240 }}
                       locale={{ emptyText: <Empty description="暂无字段元数据" /> }}
                     />
-                  </Card>
+                  </Panel>
                 </>
               )}
               {editorState.sourceMode === 'SQL_VIEW' && (
@@ -744,12 +746,12 @@ function EventSourceListPage() {
                       style={{ fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace', fontSize: 12 }}
                     />
                   </Form.Item>
-                  <Card size="small" title="字段解析" style={{ marginBottom: 16 }}>
+                  <Panel title="字段解析" padded>
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
                       description="SQL 保存并校验通过后，经行操作「样本预览」查看解析字段与样本行"
                     />
-                  </Card>
+                  </Panel>
                 </>
               )}
               <Space>
@@ -882,7 +884,7 @@ function EventSourceListPage() {
           setDeleteFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

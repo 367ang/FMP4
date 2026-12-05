@@ -1,5 +1,7 @@
-import { Button, Card, Empty, Input, Radio, Select, Space, Typography } from 'antd';
-import type { CSSProperties, ReactNode } from 'react';
+import { Button, Empty, Input, Radio, Select, Space, Typography } from 'antd';
+import type { ReactNode } from 'react';
+
+import Panel from '@/components/Panel';
 
 import type {
   ConditionFieldMeta,
@@ -105,11 +107,6 @@ function fieldOptionLabel(field: ConditionFieldMeta): string {
 }
 
 /** 组逻辑徽章语义色（reference .ctree-op：AND=info、OR=warning，文字始终可见） */
-const LOGIC_BADGE_STYLE: Record<ConditionLogic, CSSProperties> = {
-  AND: { color: 'var(--info)', background: 'var(--info-bg)', border: '1px solid var(--info-bd)' },
-  OR: { color: 'var(--warning)', background: 'var(--warning-bg)', border: '1px solid var(--warning-bd)' },
-};
-
 interface Handlers {
   addLeaf: (path: number[]) => void;
   addGroup: (path: number[]) => void;
@@ -154,12 +151,12 @@ function GroupView({
 }) {
   return (
     <div data-testid={isRoot ? 'condition-tree' : 'condition-group'}>
-      <Card
-        size="small"
+      <Panel
         title={isRoot ? '条件树' : '子条件组'}
+        padded
         extra={
           !isRoot ? (
-            <Button size="small" danger disabled={disabled} onClick={() => handlers.removeNode(path)}>
+            <Button type="link" size="small" danger disabled={disabled} onClick={() => handlers.removeNode(path)}>
               删除子组
             </Button>
           ) : null
@@ -168,15 +165,8 @@ function GroupView({
         <Space wrap style={{ marginBottom: 8 }}>
           <span
             data-testid="logic-badge"
-            style={{
-              display: 'inline-flex',
-              padding: '1px 8px',
-              borderRadius: 'var(--radius)',
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: '0.05em',
-              ...LOGIC_BADGE_STYLE[node.logic],
-            }}
+            className={`fmp4-badge fmp4-badge--${node.logic === 'AND' ? 'info' : 'warning'}`}
+            style={{ borderRadius: 'var(--radius)', fontSize: 11, letterSpacing: '0.05em' }}
           >
             {node.logic}
           </span>
@@ -223,7 +213,7 @@ function GroupView({
             ))}
           </Space>
         )}
-      </Card>
+      </Panel>
     </div>
   );
 }
@@ -277,7 +267,7 @@ function LeafView({
 
   return (
     <div data-testid="condition-leaf">
-      <Card size="small">
+      <Panel padded>
         <Space wrap align="start">
           <div data-testid="field-select">
             <Typography.Text type="secondary">字段</Typography.Text>{' '}
@@ -323,11 +313,11 @@ function LeafView({
             />
           </div>
           <ValueEditor node={node} path={path} disabled={disabled} handlers={handlers} />
-          <Button size="small" danger disabled={disabled} onClick={() => handlers.removeNode(path)}>
+          <Button type="link" size="small" danger disabled={disabled} onClick={() => handlers.removeNode(path)}>
             删除
           </Button>
         </Space>
-      </Card>
+      </Panel>
     </div>
   );
 }

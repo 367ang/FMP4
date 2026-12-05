@@ -332,7 +332,7 @@ describe('ReconciliationPage 业财对账页', () => {
         renderPage();
 
         expect(await screen.findByText('REPORT_RESULT_TOO_LARGE', {}, { timeout: 10000 })).toBeInTheDocument();
-        expect(screen.getByText(/trace-12/)).toBeInTheDocument();
+        expect(screen.getByText('trace-12')).toBeInTheDocument();
     }, 60000);
 
     it('工单13：业务值/差额列渲染与同期红冲对 Tag（中性灰）', async () => {

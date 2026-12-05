@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Alert, Card, Descriptions, Typography, message } from 'antd';
+import { Alert, Descriptions, message } from 'antd';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
 import ManualVoucherForm from '../components/ManualVoucherForm';
 import type { ManualVoucherBackfill } from '../components/ManualVoucherForm';
 
@@ -114,11 +115,11 @@ function ManualVoucherEntryPage() {
   }, [voucherId, detail, entriesQuery.data]);
 
   return (
-    <Card>
+    <PageShell
+      title={mode === 'create' ? '手工凭证录入' : `手工凭证重提 · ${detailString(detail ?? {}, 'voucherNo') ?? `#${voucherId}`}`}
+      description="动态表单按凭证表定义渲染；借贷平衡预检（不平整单拒绝）；附件为临时对象，保存时确认绑定。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        {mode === 'create' ? '手工凭证录入' : `手工凭证重提 · ${detailString(detail ?? {}, 'voucherNo') ?? `#${voucherId}`}`}
-      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -179,7 +180,7 @@ function ManualVoucherEntryPage() {
           }
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

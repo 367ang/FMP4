@@ -1,5 +1,5 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Card, Input, Select, Table, Typography } from 'antd';
+import { Button, Input, Select, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -7,6 +7,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
 import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters } from '@/components/server-list';
 import { currentMonthRange, validateDateRange } from '@/components/server-list/queryParams';
@@ -308,10 +310,10 @@ function IngestionImportViewPage() {
   ];
 
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        导入数据
-      </Typography.Title>
+    <PageShell
+      title="导入数据"
+      description="接收批次与目标记录双区查看；批次/目标记录可穿透到原始报文、哈希、规则版本与处理历史。"
+    >
       {(batchesQuery.isError || targetRecordsQuery.isError) && (
         <div style={{ marginBottom: 16 }}>
           {batchesQuery.isError && (
@@ -324,8 +326,9 @@ function IngestionImportViewPage() {
       )}
 
       {/* 上半区：批次列表（接收侧） */}
-      <Typography.Title level={5}>接收批次</Typography.Title>
-      <ListToolbar
+      <div className="fmp4-section">
+        <h2 className="fmp4-section-title">接收批次</h2>
+        <ListToolbar
         onSearch={() => batchFilters.search()}
         onReset={batchFilters.reset}
         loading={batchesQuery.isFetching}
@@ -364,32 +367,34 @@ function IngestionImportViewPage() {
             })
           }
         />
-      </ListToolbar>
-      <Table<BatchSummaryRow>
-        size="small"
-        rowKey={(row) => row.batchId ?? ''}
-        columns={batchColumns}
-        dataSource={batchesQuery.data?.list ?? []}
-        loading={batchesQuery.isFetching}
-        pagination={false}
-      />
-      <ServerPagination
-        page={bPage}
-        pageSize={bPageSize}
-        total={batchesQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          applyBatchParams({
-            [KEY_B_PAGE]: nextPage > 1 ? String(nextPage) : null,
-            [KEY_B_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
-          });
-        }}
-      />
+        </ListToolbar>
+        <Panel>
+          <Table<BatchSummaryRow>
+            size="small"
+            rowKey={(row) => row.batchId ?? ''}
+            columns={batchColumns}
+            dataSource={batchesQuery.data?.list ?? []}
+            loading={batchesQuery.isFetching}
+            pagination={false}
+          />
+          <ServerPagination
+            page={bPage}
+            pageSize={bPageSize}
+            total={batchesQuery.data?.total ?? 0}
+            onChange={(nextPage, nextPageSize) => {
+              applyBatchParams({
+                [KEY_B_PAGE]: nextPage > 1 ? String(nextPage) : null,
+                [KEY_B_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
+              });
+            }}
+          />
+        </Panel>
+      </div>
 
       {/* 下半区：目标记录列表（目标侧） */}
-      <Typography.Title level={5} style={{ marginTop: 32 }}>
-        目标记录
-      </Typography.Title>
-      <ListToolbar
+      <div className="fmp4-section">
+        <h2 className="fmp4-section-title">目标记录</h2>
+        <ListToolbar
         onSearch={() =>
           targetFilters.search({
             [KEY_T_BIZ_NO]: (targetFilters.drafts[KEY_T_BIZ_NO] ?? '').trim() || null,
@@ -443,26 +448,29 @@ function IngestionImportViewPage() {
             })
           }
         />
-      </ListToolbar>
-      <Table<TargetRecordRow>
-        size="small"
-        rowKey={(row) => row.id ?? ''}
-        columns={targetColumns}
-        dataSource={targetRecordsQuery.data?.list ?? []}
-        loading={targetRecordsQuery.isFetching}
-        pagination={false}
-      />
-      <ServerPagination
-        page={tPage}
-        pageSize={tPageSize}
-        total={targetRecordsQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          applyTargetParams({
-            [KEY_T_PAGE]: nextPage > 1 ? String(nextPage) : null,
-            [KEY_T_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
-          });
-        }}
-      />
+        </ListToolbar>
+        <Panel>
+          <Table<TargetRecordRow>
+            size="small"
+            rowKey={(row) => row.id ?? ''}
+            columns={targetColumns}
+            dataSource={targetRecordsQuery.data?.list ?? []}
+            loading={targetRecordsQuery.isFetching}
+            pagination={false}
+          />
+          <ServerPagination
+            page={tPage}
+            pageSize={tPageSize}
+            total={targetRecordsQuery.data?.total ?? 0}
+            onChange={(nextPage, nextPageSize) => {
+              applyTargetParams({
+                [KEY_T_PAGE]: nextPage > 1 ? String(nextPage) : null,
+                [KEY_T_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
+              });
+            }}
+          />
+        </Panel>
+      </div>
 
       {/* 批次详情抽屉：行级状态 + 结构化 errorDetails + traceId */}
       <BatchDetailDrawer
@@ -477,7 +485,7 @@ function IngestionImportViewPage() {
         open={traceTargetId !== null}
         onClose={() => setTraceTargetId(null)}
       />
-    </Card>
+    </PageShell>
   );
 }
 

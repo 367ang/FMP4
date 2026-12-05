@@ -1,7 +1,6 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   Drawer,
   Empty,
   Form,
@@ -13,7 +12,6 @@ import {
   Spin,
   Switch,
   Table,
-  Typography,
   message,
 } from 'antd';
 import type { TableProps } from 'antd';
@@ -26,6 +24,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ServerPagination from '@/components/server-list/ServerPagination';
 
@@ -292,11 +292,11 @@ function ValueSetListPage() {
   };
 
   return (
-    <Card>
+    <PageShell
+      title="值集字典"
+      description="值集与值项维护：新建、维护值项、停用、引用查看；删除/停用前确认影响范围。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        值集字典
-      </Typography.Title>
       {!createOpen && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -339,28 +339,30 @@ function ValueSetListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Table<ValueSetRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无值集" /> }}
-        pagination={false}
-      />
-      <ServerPagination
-        page={page}
-        pageSize={pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          const next = new URLSearchParams(searchParams);
-          if (nextPage > 1) next.set('page', String(nextPage));
-          else next.delete('page');
-          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-          else next.delete('pageSize');
-          setSearchParams(next);
-        }}
-      />
+      <Panel>
+        <Table<ValueSetRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          locale={{ emptyText: <Empty description="暂无值集" /> }}
+          pagination={false}
+        />
+        <ServerPagination
+          page={page}
+          pageSize={pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(nextPage, nextPageSize) => {
+            const next = new URLSearchParams(searchParams);
+            if (nextPage > 1) next.set('page', String(nextPage));
+            else next.delete('page');
+            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+            else next.delete('pageSize');
+            setSearchParams(next);
+          }}
+        />
+      </Panel>
 
       <Modal
         title="新建值集"
@@ -479,7 +481,7 @@ function ValueSetListPage() {
           setDeleteFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

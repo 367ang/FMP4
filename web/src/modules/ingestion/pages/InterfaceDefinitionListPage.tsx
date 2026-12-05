@@ -1,7 +1,6 @@
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   Drawer,
   Empty,
   Form,
@@ -25,6 +24,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import StatusTag from '@/components/StatusTag';
 import ServerPagination from '@/components/server-list/ServerPagination';
@@ -491,11 +492,11 @@ function InterfaceDefinitionListPage() {
   };
 
   return (
-    <Card>
+    <PageShell
+      title="接口定义"
+      description="头行字段定义、唯一键、发布与配置模板导入导出；发布后冻结，修改须解冻回草稿。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        接口定义
-      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -543,28 +544,30 @@ function InterfaceDefinitionListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Table<InterfaceDefRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无接口" /> }}
-        pagination={false}
-      />
-      <ServerPagination
-        page={page}
-        pageSize={pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          const next = new URLSearchParams(searchParams);
-          if (nextPage > 1) next.set('page', String(nextPage));
-          else next.delete('page');
-          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-          else next.delete('pageSize');
-          setSearchParams(next);
-        }}
-      />
+      <Panel>
+        <Table<InterfaceDefRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          locale={{ emptyText: <Empty description="暂无接口" /> }}
+          pagination={false}
+        />
+        <ServerPagination
+          page={page}
+          pageSize={pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(nextPage, nextPageSize) => {
+            const next = new URLSearchParams(searchParams);
+            if (nextPage > 1) next.set('page', String(nextPage));
+            else next.delete('page');
+            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+            else next.delete('pageSize');
+            setSearchParams(next);
+          }}
+        />
+      </Panel>
 
       <Modal
         title={editing ? '编辑接口' : '新建接口'}
@@ -725,7 +728,7 @@ function InterfaceDefinitionListPage() {
         open={versionsFor !== null}
         onClose={() => setVersionsFor(null)}
       />
-    </Card>
+    </PageShell>
   );
 }
 

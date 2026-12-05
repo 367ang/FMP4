@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   DatePicker,
   Descriptions,
   Drawer,
@@ -27,6 +26,8 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
 import StatusTag from '@/components/StatusTag';
@@ -600,11 +601,11 @@ function AccountingEventListPage() {
   ];
 
   return (
-    <Card>
+    <PageShell
+      title="会计事件配置"
+      description="子事件、入账字段、状态/日期/单据字段；事件与来源一对一，冻结后只读，解冻创建新草稿。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        会计事件配置
-      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -660,16 +661,18 @@ function AccountingEventListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Table<AccountingEventRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无会计事件" /> }}
-        pagination={false}
-      />
-      <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />
+      <Panel>
+        <Table<AccountingEventRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          locale={{ emptyText: <Empty description="暂无会计事件" /> }}
+          pagination={false}
+        />
+        <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />
+      </Panel>
 
       <Modal
         title="新建会计事件"
@@ -891,7 +894,7 @@ function AccountingEventListPage() {
               <Form.Item noStyle shouldUpdate={(prev, next) => prev.reverseBaseOriginal !== next.reverseBaseOriginal}>
                 {({ getFieldValue }) =>
                   getFieldValue('reverseBaseOriginal') === true ? (
-                    <Card size="small" title="冲销三属性（§6.5）" style={{ marginTop: 8 }}>
+                    <Panel title="冲销三属性（§6.5）" padded>
                       <Form.Item
                         label="正向事件引用"
                         name="forwardEventId"
@@ -932,14 +935,14 @@ function AccountingEventListPage() {
                           loading={forwardViewColumnsQuery.isLoading}
                         />
                       </Form.Item>
-                    </Card>
+                    </Panel>
                   ) : null
                 }
               </Form.Item>
 
-              <Card
-                size="small"
+              <Panel
                 title="子事件（随事件整体冻结）"
+                padded
                 extra={
                   editorState.status === 'DRAFT' && (
                     <Button size="small" type="dashed" onClick={() => setSubEventModal({ mode: 'create' })}>
@@ -947,7 +950,6 @@ function AccountingEventListPage() {
                     </Button>
                   )
                 }
-                style={{ marginTop: 16 }}
               >
                 <Table<SubEventRow>
                   rowKey={(row) => row.id ?? row.name ?? ''}
@@ -957,7 +959,7 @@ function AccountingEventListPage() {
                   pagination={false}
                   locale={{ emptyText: <Empty description="暂无子事件；事件与来源一对一，分类规则按子事件绑定（包 03）" /> }}
                 />
-              </Card>
+              </Panel>
 
               <Space style={{ marginTop: 16 }}>
                 <Button type="primary" loading={saveMutation.isPending} onClick={handleSave}>
@@ -1125,7 +1127,7 @@ function AccountingEventListPage() {
           deleteSubMutation.mutate(deleteSubFor as SubEventRow);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

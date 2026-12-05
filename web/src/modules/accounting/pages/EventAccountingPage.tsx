@@ -1,10 +1,12 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Card, Input, Select, Table, Typography } from 'antd';
+import { Button, Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
 import { httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQueryState } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import { useExport } from '@/components/export/useExport';
@@ -117,10 +119,10 @@ function EventAccountingPage() {
   ];
 
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        事件账务
-      </Typography.Title>
+    <PageShell
+      title="事件账务"
+      description="按事件 + 日期范围（默认整月、跨度最多 31 天）+ 状态/业务单号过滤目标记录；remark 完整展示，处理历史与原单穿透见记录详情。"
+    >
       <ListToolbar
         onSearch={handleSearch}
         onReset={reset}
@@ -167,9 +169,6 @@ function EventAccountingPage() {
           onChange={(e) => setDraft('bizNo', e.target.value)}
         />
       </ListToolbar>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        查询日期跨度最多 31 天（§4.2）；remark 完整展示；处理历史与原单穿透见记录详情。创建/回滚入口经执行批页（P4-06）。
-      </Typography.Paragraph>
       {exportError && (
         <div style={{ marginBottom: 8 }}>
           <ErrorAlert
@@ -182,29 +181,31 @@ function EventAccountingPage() {
           />
         </div>
       )}
-      {eventId == null ? (
-        <Typography.Text type="secondary">请先选择会计事件。</Typography.Text>
-      ) : (
-        <>
-          <Table<RecordRow>
-            size="small"
-            rowKey={(row) => String(row.id)}
-            columns={columns}
-            dataSource={listQuery.data?.list ?? []}
-            loading={listQuery.isFetching}
-            pagination={false}
-            locale={{ emptyText: '暂无账务记录' }}
-          />
-          <ServerPagination page={state.page} pageSize={state.pageSize} total={listQuery.data?.total ?? 0} onChange={(page, pageSize) => setPagination({ page, pageSize })} />
-        </>
-      )}
+      <Panel padded={eventId == null}>
+        {eventId == null ? (
+          <Typography.Text type="secondary">请先选择会计事件。</Typography.Text>
+        ) : (
+          <>
+            <Table<RecordRow>
+              size="small"
+              rowKey={(row) => String(row.id)}
+              columns={columns}
+              dataSource={listQuery.data?.list ?? []}
+              loading={listQuery.isFetching}
+              pagination={false}
+              locale={{ emptyText: '暂无账务记录' }}
+            />
+            <ServerPagination page={state.page} pageSize={state.pageSize} total={listQuery.data?.total ?? 0} onChange={(page, pageSize) => setPagination({ page, pageSize })} />
+          </>
+        )}
+      </Panel>
 
       <EventRecordDrawer
         eventId={eventId}
         recordId={detailRecordId}
         onClose={() => setDetailRecordId(undefined)}
       />
-    </Card>
+    </PageShell>
   );
 }
 

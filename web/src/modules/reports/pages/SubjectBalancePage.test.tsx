@@ -277,6 +277,6 @@ describe('SubjectBalancePage 导出（工单 04）', () => {
 
         await user.click(screen.getByRole('button', { name: /导\s*出/ }));
         expect(await screen.findByText('REPORT_EXPORT_TOO_LARGE')).toBeInTheDocument();
-        expect(screen.getByText(/trace-7/)).toBeInTheDocument();
+        expect(screen.getByText('trace-7')).toBeInTheDocument();
     }, 60000);
 });

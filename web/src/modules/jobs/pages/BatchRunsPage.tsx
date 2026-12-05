@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Input, Select, Space, Table, Tabs, Tooltip, Typography, message } from 'antd';
+import { Button, Input, Select, Space, Table, Tabs, Tooltip, Typography, message } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
@@ -15,6 +15,8 @@ import {
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
 import { STATUS_DICTIONARY } from '@/components/StatusTag/statusDictionary';
 import DayRangePicker from '@/components/server-list/DayRangePicker';
@@ -268,11 +270,11 @@ function BatchRunsPage() {
   const activeListApiError = activeListError ? toApiError(activeListError) : null;
 
   return (
-    <Card>
+    <PageShell
+      title="运行日志与批次"
+      description="批次列表与运行日志；批次详情查看逐条结果，失败批次可重跑（已成功明细按 item_key 幂等跳过）。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        运行日志与批次
-      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -297,7 +299,7 @@ function BatchRunsPage() {
       )}
       {/* 重跑后轮询批次状态至终态，完成后失效批次列表与运行日志缓存 */}
       {polledBatchId ? (
-        <div style={{ marginBottom: 16 }}>
+        <Panel>
           <BatchStatusPoller
             batchId={polledBatchId}
             fetchStatus={fetchBatchStatus}
@@ -314,7 +316,7 @@ function BatchRunsPage() {
               }
             }}
           />
-        </div>
+        </Panel>
       ) : null}
       <Tabs
         activeKey={activeTab}
@@ -357,21 +359,23 @@ function BatchRunsPage() {
                     onChange={(value) => setConditions({ extras: { status: value ?? null } })}
                   />
                 </ListToolbar>
-                <Table<BatchJobListRow>
-                  size="small"
-                  rowKey={(row) => String(row.id)}
-                  columns={batchColumns}
-                  dataSource={batchesQuery.data?.list ?? []}
-                  loading={batchesQuery.isFetching}
-                  pagination={false}
-                  locale={{ emptyText: '暂无批次' }}
-                />
-                <ServerPagination
-                  page={state.page}
-                  pageSize={state.pageSize}
-                  total={batchesQuery.data?.total ?? 0}
-                  onChange={(page, pageSize) => setPagination({ page, pageSize })}
-                />
+                <Panel>
+                  <Table<BatchJobListRow>
+                    size="small"
+                    rowKey={(row) => String(row.id)}
+                    columns={batchColumns}
+                    dataSource={batchesQuery.data?.list ?? []}
+                    loading={batchesQuery.isFetching}
+                    pagination={false}
+                    locale={{ emptyText: '暂无批次' }}
+                  />
+                  <ServerPagination
+                    page={state.page}
+                    pageSize={state.pageSize}
+                    total={batchesQuery.data?.total ?? 0}
+                    onChange={(page, pageSize) => setPagination({ page, pageSize })}
+                  />
+                </Panel>
               </>
             ),
           },
@@ -411,21 +415,23 @@ function BatchRunsPage() {
                     onChange={(value) => setConditions({ extras: { runStatus: value ?? null } })}
                   />
                 </ListToolbar>
-                <Table<JobRunRow>
-                  size="small"
-                  rowKey={(row) => String(row.id)}
-                  columns={runColumns}
-                  dataSource={runsQuery.data?.list ?? []}
-                  loading={runsQuery.isFetching}
-                  pagination={false}
-                  locale={{ emptyText: '暂无运行记录' }}
-                />
-                <ServerPagination
-                  page={state.page}
-                  pageSize={state.pageSize}
-                  total={runsQuery.data?.total ?? 0}
-                  onChange={(page, pageSize) => setPagination({ page, pageSize })}
-                />
+                <Panel>
+                  <Table<JobRunRow>
+                    size="small"
+                    rowKey={(row) => String(row.id)}
+                    columns={runColumns}
+                    dataSource={runsQuery.data?.list ?? []}
+                    loading={runsQuery.isFetching}
+                    pagination={false}
+                    locale={{ emptyText: '暂无运行记录' }}
+                  />
+                  <ServerPagination
+                    page={state.page}
+                    pageSize={state.pageSize}
+                    total={runsQuery.data?.total ?? 0}
+                    onChange={(page, pageSize) => setPagination({ page, pageSize })}
+                  />
+                </Panel>
               </>
             ),
           },
@@ -476,7 +482,7 @@ function BatchRunsPage() {
           setRerunFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

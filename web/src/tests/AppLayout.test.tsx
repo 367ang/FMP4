@@ -45,10 +45,10 @@ describe('全局布局 AppLayout', () => {
     // 面包屑与菜单文案同名，断言限定在菜单容器内
     const menu = within(document.querySelector('.ant-menu') as HTMLElement);
     for (const label of TOP_LABELS) {
-      expect(menu.getByText(label)).toBeInTheDocument();
+      expect(menu.getAllByText(label).length).toBeGreaterThan(0);
     }
     for (const label of MASTERDATA_SUB_LABELS) {
-      expect(menu.getByText(label)).toBeInTheDocument();
+      expect(menu.getAllByText(label).length).toBeGreaterThan(0);
     }
   });
 

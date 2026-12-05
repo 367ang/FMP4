@@ -223,7 +223,7 @@ describe('PeriodClosePage', () => {
     const itemsTable = screen.getByText('未复核手工凭证').closest('table') as HTMLElement;
     const unreviewedRow = within(itemsTable).getByText('未复核手工凭证').closest('tr') as HTMLElement;
     const exceptionTag = within(unreviewedRow).getByText('异常');
-    expect(exceptionTag.className).toContain('ant-tag-error');
+    expect(exceptionTag.className).toContain('fmp4-badge--danger');
     expect(within(itemsTable).getByText('提示 1').className).not.toContain('ant-tag-error');
     // 批次号与批次状态（前端组合：SUCCEEDED → 批次已成功文案）
     expect(screen.getByText(/#201/)).toBeInTheDocument();

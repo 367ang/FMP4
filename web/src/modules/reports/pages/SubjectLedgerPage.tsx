@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Card, Input, Space, Table, Typography } from 'antd';
+import { Button, Input, Space, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useEffect, useState } from 'react';
 
@@ -8,6 +8,8 @@ import type { SubjectLedgerRow } from '@/api/reports';
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import { useExport } from '@/components/export/useExport';
 import { ListToolbar, ServerPagination, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
 import { balanceCell, subjectCell } from '../components/subjectCells';
@@ -138,10 +140,10 @@ function SubjectLedgerPage() {
   ];
 
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        科目明细账
-      </Typography.Title>
+    <PageShell
+      title="科目明细账"
+      description="行 = 三级科目 × 会计月（口径与科目余额表三级行一致）；月范围最多 12 个连续月；点行查看分录明细并可穿透到凭证。"
+    >
       <ListToolbar onSearch={applyDrafts} onReset={reset} onExport={handleExport} exporting={exporting} loading={listQuery.isFetching}>
         <Space size={8} wrap>
           <MonthRangePicker
@@ -166,9 +168,6 @@ function SubjectLedgerPage() {
           />
         </Space>
       </ListToolbar>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        行 = 三级科目 × 会计月（口径与科目余额表三级行一致）；月范围最多 12 个连续月；点行查看分录明细并可穿透到凭证。
-      </Typography.Paragraph>
       {error ? (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert code={error.code} message={error.message} traceId={error.traceId ?? undefined} />
@@ -185,24 +184,26 @@ function SubjectLedgerPage() {
           />
         </div>
       ) : null}
-      <Table<SubjectLedgerRow>
-        size="small"
-        rowKey={(row) => `${row.subjectId}-${row.currency}-${row.period}`}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: '暂无数据' }}
-        onRow={(row) => ({ onClick: () => openEntries(row) })}
-      />
-      <ServerPagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(page, pageSize) => setPagination({ page, pageSize })}
-      />
+      <Panel>
+        <Table<SubjectLedgerRow>
+          size="small"
+          rowKey={(row) => `${row.subjectId}-${row.currency}-${row.period}`}
+          columns={columns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          pagination={false}
+          locale={{ emptyText: '暂无数据' }}
+          onRow={(row) => ({ onClick: () => openEntries(row) })}
+        />
+        <ServerPagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(page, pageSize) => setPagination({ page, pageSize })}
+        />
+      </Panel>
       <SubjectLedgerEntriesDrawer target={entriesTarget} onClose={() => setEntriesTarget(undefined)} />
-    </Card>
+    </PageShell>
   );
 }
 

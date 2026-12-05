@@ -170,7 +170,7 @@ test.describe('ATS-4 手工凭证', () => {
 
     // 4) 修正平衡（贷行 500 → 300）→ 借贷平衡 → UI 保存 PENDING
     await page.getByPlaceholder('金额（如 100.00）').nth(1).fill('300.00');
-    await expect(page.getByText('借贷平衡')).toBeVisible();
+    await expect(page.getByText('借贷平衡', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '保 存' }).click();
     const successToast = page.getByText(/手工凭证已保存（待复核 PENDING），凭证号 MAN-/);
     await expect(successToast).toBeVisible({ timeout: 15000 });

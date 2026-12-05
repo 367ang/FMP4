@@ -1,5 +1,7 @@
-import { Alert, Space, Spin, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+
+import ErrorAlert from '@/components/ErrorAlert';
+import StatusTag from '@/components/StatusTag';
 
 /**
  * 批次状态轮询（§4.2 第 5 条）：
@@ -26,6 +28,8 @@ export interface BatchStatusPollerProps {
   maxAttempts?: number;
   /** 状态变化回调（终态时必触发一次） */
   onChange?: (result: BatchStatusResult) => void;
+  /** 可选进度（如批次已处理条数）；不传时运行中显示不确定进度条 */
+  progress?: { done: number; total: number };
 }
 
 const TERMINAL: ReadonlySet<BatchStatus> = new Set(['success', 'failure']);
@@ -36,10 +40,10 @@ function BatchStatusPoller({
   intervalMs = 2000,
   maxAttempts = 150,
   onChange,
+  progress,
 }: BatchStatusPollerProps) {
   const [result, setResult] = useState<BatchStatusResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [attempts, setAttempts] = useState(0);
   // 防止 onChange 闭包捕获过期值；仅在状态变化时通知
   const onChangeRef = useRef(onChange);
   useEffect(() => {
@@ -50,7 +54,6 @@ function BatchStatusPoller({
     if (!batchId) {
       setResult(null);
       setError(null);
-      setAttempts(0);
       return;
     }
     const controller = new AbortController();
@@ -63,7 +66,6 @@ function BatchStatusPoller({
         const r = await fetchStatus(batchId, controller.signal);
         if (cancelled) return;
         setResult(r);
-        setAttempts(attempt);
         onChangeRef.current?.(r);
         if (TERMINAL.has(r.status)) return;
         if (attempt >= maxAttempts) {
@@ -90,44 +92,85 @@ function BatchStatusPoller({
 
   if (!batchId) return null;
 
+  const terminal = result ? TERMINAL.has(result.status) : false;
+  const running = !terminal;
+  const pct =
+    progress && progress.total > 0
+      ? Math.max(0, Math.min(100, Math.round((progress.done / progress.total) * 100)))
+      : null;
+  const tone = result?.status === 'failure' ? 'danger' : result?.status === 'success' ? 'success' : 'info';
+
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
-      <Space>
-        {result && TERMINAL.has(result.status) ? null : <Spin size="small" />}
-        <Typography.Text>
-          批次 <Typography.Text code>{batchId}</Typography.Text>
-          {result ? ` · ${statusLabel(result.status)}` : ' · 查询中…'}
-          {result?.detail ? ` · ${result.detail}` : ''}
-        </Typography.Text>
-      </Space>
-      {result?.status === 'success' ? (
-        <Alert type="success" showIcon message="批次已完成" />
-      ) : null}
+    <div className="fmp4-batch">
+      <StatusTag status={statusCode(result?.status)} />
+      <span className="fmp4-mono">{batchId}</span>
+      <div
+        className={
+          running && pct == null
+            ? 'fmp4-progress is-indeterminate'
+            : 'fmp4-progress'
+        }
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct ?? undefined}
+      >
+        <div
+          className="fmp4-progress-fill"
+          style={{
+            width: pct == null ? (terminal ? '100%' : undefined) : `${pct}%`,
+            background: tone === 'danger' ? 'var(--danger)' : tone === 'success' ? 'var(--success)' : undefined,
+          }}
+        />
+      </div>
+      <span className="fmp4-pct">
+        {pct != null ? `${progress?.done ?? 0} / ${progress?.total ?? 0} · ${pct}%` : ''}
+      </span>
+      <span style={{ fontSize: 12, color: 'var(--fg-3)' }}>
+        {result ? statusLabel(result.status) : '查询中…'}
+        {result?.detail ? ` · ${result.detail}` : ''}
+        {running ? ' · 自动刷新中…' : ''}
+      </span>
       {result?.status === 'failure' ? (
-        <Alert type="error" showIcon message="批次失败" description={result.detail} />
+        <div style={{ flexBasis: '100%' }}>
+          <ErrorAlert message="批次执行失败" remark={result.detail} />
+        </div>
       ) : null}
-      {error && !(result && TERMINAL.has(result.status)) ? (
-        <Alert type="warning" showIcon message="轮询异常" description={error} />
+      {error && !terminal ? (
+        <div style={{ flexBasis: '100%' }}>
+          <ErrorAlert type="warning" message="轮询异常" remark={error} />
+        </div>
       ) : null}
-      {attempts > 0 ? (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          已轮询 {attempts} 次
-        </Typography.Text>
-      ) : null}
-    </Space>
+    </div>
   );
+}
+
+/** 批次状态 → 全局状态字典编码（§7） */
+function statusCode(status: BatchStatus | undefined): string {
+  switch (status) {
+    case 'pending':
+      return 'PENDING';
+    case 'running':
+      return 'RUNNING';
+    case 'success':
+      return 'SUCCEEDED';
+    case 'failure':
+      return 'FAILED';
+    default:
+      return 'RUNNING';
+  }
 }
 
 function statusLabel(s: BatchStatus): string {
   switch (s) {
     case 'pending':
-      return '待执行';
+      return '批次等待执行';
     case 'running':
-      return '执行中';
+      return '批次进行中';
     case 'success':
-      return '成功';
+      return '批次已完成';
     case 'failure':
-      return '失败';
+      return '批次失败';
   }
 }
 
