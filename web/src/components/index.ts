@@ -9,6 +9,7 @@ export * from './ConfirmDangerModal';
 export * from './ErrorAlert';
 export * from './PageShell';
 export * from './Panel';
+export * from './RowAction';
 export * from './export';
 export * from './server-list';
 export * from './StatusTag';

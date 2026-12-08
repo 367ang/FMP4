@@ -27,6 +27,7 @@ import type { ErrorResponse } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 
@@ -197,28 +198,38 @@ interface SubjectNodeActions {
 }
 
 function toTreeData(nodes: SubjectTreeNode[], actions?: SubjectNodeActions): TreeDataNode[] {
-    const actionButton = (label: string, onClick: () => void) => (
-        <Button
-            type="link"
-            size="small"
-            style={{ paddingLeft: 8 }}
-            onClick={(event) => {
-                event.stopPropagation();
-                onClick();
-            }}
-        >
-            {label}
-        </Button>
-    );
     return nodes.map((node) => ({
         key: node.id ?? `${node.code ?? ''}-${node.name ?? ''}`,
         title: (
             <span>
                 {`${node.code ?? ''} ${node.name ?? ''}`.trim() || '未命名科目'}
-                {actions?.onEdit && actionButton('编辑', () => actions.onEdit?.(node))}
-                {actions?.onFreeze && node.status === 'DRAFT' && actionButton('冻结', () => actions.onFreeze?.(node))}
-                {actions?.onUnfreeze && node.status === 'FROZEN' && actionButton('解冻', () => actions.onUnfreeze?.(node))}
-                {actions?.onDelete && actionButton('删除', () => actions.onDelete?.(node))}
+                {(actions?.onEdit || actions?.onFreeze || actions?.onUnfreeze || actions?.onDelete) && (
+                    <span
+                        className="fmp4-tree-node-actions"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        {actions?.onEdit && (
+                            <RowAction tone="edit" onClick={() => actions.onEdit?.(node)}>
+                                编辑
+                            </RowAction>
+                        )}
+                        {actions?.onFreeze && node.status === 'DRAFT' && (
+                            <RowAction tone="danger" onClick={() => actions.onFreeze?.(node)}>
+                                冻结
+                            </RowAction>
+                        )}
+                        {actions?.onUnfreeze && node.status === 'FROZEN' && (
+                            <RowAction tone="danger" onClick={() => actions.onUnfreeze?.(node)}>
+                                解冻
+                            </RowAction>
+                        )}
+                        {actions?.onDelete && (
+                            <RowAction tone="danger" onClick={() => actions.onDelete?.(node)}>
+                                删除
+                            </RowAction>
+                        )}
+                    </span>
+                )}
             </span>
         ),
         children: toTreeData(node.children ?? [], actions),

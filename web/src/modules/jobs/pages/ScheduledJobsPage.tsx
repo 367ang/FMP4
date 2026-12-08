@@ -17,6 +17,7 @@ import {
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
@@ -267,15 +268,12 @@ function ScheduledJobsPage() {
       key: 'actions',
       width: 150,
       render: (_, row) => (
-        <Space size={0}>
-          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => openEdit(row)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => openEdit(row)}>
             编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            style={{ paddingInline: 0 }}
-            danger
+          </RowAction>
+          <RowAction
+            tone="edit"
             disabled={runNowMutation.isPending}
             onClick={() => {
               setActionError(null);
@@ -283,8 +281,8 @@ function ScheduledJobsPage() {
             }}
           >
             立即执行
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

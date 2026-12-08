@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Input, Space, Table } from 'antd';
+import { Input, Space, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useEffect, useState } from 'react';
 
@@ -8,6 +8,7 @@ import type { SubjectLedgerRow } from '@/api/reports';
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import { useExport } from '@/components/export/useExport';
@@ -101,9 +102,11 @@ function SubjectLedgerPage() {
       key: 'subject',
       width: 180,
       render: (_, row) => (
-        <Button type="link" size="small" style={{ paddingInline: 0 }} aria-label={`分录明细 ${row.subjectCode ?? ''}`} onClick={() => openEntries(row)}>
-          {subjectCell(row.subjectCode, row.subjectName)}
-        </Button>
+        <RowActions>
+          <RowAction ariaLabel={`分录明细 ${row.subjectCode ?? ''}`} onClick={() => openEntries(row)}>
+            {subjectCell(row.subjectCode, row.subjectName)}
+          </RowAction>
+        </RowActions>
       ),
     },
     { title: '币种', dataIndex: 'currency', key: 'currency', width: 72 },

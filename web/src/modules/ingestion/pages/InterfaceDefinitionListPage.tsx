@@ -24,6 +24,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
@@ -409,71 +410,66 @@ function InterfaceDefinitionListPage() {
       key: 'actions',
       width: 320,
       render: (_, row) => (
-        <Space size={0} wrap>
+        <RowActions>
           {row.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => openEdit(row)}>
+            <RowAction tone="edit" onClick={() => openEdit(row)}>
               编辑
-            </Button>
+            </RowAction>
           )}
-          <Button type="link" size="small" onClick={() => setFieldsFor(row)}>
+          <RowAction tone="edit" onClick={() => setFieldsFor(row)}>
             维护字段
-          </Button>
+          </RowAction>
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="edit"
               onClick={() => {
                 setActionError(null);
                 setPublishFor(row);
               }}
             >
               发布
-            </Button>
+            </RowAction>
           )}
           {(row.status === 'FROZEN' || row.status === 'DISABLED') && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setUnfreezeFor(row);
               }}
             >
               解冻
-            </Button>
+            </RowAction>
           )}
           {row.status === 'FROZEN' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDisableFor(row);
               }}
             >
               停用
-            </Button>
+            </RowAction>
           )}
-          <Button type="link" size="small" onClick={() => setVersionsFor(row)}>
+          <RowAction onClick={() => setVersionsFor(row)}>
             版本
-          </Button>
-          <Button type="link" size="small" onClick={() => handleExportTemplate(row)}>
+          </RowAction>
+          <RowAction onClick={() => handleExportTemplate(row)}>
             导出
-          </Button>
+          </RowAction>
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
-              danger
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDeleteFor(row);
               }}
             >
               删除
-            </Button>
+            </RowAction>
           )}
-        </Space>
+        </RowActions>
       ),
     },
   ];
@@ -944,22 +940,20 @@ function InterfaceFieldDrawer({
       key: 'actions',
       width: 130,
       render: (_, field) => (
-        <Space size={0}>
-          <Button type="link" size="small" onClick={() => startEdit(field)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => startEdit(field)}>
             编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
+          </RowAction>
+          <RowAction
+            tone="danger"
             onClick={() => {
               setActionError(null);
               setDeleteFieldFor(field);
             }}
           >
             删除
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

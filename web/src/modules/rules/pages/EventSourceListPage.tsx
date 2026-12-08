@@ -22,6 +22,7 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
@@ -153,39 +154,39 @@ function actionsForRow(
   },
 ) {
   return (
-    <Space size={4} wrap>
+    <RowActions>
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" onClick={handlers.onEdit}>
+        <RowAction tone="edit" onClick={handlers.onEdit}>
           编辑
-        </Button>
+        </RowAction>
       )}
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" onClick={handlers.onValidate}>
+        <RowAction onClick={handlers.onValidate}>
           校验
-        </Button>
+        </RowAction>
       )}
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" onClick={handlers.onFreeze}>
+        <RowAction tone="danger" onClick={handlers.onFreeze}>
           冻结
-        </Button>
+        </RowAction>
       )}
       {row.status === 'FROZEN' && (
-        <Button type="link" size="small" onClick={handlers.onUnfreeze}>
+        <RowAction tone="danger" onClick={handlers.onUnfreeze}>
           解冻
-        </Button>
+        </RowAction>
       )}
-      <Button type="link" size="small" onClick={handlers.onPreview}>
+      <RowAction onClick={handlers.onPreview}>
         样本预览
-      </Button>
-      <Button type="link" size="small" onClick={handlers.onHistory}>
+      </RowAction>
+      <RowAction onClick={handlers.onHistory}>
         版本历史
-      </Button>
+      </RowAction>
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" danger onClick={handlers.onDelete}>
+        <RowAction tone="danger" onClick={handlers.onDelete}>
           删除
-        </Button>
+        </RowAction>
       )}
-    </Space>
+    </RowActions>
   );
 }
 

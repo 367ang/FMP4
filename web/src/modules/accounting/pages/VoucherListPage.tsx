@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQueryState } from '@/components/server-list';
@@ -121,9 +122,11 @@ function VoucherListPage() {
       key: 'actions',
       width: 100,
       render: (_, row) => (
-        <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setDetailId(Number(row.id))}>
-          分录明细
-        </Button>
+        <RowActions>
+          <RowAction onClick={() => setDetailId(Number(row.id))}>
+            分录明细
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

@@ -1,10 +1,11 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Input, Select, Table, Typography } from 'antd';
+import { Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
 import { httpClient } from '@/api/client';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters, useUrlQueryState } from '@/components/server-list';
@@ -111,9 +112,11 @@ function EventAccountingPage() {
       key: 'actions',
       width: 110,
       render: (_, row) => (
-        <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setDetailRecordId(Number(row.id))}>
-          详情与历史
-        </Button>
+        <RowActions>
+          <RowAction onClick={() => setDetailRecordId(Number(row.id))}>
+            详情与历史
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

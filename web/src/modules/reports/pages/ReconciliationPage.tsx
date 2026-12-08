@@ -10,6 +10,7 @@ import type { ReconciliationDiffItem, ReconciliationQuery, ReconciliationRow } f
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
@@ -291,9 +292,11 @@ function ReconciliationPage() {
       key: 'actions',
       width: 90,
       render: (_, row) => (
-        <a data-testid="row-detail-link" onClick={() => setDetailRow(row)}>
-          详情
-        </a>
+        <RowActions>
+          <RowAction testId="row-detail-link" onClick={() => setDetailRow(row)}>
+            详情
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

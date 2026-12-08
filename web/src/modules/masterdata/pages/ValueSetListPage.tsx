@@ -24,6 +24,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
@@ -229,41 +230,38 @@ function ValueSetListPage() {
       key: 'actions',
       width: 320,
       render: (_, row) => (
-        <Space size={0} wrap>
-          <Button type="link" size="small" onClick={() => setItemsFor(row)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => setItemsFor(row)}>
             维护值项
-          </Button>
-          <Button type="link" size="small" onClick={() => setReferencesFor(row)}>
+          </RowAction>
+          <RowAction onClick={() => setReferencesFor(row)}>
             引用查询
-          </Button>
+          </RowAction>
           {isValueSetDisabled(row) ? (
-            <Button type="link" size="small" onClick={() => enableMutation.mutate({ id: row.id as number, version: row.version ?? 0 })}>
+            <RowAction tone="edit" onClick={() => enableMutation.mutate({ id: row.id as number, version: row.version ?? 0 })}>
               启用
-            </Button>
+            </RowAction>
           ) : (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDisableFor(row);
               }}
             >
               停用
-            </Button>
+            </RowAction>
           )}
-          <Button
-            type="link"
-            size="small"
-            danger
+          <RowAction
+            tone="danger"
             onClick={() => {
               setActionError(null);
               setDeleteFor(row);
             }}
           >
             删除
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
@@ -600,22 +598,20 @@ function ValueSetItemDrawer({ valueSet, onClose }: { valueSet: ValueSetRow | nul
       key: 'actions',
       width: 140,
       render: (_, item) => (
-        <Space>
-          <Button type="link" size="small" onClick={() => startEdit(item)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => startEdit(item)}>
             编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
+          </RowAction>
+          <RowAction
+            tone="danger"
             onClick={() => {
               setActionError(null);
               setDeleteItemFor(item);
             }}
           >
             删除
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

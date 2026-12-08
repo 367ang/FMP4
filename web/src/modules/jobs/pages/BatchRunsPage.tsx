@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Input, Select, Space, Table, Tabs, Tooltip, Typography, message } from 'antd';
+import { Input, Select, Table, Tabs, Tooltip, Typography, message } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
@@ -15,6 +15,7 @@ import {
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
@@ -188,16 +189,13 @@ function BatchRunsPage() {
       key: 'actions',
       width: 130,
       render: (_, row) => (
-        <Space size={0}>
-          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setDetailBatchId(row.id ?? null)}>
+        <RowActions>
+          <RowAction onClick={() => setDetailBatchId(row.id ?? null)}>
             详情
-          </Button>
+          </RowAction>
           {row.status === 'INTERRUPTED' || row.status === 'FAILED' ? (
-            <Button
-              type="link"
-              size="small"
-              style={{ paddingInline: 0 }}
-              danger
+            <RowAction
+              tone="edit"
               disabled={rerunMutation.isPending}
               onClick={() => {
                 setActionError(null);
@@ -205,9 +203,9 @@ function BatchRunsPage() {
               }}
             >
               重跑
-            </Button>
+            </RowAction>
           ) : null}
-        </Space>
+        </RowActions>
       ),
     },
   ];

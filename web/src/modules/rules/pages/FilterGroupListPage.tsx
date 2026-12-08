@@ -22,6 +22,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
@@ -464,28 +465,26 @@ function FilterGroupListPage() {
       key: 'actions',
       width: 300,
       render: (_, row) => (
-        <Space>
-          <Button type="link" size="small" onClick={() => openEditor(row)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => openEditor(row)}>
             编辑
-          </Button>
-          <Button type="link" size="small" onClick={() => setPreviewFor(row)}>
+          </RowAction>
+          <RowAction onClick={() => setPreviewFor(row)}>
             样本预览
-          </Button>
-          <Button type="link" size="small" onClick={() => setHistoryFor(row)}>
+          </RowAction>
+          <RowAction onClick={() => setHistoryFor(row)}>
             版本历史
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
+          </RowAction>
+          <RowAction
+            tone="danger"
             onClick={() => {
               setActionError(null);
               setDeleteFor(row);
             }}
           >
             删除
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

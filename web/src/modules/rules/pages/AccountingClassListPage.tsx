@@ -27,6 +27,7 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
@@ -683,77 +684,70 @@ function AccountingClassListPage() {
       key: 'actions',
       width: 300,
       render: (_, row) => (
-        <Space size={4} wrap>
+        <RowActions>
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="edit"
               onClick={() => {
                 setActionError(null);
                 openEditor(row);
               }}
             >
               编辑
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => validateMutation.mutate(row)}>
+            <RowAction onClick={() => validateMutation.mutate(row)}>
               校验
-            </Button>
+            </RowAction>
           )}
-          <Button
-            type="link"
-            size="small"
+          <RowAction
             onClick={() => {
               setActionError(null);
               setPreviewFor(row);
             }}
           >
             样本预览
-          </Button>
+          </RowAction>
           {row.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => copyMutation.mutate(row.id as number)}>
+            <RowAction tone="edit" onClick={() => copyMutation.mutate(row.id as number)}>
               复制
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setStatusFor({ row, disable: true });
               }}
             >
               停用
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DISABLED' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="edit"
               onClick={() => {
                 setActionError(null);
                 setStatusFor({ row, disable: false });
               }}
             >
               恢复
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
-              danger
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDeleteFor(row);
               }}
             >
               删除
-            </Button>
+            </RowAction>
           )}
-        </Space>
+        </RowActions>
       ),
     },
   ];
@@ -789,22 +783,20 @@ function AccountingClassListPage() {
       width: 120,
       render: (_, field) =>
         rule.status === 'DRAFT' && classRow?.status === 'DRAFT' ? (
-          <Space size={4}>
-            <Button type="link" size="small" onClick={() => setFieldModal({ rule, mode: 'edit', initial: field })}>
+          <RowActions>
+            <RowAction tone="edit" onClick={() => setFieldModal({ rule, mode: 'edit', initial: field })}>
               编辑
-            </Button>
-            <Button
-              type="link"
-              size="small"
-              danger
+            </RowAction>
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDeleteFieldFor({ rule, field });
               }}
             >
               删除
-            </Button>
-          </Space>
+            </RowAction>
+          </RowActions>
         ) : (
           <Typography.Text type="secondary">只读</Typography.Text>
         ),
@@ -822,55 +814,51 @@ function AccountingClassListPage() {
       key: 'actions',
       width: 240,
       render: (_, rule) => (
-        <Space size={4} wrap>
+        <RowActions>
           {rule.status === 'DRAFT' && classRow?.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => setRuleModal({ mode: 'edit', initial: rule })}>
+            <RowAction tone="edit" onClick={() => setRuleModal({ mode: 'edit', initial: rule })}>
               编辑
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => ruleCopyMutation.mutate(rule)}>
+            <RowAction tone="edit" onClick={() => ruleCopyMutation.mutate(rule)}>
               复制
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 ruleStatusMutation.mutate({ rule, disable: true });
               }}
             >
               停用
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DISABLED' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="edit"
               onClick={() => {
                 setActionError(null);
                 ruleStatusMutation.mutate({ rule, disable: false });
               }}
             >
               恢复
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
-              danger
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDeleteRuleFor(rule);
               }}
             >
               删除
-            </Button>
+            </RowAction>
           )}
-        </Space>
+        </RowActions>
       ),
     },
   ];

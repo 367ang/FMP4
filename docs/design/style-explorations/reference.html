@@ -263,6 +263,10 @@ textarea.field-control { height: auto; min-height: 64px; padding: 8px 10px; resi
 .link { color: var(--fg); font-size: 13px; margin-right: 10px; text-decoration: none; cursor: pointer; }
 .link:hover { text-decoration: underline; }
 .link:last-child { margin-right: 0; }
+/* 行操作语义色（§12，2026-12-08 决策采纳）：查看=正文 · 编辑/写=accent · 危险=danger */
+.link.is-edit { color: var(--accent); }
+[data-theme="dark"] .link.is-edit { color: var(--accent-bright); }
+.link.is-danger { color: var(--danger); }
 .table-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 10px 14px; border-top: 1px solid var(--border);
@@ -588,7 +592,7 @@ textarea.field-control { height: auto; min-height: 64px; padding: 8px 10px; resi
                 <td>2026-11-02</td><td class="strong">记-0108</td><td>手工计提-11月佣金</td><td>6602.03 销售费用-佣金</td>
                 <td class="num amount">36,000.00</td><td class="num amount"></td>
                 <td><span class="badge is-warning">待复核</span></td>
-                <td class="ops"><a class="link">查看</a><a class="link">复核</a></td>
+                <td class="ops"><a class="link">查看</a><a class="link is-edit">复核</a></td>
               </tr>
               <tr>
                 <td>2026-11-02</td><td class="strong">记-0098</td><td>红冲 · 原凭证 记-0076</td><td>6001.01 主营业务收入</td>
@@ -600,7 +604,7 @@ textarea.field-control { height: auto; min-height: 64px; padding: 8px 10px; resi
                 <td>2026-11-01</td><td class="strong">记-0089</td><td>渠道分润-10月结算</td><td>6602.01 销售费用-渠道费</td>
                 <td class="num amount">12,600.00</td><td class="num amount"></td>
                 <td><span class="badge is-danger">生成失败</span></td>
-                <td class="ops"><a class="link">查看</a><a class="link">重试批</a></td>
+                <td class="ops"><a class="link">查看</a><a class="link is-edit">重试批</a></td>
               </tr>
               <tr>
                 <td>2026-10-31</td><td class="strong">记-0085</td><td>支付订单结算-批量</td><td>2221.05 应交税费-销项</td>
@@ -775,8 +779,63 @@ textarea.field-control { height: auto; min-height: 64px; padding: 8px 10px; resi
         </div>
       </section>
 
+      <!-- 12 行操作语义色（提案，2026-12） -->
+      <section class="sec" id="s12">
+        <div class="sec-head"><span class="sec-no">12</span><span class="sec-title">行操作语义色</span><span class="sec-hint">查看 = 正文 · 编辑/写 = accent · 危险 = danger · 文字始终在，颜色不作唯一区分</span></div>
+        <div class="panel panel-pad">
+          <div class="dict">
+            <div class="dict-item"><a class="link" style="margin-right:0;">查看</a><span class="dict-desc">只读 / 穿透：详情 · 分录明细 · 穿透 · 样本预览 · 版本历史 · 引用查看</span></div>
+            <div class="dict-item"><a class="link is-edit" style="margin-right:0;">编辑</a><span class="dict-desc">可逆写操作：编辑 · 修改 · 复制 · 字段行 / 映射行 · 发布 · 复核 · 重跑 · 立即执行</span></div>
+            <div class="dict-item"><a class="link is-danger" style="margin-right:0;">删除</a><span class="dict-desc">危险动作（ConfirmDangerModal 二次确认）：删除 · 停用 · 冻结 · 解冻 · 红冲 · 回滚</span></div>
+          </div>
+          <p style="margin-top:12px;font-size:12px;color:var(--fg-3);line-height:1.7;">设计要点：三档即止、不引入第四色相——发布 / 复核等生效类并入编辑档；危险档与危险确认弹窗的红色按钮同色呼应；暗主题编辑档用 --accent-bright 保证对比。</p>
+        </div>
+        <div class="panel">
+          <table class="table">
+            <thead>
+              <tr><th>对象</th><th>状态</th><th class="ops">操作（真实页面混合形态）</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="strong">条件组 CV_0303</td>
+                <td><span class="badge is-muted">已停用</span></td>
+                <td class="ops"><a class="link is-edit">编辑</a><a class="link">样本预览</a><a class="link">版本历史</a><a class="link is-danger">删除</a></td>
+              </tr>
+              <tr>
+                <td class="strong">事件来源 ES-PAY-ORDER-P4</td>
+                <td><span class="badge is-info">已冻结</span></td>
+                <td class="ops"><a class="link">样本预览</a><a class="link">版本历史</a><a class="link is-danger">解冻</a></td>
+              </tr>
+              <tr>
+                <td class="strong">接口定义 IF_PAY_ORDER</td>
+                <td><span class="badge is-muted">草稿</span></td>
+                <td class="ops"><a class="link is-edit">编辑</a><a class="link is-edit">字段行</a><a class="link is-edit">发布</a><a class="link is-danger">删除</a></td>
+              </tr>
+              <tr>
+                <td class="strong">凭证 记-0112</td>
+                <td><span class="badge is-warning">待复核</span></td>
+                <td class="ops"><a class="link">查看</a><a class="link is-edit">复核</a></td>
+              </tr>
+              <tr>
+                <td class="strong">执行批 B-20261116-0021</td>
+                <td><span class="badge is-danger">失败</span></td>
+                <td class="ops"><a class="link">详情</a><a class="link is-edit">重跑</a></td>
+              </tr>
+              <tr>
+                <td class="strong">计划任务 ACCOUNTING_DAILY</td>
+                <td><span class="badge is-success">启用</span></td>
+                <td class="ops"><a class="link is-edit">编辑</a><a class="link is-edit">立即执行</a><a class="link is-danger">停用</a><a class="link">运行日志</a></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="table-footer">
+            <span class="table-total">危险档点击一律弹 ConfirmDangerModal（影响范围确认），与 §10 弹层示例同色呼应</span>
+          </div>
+        </div>
+      </section>
+
       <div class="foot-note">
-        参考文件 · 不作为生产基线。基于前端设计美学讨论结论（Q1–Q15）生成：Geist 亮主题与 Linear 暗主题视作同一设计语言的双主题；三态切换（亮 / 暗 / 跟随系统）+ localStorage 持久化；仅主题切换与示例交互使用了少量原生 JS。
+        参考文件 · 不作为生产基线。基于前端设计美学讨论结论（Q1–Q15）生成：Geist 亮主题与 Linear 暗主题视作同一设计语言的双主题；三态切换（亮 / 暗 / 跟随系统）+ localStorage 持久化；仅主题切换与示例交互使用了少量原生 JS。2026-12-08 增补：§12 行操作语义色经评审采纳（查看 = 正文 · 编辑/写 = accent · 危险 = danger），权威规范见《前端设计规范》§8.2，实现为全局 RowAction/RowActions 组件。
       </div>
     </main>
   </div>

@@ -1041,3 +1041,79 @@ body.fmp4-skin .ant-typography-secondary {
 body.fmp4-skin .ant-spin-dot-item {
   background-color: var(--accent);
 }
+
+/* ---------- 行操作语义色（设计规范 §8.2，2026-12-08 决策采纳） ----------
+   三档：view=正文 · edit=accent（暗用 accent-bright）· danger=danger；
+   置于文件末尾以覆盖上方 .ant-btn-link 系列（含 :hover/:active 变体）。 */
+.fmp4-ops {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  row-gap: 2px;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+
+/* 树节点行内操作（科目管理 Tree）：隔离 stopPropagation 并与节点名留距 */
+.fmp4-tree-node-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.fmp4-ops .ant-btn {
+  flex: none;
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--view {
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit {
+  color: var(--accent);
+}
+
+[data-theme='dark'] body.fmp4-skin .ant-btn.fmp4-rowaction--edit,
+[data-theme='dark'] body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):hover,
+[data-theme='dark'] body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):active {
+  color: var(--accent-bright);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger {
+  color: var(--danger);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):active,
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):active,
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):active {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):active {
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):active {
+  color: var(--accent);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):active {
+  color: var(--danger);
+}

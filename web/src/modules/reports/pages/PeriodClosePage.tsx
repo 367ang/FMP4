@@ -14,6 +14,7 @@ import {
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
@@ -133,9 +134,11 @@ function PeriodClosePage() {
       key: 'actions',
       width: 80,
       render: (_, row) => (
-        <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setDetailRunId(row.id ?? null)}>
-          详情
-        </Button>
+        <RowActions>
+          <RowAction onClick={() => setDetailRunId(row.id ?? null)}>
+            详情
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

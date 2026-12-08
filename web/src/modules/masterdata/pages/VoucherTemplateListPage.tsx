@@ -23,6 +23,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
@@ -272,25 +273,23 @@ function VoucherTemplateListPage() {
       key: 'actions',
       width: 200,
       render: (_, row) => (
-        <Space size={0}>
-          <Button type="link" size="small" onClick={() => openEdit(row)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => openEdit(row)}>
             编辑
-          </Button>
-          <Button type="link" size="small" onClick={() => setFieldsFor(row)}>
+          </RowAction>
+          <RowAction tone="edit" onClick={() => setFieldsFor(row)}>
             维护字段
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
+          </RowAction>
+          <RowAction
+            tone="danger"
             onClick={() => {
               setActionError(null);
               setDeleteFor(row);
             }}
           >
             删除
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
@@ -635,22 +634,20 @@ function VoucherTemplateFieldDrawer({ template, onClose }: { template: VoucherTe
       key: 'actions',
       width: 130,
       render: (_, field) => (
-        <Space size={0}>
-          <Button type="link" size="small" onClick={() => startEdit(field)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => startEdit(field)}>
             编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
+          </RowAction>
+          <RowAction
+            tone="danger"
             onClick={() => {
               setActionError(null);
               setDeleteFieldFor(field);
             }}
           >
             删除
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

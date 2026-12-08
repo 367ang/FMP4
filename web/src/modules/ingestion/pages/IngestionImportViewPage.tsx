@@ -1,5 +1,5 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Input, Select, Table } from 'antd';
+import { Input, Select, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
@@ -275,9 +276,11 @@ function IngestionImportViewPage() {
       key: 'actions',
       width: 100,
       render: (_, row) => (
-        <Button type="link" size="small" onClick={() => setDetailBatchId(row.batchId ?? null)}>
-          查看详情
-        </Button>
+        <RowActions>
+          <RowAction onClick={() => setDetailBatchId(row.batchId ?? null)}>
+            查看详情
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
@@ -302,9 +305,11 @@ function IngestionImportViewPage() {
       key: 'actions',
       width: 100,
       render: (_, row) => (
-        <Button type="link" size="small" onClick={() => setTraceTargetId(row.id ?? null)}>
-          目标穿透
-        </Button>
+        <RowActions>
+          <RowAction onClick={() => setTraceTargetId(row.id ?? null)}>
+            目标穿透
+          </RowAction>
+        </RowActions>
       ),
     },
   ];

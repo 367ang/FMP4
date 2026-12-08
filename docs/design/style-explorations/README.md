@@ -32,7 +32,7 @@ style-explorations/
 ## 决策后处理
 
 - **已定稿**（2026-11-16）：视觉基调选定 **Geist 亮 / Linear 暗双主题**（同一设计语言的双主题，非混合壳）；权威规范见 [../会计中台前端设计规范.md](../会计中台前端设计规范.md)，决策记录见 [../../adr/0004-frontend-visual-language.md](../../adr/0004-frontend-visual-language.md)。
-- **视觉基准实物**：[reference.html](./reference.html)——按定稿结论生成的双主题组件参考（token 全表、状态字典、密度两档、三态切换、彩蛋边界），页面开发照它对齐；仅主题切换与示例交互用了少量原生 JS，其余纯 HTML+CSS。
+- **视觉基准实物**：[reference.html](./reference.html)——按定稿结论生成的双主题组件参考（token 全表、状态字典、密度两档、三态切换、行操作语义色、彩蛋边界），页面开发照它对齐；仅主题切换与示例交互用了少量原生 JS，其余纯 HTML+CSS。
 - 落地方向：定稿 token 在 `web/` 的 antd 5 `ConfigProvider` theme 内实现（亮 `defaultAlgorithm`+`#0070f3` / 暗 `darkAlgorithm`+`#5e6ad2`）；未选方向（shadcn、Stripe、Ramp/Mercury）保留作演进参考（token 可换肤，对应讨论 Q2-b）。
 - 落地实现（2026-12 第三轮）：`web/src/app/theme/antdTheme.ts`（token）+ `web/src/styles/skin.css`（组件形态）+ `PageShell`/`Panel`（页面骨架）；验收见《[前端设计规范](../会计中台前端设计规范.md)》§13 第 6–10 条。
 - 与 `docs/design/prototype/` 的关系：prototype 是早期"Linear 式深色侧栏 + Vercel 式浅色内容区"混合方案；本目录提供了系统候选集并完成定稿，以《前端设计规范》为最终口径。

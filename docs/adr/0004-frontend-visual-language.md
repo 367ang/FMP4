@@ -35,3 +35,5 @@
 - 补充落地方式：antd 5 只作**行为层**，视觉由三层构成——token（`web/src/app/theme/antdTheme.ts`）+ 皮肤（`web/src/styles/skin.css`）+ 页面骨架（`PageShell` / `Panel` / 基础组件）。仅换 token 无法得到 reference 的组件形态。
 - 修正主按钮色：亮主题主按钮用 `--btn-bg` `#171717`（reference `.btn-primary`），暗主题 `#5e6ad2`；`colorPrimary` 只承担链接、焦点环、选中态、进行中/进度，不再作为主按钮底色。
 - 原因：2026-11-17 第一轮改造只落 token 与少数组件，页面仍是 antd 默认形态；本次补组件形态层，避免“规范验收通过但视觉不像 reference”。
+
+- 操作列语义色扩展（2026-12-08）：reference 的单色 `.ops .link` 经评审扩展为三档——查看=正文、编辑/写=accent（暗用 accent-bright）、危险=danger；生效类动作（发布/复核/执行）并入 accent 档，不引入第四色相。权威口径见《前端设计规范》§8.2，实现为全局 `RowAction`/`RowActions` 组件。
