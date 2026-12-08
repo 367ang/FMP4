@@ -172,19 +172,28 @@ test.describe('AT-5 报表旅程', () => {
     const entriesDrawer = page.locator('.ant-drawer').filter({ hasText: '分录明细' });
     await expect(entriesDrawer).toBeVisible();
     // 抽屉列有效分录：黄金样本凭证号行 + 点击凭证号穿透到凭证明细。
-    // 共享 dev 库累积多批数据时，黄金样本可能不在第 1 页——先按分页查找。
+    // 共享 dev 库累积多批数据（每轮 +N 行），黄金样本所在页随漂移——按 API 响应确定性翻页：
+    // keepPreviousData 会让旧页数据在翻页后仍显示，仅凭页码/固定等待会跳页漏找，
+    // 因此每页以 /subject-ledger/entries 响应体是否含凭证号为准。
     const entryRow = entriesDrawer.locator('tbody tr').filter({ hasText: voucherNo });
     const nextPageButton = entriesDrawer.locator('.ant-pagination-next button');
-    const activePage = entriesDrawer.locator('.ant-pagination-item-active');
-    // 等第 1 页数据加载完成（底栏「共 N 条」出现）后再查，避免加载中误翻页
+    const entriesResponse = () =>
+      page.waitForResponse(
+        (r) => r.url().includes('/api/v1/reports/subject-ledger/entries') && r.status() === 200,
+        { timeout: 15000 },
+      );
+    const listHasVoucher = (bodyText: string) => {
+      const body = JSON.parse(bodyText) as { list?: Array<Record<string, unknown>> };
+      return (body.list ?? []).some((row) => String(row['voucherNo'] ?? row['voucher_no'] ?? '') === voucherNo);
+    };
     await expect(entriesDrawer.locator('.fmp4-table-total')).toContainText('共');
-    for (let attempt = 0; attempt < 10; attempt++) {
-      if ((await entryRow.count()) > 0) break;
-      if (await nextPageButton.isDisabled()) break;
-      const before = await activePage.innerText();
-      await nextPageButton.click();
-      await expect(activePage).not.toHaveText(before);
-      await page.waitForTimeout(300);
+    if ((await entryRow.count()) === 0) {
+      for (let attempt = 0; attempt < 10; attempt++) {
+        if (await nextPageButton.isDisabled()) break;
+        const resPromise = entriesResponse();
+        await nextPageButton.click();
+        if (listHasVoucher(await (await resPromise).text())) break;
+      }
     }
     await expect(entryRow).toBeVisible();
     await entryRow.getByRole('button', { name: '穿透到凭证 ' + voucherNo }).click();

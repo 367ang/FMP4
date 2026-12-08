@@ -29,6 +29,13 @@ cp deploy/docker/env.example deploy/docker/.env    # 首次：填写数据库与
 docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env up -d
 ```
 
+macOS 可选：把后端注册为登录常驻服务（launchd LaunchAgent，登录自启、崩溃自动拉起，不随终端/会话退出）：
+
+```bash
+scripts/dev-server.sh install [server-dir]   # 安装并启动；默认 <当前仓库>/server，日志 ~/Library/Logs/fmp4-backend.log
+scripts/dev-server.sh status | start | stop | restart | logs | uninstall
+```
+
 验证命令：`cd server && mvn verify`；`cd web && pnpm lint && pnpm typecheck && pnpm test`（其余脚本见 `web/package.json`）。
 
 ## 依赖安全审计
