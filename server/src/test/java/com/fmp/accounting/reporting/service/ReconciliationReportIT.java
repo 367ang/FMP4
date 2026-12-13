@@ -137,10 +137,13 @@ class ReconciliationReportIT extends AbstractPostingIT {
                 """, idemKey);
         long requestId = jdbc.queryForObject(
                 "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, idemKey);
-        jdbc.update("""
+        // 头 id 经 RETURNING 取真实主键：不能拿 ingest_request.id 当 header_id——
+        // 两表序列在共享库上会漂移，仅对齐时恰好可过（长期库上 FK 违约）
+        long headerId = jdbc.queryForObject("""
                 INSERT INTO interface_header (request_id, interface_code, source_system, header_values, status)
                 VALUES (?, 'PAY_ORDER', 'it-core-hop-a', '{}'::jsonb, 'SYNCED')
-                """, requestId);
+                RETURNING id
+                """, Long.class, requestId);
         jdbc.update("""
                 INSERT INTO interface_line (header_id, interface_code, line_no, biz_no, source_record_key,
                                             line_payload, line_values, status)
@@ -148,7 +151,7 @@ class ReconciliationReportIT extends AbstractPostingIT {
                         jsonb_build_object('bizNo', ?::text, 'amount', ?::text, 'currency', ?::text),
                         jsonb_build_object('bizNo', ?::text, 'amount', ?::text, 'currency', ?::text),
                         'SYNCED')
-                """, requestId, bizNo, recordKey, bizNo, lineAmount, lineCurrency,
+                """, headerId, bizNo, recordKey, bizNo, lineAmount, lineCurrency,
                 bizNo, lineAmount, lineCurrency);
         long lineId = jdbc.queryForObject(
                 "SELECT id FROM interface_line WHERE source_record_key = ?", Long.class, recordKey);

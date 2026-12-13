@@ -174,16 +174,20 @@ class JobCenterIT {
         assertThat(detail.latestRun()).isNotNull();
         assertThat(detail.latestRun().status()).isEqualTo("SUCCEEDED");
 
-        // 运行日志列表：默认当月可查到本次运行
+        // 期间必填后查询需显式提供期间（缺失 400 见下方用例）：当月区间覆盖本次运行
+        LocalDate monthStart = LocalDate.now().withDayOfMonth(1);
+        LocalDate monthEnd = LocalDate.now().withDayOfMonth(1).plusMonths(1).minusDays(1);
+
+        // 运行日志列表：当月期间可查到本次运行
         PageResponse<com.fmp.accounting.job.domain.JobRun> runs =
-                jobRunQueryService.page(batchId, null, null, null, 1, 20);
+                jobRunQueryService.page(batchId, null, monthStart, monthEnd, 1, 20);
         assertThat(runs.total()).isEqualTo(1);
         assertThat(runs.list().get(0).getStatus()).isEqualTo("SUCCEEDED");
         assertThat(runs.list().get(0).getBatchId()).isEqualTo(batchId);
 
-        // 批次列表（默认当月 + 类型筛选）：统计来自 SQL 聚合
+        // 批次列表（当月期间 + 类型筛选）：统计来自 SQL 聚合
         PageResponse<com.fmp.accounting.job.api.BatchJobListResponse> batches =
-                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.SUCCEEDED, null, null, 1, 20);
+                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.SUCCEEDED, monthStart, monthEnd, 1, 20);
         assertThat(batches.total()).isEqualTo(1);
         var row = batches.list().get(0);
         assertThat(row.id()).isEqualTo(batchId);
@@ -194,8 +198,8 @@ class JobCenterIT {
         var view = batchRuntime.status(batchId);
         assertThat(view.itemStatistics().succeeded()).isEqualTo(2);
 
-        // 计划任务列表（默认当月）可查到本计划
-        PageResponse<ScheduledJobResponse> jobs = scheduledJobService.page(null, null, 1, 20);
+        // 计划任务列表（当月期间）可查到本计划
+        PageResponse<ScheduledJobResponse> jobs = scheduledJobService.page(monthStart, monthEnd, 1, 20);
         assertThat(jobs.list()).anyMatch(j -> jobCode.equals(j.jobCode()));
     }
 
@@ -370,7 +374,9 @@ class JobCenterIT {
 
         // 列表行携带 errorMessage，与批次详情错误信息一致（工单 09b）
         PageResponse<com.fmp.accounting.job.api.BatchJobListResponse> batches =
-                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.FAILED, null, null, 1, 20);
+                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.FAILED,
+                        LocalDate.now().withDayOfMonth(1),
+                        LocalDate.now().withDayOfMonth(1).plusMonths(1).minusDays(1), 1, 20);
         var row = batches.list().stream().filter(r -> batchId == r.id()).findFirst().orElseThrow();
         assertThat(row.errorMessage()).isEqualTo(batchError);
     }
@@ -390,5 +396,39 @@ class JobCenterIT {
                 .isInstanceOf(BizException.class);
         assertThatThrownBy(() -> scheduledJobService.page(from, to, 1, 20))
                 .isInstanceOf(BizException.class);
+    }
+
+    // ===== 期间必填（B 端第五轮 Q14 收紧：删除「两端均空默认当月」分支）=====
+
+    @Test
+    void 期间缺失返回400统一错误体() throws Exception {
+        LocalDate from = LocalDate.of(2026, 1, 1);
+
+        // service 层：两端均空 / 仅一端 → 400 JOB_QUERY_PERIOD_REQUIRED
+        assertThatThrownBy(() -> batchJobQueryService.page(null, null, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e -> {
+                    assertThat(e.getStatus().value()).isEqualTo(400);
+                    assertThat(e.getCode()).isEqualTo("JOB_QUERY_PERIOD_REQUIRED");
+                });
+        assertThatThrownBy(() -> jobRunQueryService.page(null, null, from, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e ->
+                        assertThat(e.getCode()).isEqualTo("JOB_QUERY_PERIOD_REQUIRED"));
+        assertThatThrownBy(() -> scheduledJobService.page(null, from, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e ->
+                        assertThat(e.getCode()).isEqualTo("JOB_QUERY_PERIOD_REQUIRED"));
+
+        // HTTP 层：三个查询入口缺失期间均返回 400 统一错误体
+        mockMvc.perform(get("/api/v1/batch-jobs"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_QUERY_PERIOD_REQUIRED"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+        mockMvc.perform(get("/api/v1/job-runs"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_QUERY_PERIOD_REQUIRED"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+        mockMvc.perform(get("/api/v1/scheduled-jobs"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_QUERY_PERIOD_REQUIRED"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 }

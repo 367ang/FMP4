@@ -48,10 +48,11 @@ public class ValueSetService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ValueSetResponse> page(String codeLike, PageRequest pageRequest) {
+    public PageResponse<ValueSetResponse> page(String codeLike, String sortField, String sortOrder,
+                                               PageRequest pageRequest) {
         long total = valueSetMapper.count(codeLike);
         var list = valueSetMapper
-                .selectPage(codeLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, sortField, sortOrder, pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(ValueSetService::toResponse)
                 .toList();

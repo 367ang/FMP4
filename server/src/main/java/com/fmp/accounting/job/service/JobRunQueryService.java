@@ -15,7 +15,7 @@ import java.time.YearMonth;
 /**
  * 运行日志查询用例（工单 09 任务中心）：job_run 列表（batchId/status/创建日期范围筛选 + 分页）。
  *
- * <p>服务端强制口径：默认当月按 {@code created_at} 过滤，日期跨度最多 31 天（§4.2）。
+ * <p>服务端强制口径：期间必填（缺失 400）按 {@code created_at} 过滤，日期跨度最多 31 天（§4.2）。
  */
 @Service
 public class JobRunQueryService {
@@ -26,7 +26,7 @@ public class JobRunQueryService {
         this.runMapper = runMapper;
     }
 
-    /** 运行日志列表（服务端分页）。dateFrom/dateTo 缺省时默认当月。 */
+    /** 运行日志列表（服务端分页）。期间必填：dateFrom/dateTo 缺失 400。 */
     @Transactional(readOnly = true)
     public PageResponse<JobRun> page(Long batchId, BatchStatus status,
                                      LocalDate dateFrom, LocalDate dateTo, int page, int pageSize) {

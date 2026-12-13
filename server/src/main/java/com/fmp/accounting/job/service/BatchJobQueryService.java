@@ -41,7 +41,7 @@ public class BatchJobQueryService {
         this.runMapper = runMapper;
     }
 
-    /** 批次列表（服务端分页 + 本页批次 item 四态统计）。dateFrom/dateTo 缺省默认当月（created_at）。 */
+    /** 批次列表（服务端分页 + 本页批次 item 四态统计）。期间必填：dateFrom/dateTo 缺失 400（created_at）。 */
     @Transactional(readOnly = true)
     public PageResponse<BatchJobListResponse> page(String jobType, BatchStatus status,
                                                    LocalDate dateFrom, LocalDate dateTo,

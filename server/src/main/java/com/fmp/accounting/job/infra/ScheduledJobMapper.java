@@ -54,7 +54,7 @@ public interface ScheduledJobMapper {
                       @Param("params") String params,
                       @Param("enabled") boolean enabled);
 
-    /** 计划任务列表总数（工单 09：updated_at 日期范围筛选，默认当月由服务层计算）。 */
+    /** 计划任务列表总数（工单 09：updated_at 日期范围筛选，期间必填由服务层校验）。 */
     long countPage(@Param("dateFrom") java.time.LocalDate dateFrom,
                    @Param("dateTo") java.time.LocalDate dateTo);
 

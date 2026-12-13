@@ -4919,7 +4919,7 @@
           "voucher-templates"
         ],
         "summary": "分页查询凭证表",
-        "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。",
+        "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。",
         "operationId": "page_1",
         "parameters": [
           {
@@ -4941,6 +4941,35 @@
               "type": "string"
             },
             "example": "付款"
+          },
+          {
+            "name": "sortField",
+            "in": "query",
+            "description": "排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "status",
+                "rowVersion",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "description": "排序方向（须与 sortField 同时提供）",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
           },
           {
             "name": "page",
@@ -5265,7 +5294,7 @@
           "value-sets"
         ],
         "summary": "分页查询值集",
-        "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；codeLike 可选模糊过滤。",
+        "description": "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；codeLike 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。",
         "operationId": "page_2",
         "parameters": [
           {
@@ -5277,6 +5306,36 @@
               "type": "string"
             },
             "example": "PAY"
+          },
+          {
+            "name": "sortField",
+            "in": "query",
+            "description": "排序字段（enum 白名单，非法 400）：code/name/definitionType/status/version/updatedAt；status 为停用态（按 effective_to 派生）；只传 sortField 默认升序，全空 = 默认编码序",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "definitionType",
+                "status",
+                "version",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "description": "排序方向（须与 sortField 同时提供）",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
           },
           {
             "name": "page",
@@ -5867,13 +5926,14 @@
           "scheduled-jobs"
         ],
         "summary": "计划任务列表",
-        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；dateFrom/dateTo 缺省时默认当月（按 updated_at 过滤）；日期跨度最多 31 天，超限返回 400。",
+        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；期间必填（按 updated_at 过滤，缺失 400 JOB_QUERY_PERIOD_REQUIRED）；日期跨度最多 31 天，超限返回 400。",
         "operationId": "page_4",
         "parameters": [
           {
             "name": "dateFrom",
             "in": "query",
-            "required": false,
+            "description": "期间起点 yyyy-MM-dd（必填）",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -5882,7 +5942,8 @@
           {
             "name": "dateTo",
             "in": "query",
-            "required": false,
+            "description": "期间终点 yyyy-MM-dd（必填）",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -9380,7 +9441,7 @@
           "batch-jobs"
         ],
         "summary": "批次列表",
-        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限 400）；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。",
+        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限 400）；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。",
         "operationId": "page_10",
         "parameters": [
           {
@@ -9402,7 +9463,8 @@
           {
             "name": "dateFrom",
             "in": "query",
-            "required": false,
+            "description": "创建日期起点 yyyy-MM-dd（必填）",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -9411,7 +9473,8 @@
           {
             "name": "dateTo",
             "in": "query",
-            "required": false,
+            "description": "创建日期终点 yyyy-MM-dd（必填）",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -13420,7 +13483,7 @@
           "job-runs"
         ],
         "summary": "运行日志列表",
-        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限返回 400）。",
+        "description": "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限返回 400）。",
         "operationId": "page_13",
         "parameters": [
           {
@@ -13443,7 +13506,8 @@
           {
             "name": "dateFrom",
             "in": "query",
-            "required": false,
+            "description": "创建日期起点 yyyy-MM-dd（必填）",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"
@@ -13452,7 +13516,8 @@
           {
             "name": "dateTo",
             "in": "query",
-            "required": false,
+            "description": "创建日期终点 yyyy-MM-dd（必填）",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "date"

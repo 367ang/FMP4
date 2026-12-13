@@ -20,6 +20,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -319,6 +320,67 @@ class VoucherTemplateServiceIT {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("MD_VOUCHER_TEMPLATE_NOT_FOUND");
+    }
+
+    // ===== 列表排序契约（ADR-0010，本地 PG 排序结果断言）=====
+
+    @Test
+    void 列表排序白名单升降序与默认序() {
+        String prefix = "ITS_" + randomSuffix();
+        String codeA = prefix + "_A";
+        String codeB = prefix + "_B";
+        String codeC = prefix + "_C";
+        // 编码序与名称序刻意错开：编码升序 A,B,C；名称（AA,BB,CC）对应 C,B,A
+        var a = voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                codeA, "CC", null, LocalDate.of(2026, 1, 1), null, requestId()));
+        voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                codeB, "BB", null, LocalDate.of(2026, 1, 1), null, requestId()));
+        voucherTemplateService.create(new VoucherTemplateCreateRequest(
+                codeC, "AA", null, LocalDate.of(2026, 1, 1), null, requestId()));
+        // A 冻结（DRAFT→FROZEN，rowVersion 0→1）
+        voucherTemplateService.freeze(a.id(), new VoucherTemplateStatusRequest(0L));
+
+        var pageRequest = new com.fmp.accounting.shared.api.PageRequest();
+        pageRequest.setPage(1);
+        pageRequest.setPageSize(10);
+
+        // 全空 = 默认编码序（与未引入排序参数前一致）
+        assertThat(voucherTemplateService.page(prefix, null, null, null, pageRequest).list())
+                .extracting(VoucherTemplateResponse::code)
+                .containsExactly(codeA, codeB, codeC);
+
+        // 编码升降序
+        assertThat(voucherTemplateService.page(prefix, null, "code", "asc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).containsExactly(codeA, codeB, codeC);
+        assertThat(voucherTemplateService.page(prefix, null, "code", "desc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).containsExactly(codeC, codeB, codeA);
+
+        // 名称升降序（与编码序错开，证明排序确实生效）
+        assertThat(voucherTemplateService.page(prefix, null, "name", "asc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).containsExactly(codeC, codeB, codeA);
+        assertThat(voucherTemplateService.page(prefix, null, "name", "desc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).containsExactly(codeA, codeB, codeC);
+
+        // 状态升降序（DRAFT < FROZEN）：升序冻结在末尾、降序在最前
+        assertThat(voucherTemplateService.page(prefix, null, "status", "asc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).last().isEqualTo(codeA);
+        assertThat(voucherTemplateService.page(prefix, null, "status", "desc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).first().isEqualTo(codeA);
+
+        // 行版本：A 冻结后 rowVersion=1，其余 0（降序冻结在最前）
+        assertThat(voucherTemplateService.page(prefix, null, "rowVersion", "desc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).first().isEqualTo(codeA);
+
+        // 更新时间升/降序（并列时间次序不保证，断言整体有序）
+        assertThat(voucherTemplateService.page(prefix, null, "updatedAt", "asc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::updatedAt).isSorted();
+        assertThat(voucherTemplateService.page(prefix, null, "updatedAt", "desc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::updatedAt)
+                .isSortedAccordingTo(Comparator.reverseOrder());
+
+        // 白名单外值（service 直调绕过 Controller 校验）失败安全：落入默认编码序
+        assertThat(voucherTemplateService.page(prefix, null, "bogus", "desc", pageRequest).list())
+                .extracting(VoucherTemplateResponse::code).containsExactly(codeA, codeB, codeC);
     }
 
     private Long createTemplate() {

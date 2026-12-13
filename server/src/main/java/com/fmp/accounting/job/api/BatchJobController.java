@@ -10,6 +10,7 @@ import com.fmp.accounting.job.service.JobQuerySupport;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -98,14 +99,17 @@ public class BatchJobController {
 
     @Operation(summary = "批次列表",
             description = "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/"
-                    + "创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限 400）；"
+                    + "创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，"
+                    + "跨度最多 31 天，超限 400）；"
                     + "每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。")
     @GetMapping
     public PageResponse<BatchJobListResponse> page(
             @RequestParam(value = "jobType", required = false) String jobType,
             @RequestParam(value = "status", required = false) String status,
+            @Parameter(description = "创建日期起点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateFrom", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @Parameter(description = "创建日期终点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateTo", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(value = "page", defaultValue = "1") int page,

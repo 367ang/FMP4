@@ -30,7 +30,7 @@ export type BatchItemRow = components['schemas']['BatchItemResponse'];
 /** 批次逐条明细分页响应 */
 export type BatchItemPage = components['schemas']['PageResponseBatchItemResponse'];
 
-/** 分页查询计划任务：dateFrom/dateTo 缺省默认当月（按 updated_at 过滤），服务端分页 */
+/** 分页查询计划任务：期间必填（dateFrom/dateTo 缺失 400，按 updated_at 过滤），服务端分页 */
 export function pageScheduledJobs(params: {
     dateFrom?: string;
     dateTo?: string;
@@ -63,7 +63,7 @@ export function runScheduledJobNow(id: number) {
     return httpClient.post<RunNowResponse>(`/api/v1/scheduled-jobs/${id}/run-now`);
 }
 
-/** 分页查询批次列表：jobType/status/创建日期范围筛选，每行携带 item 四态统计（SQL 聚合） */
+/** 分页查询批次列表：jobType/status/创建日期范围筛选（期间必填，缺失 400），每行携带 item 四态统计（SQL 聚合） */
 export function pageBatchJobs(params: {
     jobType?: string;
     status?: string;
@@ -85,7 +85,7 @@ export function rerunBatchJob(id: number) {
     return httpClient.post<components['schemas']['BatchResponse']>(`/api/v1/batch-jobs/${id}/rerun`);
 }
 
-/** 分页查询运行日志：batchId/运行状态/创建日期范围筛选 */
+/** 分页查询运行日志：batchId/运行状态/创建日期范围筛选（期间必填，缺失 400） */
 export function pageJobRuns(params: {
     batchId?: number;
     status?: string;

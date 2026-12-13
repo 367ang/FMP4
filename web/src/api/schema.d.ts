@@ -693,7 +693,7 @@ export interface paths {
         };
         /**
          * 分页查询凭证表
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_1"];
         put?: never;
@@ -741,7 +741,7 @@ export interface paths {
         };
         /**
          * 分页查询值集
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；codeLike 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；codeLike 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_2"];
         put?: never;
@@ -833,7 +833,7 @@ export interface paths {
         };
         /**
          * 计划任务列表
-         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；dateFrom/dateTo 缺省时默认当月（按 updated_at 过滤）；日期跨度最多 31 天，超限返回 400。
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；期间必填（按 updated_at 过滤，缺失 400 JOB_QUERY_PERIOD_REQUIRED）；日期跨度最多 31 天，超限返回 400。
          */
         get: operations["page_4"];
         put?: never;
@@ -1517,7 +1517,7 @@ export interface paths {
         };
         /**
          * 批次列表
-         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限 400）；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限 400）；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。
          */
         get: operations["page_10"];
         put?: never;
@@ -2325,7 +2325,7 @@ export interface paths {
         };
         /**
          * 运行日志列表
-         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限返回 400）。
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限返回 400）。
          */
         get: operations["page_13"];
         put?: never;
@@ -13158,6 +13158,10 @@ export interface operations {
                  * @example 付款
                  */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -13418,6 +13422,10 @@ export interface operations {
                  * @example PAY
                  */
                 codeLike?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/definitionType/status/version/updatedAt；status 为停用态（按 effective_to 派生）；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "definitionType" | "status" | "version" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -13875,9 +13883,11 @@ export interface operations {
     };
     page_4: {
         parameters: {
-            query?: {
-                dateFrom?: string;
-                dateTo?: string;
+            query: {
+                /** @description 期间起点 yyyy-MM-dd（必填） */
+                dateFrom: string;
+                /** @description 期间终点 yyyy-MM-dd（必填） */
+                dateTo: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -16630,11 +16640,13 @@ export interface operations {
     };
     page_10: {
         parameters: {
-            query?: {
+            query: {
                 jobType?: string;
                 status?: string;
-                dateFrom?: string;
-                dateTo?: string;
+                /** @description 创建日期起点 yyyy-MM-dd（必填） */
+                dateFrom: string;
+                /** @description 创建日期终点 yyyy-MM-dd（必填） */
+                dateTo: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -19613,11 +19625,13 @@ export interface operations {
     };
     page_13: {
         parameters: {
-            query?: {
+            query: {
                 batchId?: number;
                 status?: string;
-                dateFrom?: string;
-                dateTo?: string;
+                /** @description 创建日期起点 yyyy-MM-dd（必填） */
+                dateFrom: string;
+                /** @description 创建日期终点 yyyy-MM-dd（必填） */
+                dateTo: string;
                 page?: number;
                 pageSize?: number;
             };

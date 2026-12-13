@@ -45,7 +45,7 @@
         SELECT * FROM job_run WHERE batch_id = #{batchId} ORDER BY id
     </select>
 
-    <!-- 运行日志列表（工单 09）：batchId/status/创建日期范围筛选（默认当月由服务层计算） -->
+    <!-- 运行日志列表（工单 09）：batchId/status/创建日期范围筛选（期间必填由服务层校验） -->
     <sql id="pageWhere">
         <where>
             <if test="batchId != null">AND batch_id = #{batchId}</if>

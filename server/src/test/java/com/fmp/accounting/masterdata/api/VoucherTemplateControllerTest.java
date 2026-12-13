@@ -1,5 +1,6 @@
 package com.fmp.accounting.masterdata.api;
 
+import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.masterdata.service.VoucherTemplateService;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
@@ -14,9 +15,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -46,7 +49,7 @@ class VoucherTemplateControllerTest {
     void 分页响应包裹totalPagePageSizeList() throws Exception {
         var item = new VoucherTemplateResponse(1L, "PAY_VOUCHER", "付款凭证", null, "DRAFT",
                 LocalDate.of(2026, 1, 1), null, 0L, OffsetDateTime.now(), OffsetDateTime.now());
-        when(voucherTemplateService.page(isNull(), isNull(), any()))
+        when(voucherTemplateService.page(isNull(), isNull(), isNull(), isNull(), any()))
                 .thenReturn(new PageResponse<>(57, 1, 20, List.of(item)));
 
         mockMvc.perform(get("/api/v1/voucher-templates"))
@@ -57,6 +60,66 @@ class VoucherTemplateControllerTest {
                 .andExpect(jsonPath("$.list[0].code").value("PAY_VOUCHER"))
                 .andExpect(jsonPath("$.list[0].status").value("DRAFT"))
                 .andExpect(jsonPath("$.list[0].rowVersion").value(0));
+    }
+
+    // ===== 列表排序契约（ADR-0010）=====
+
+    @Test
+    void 排序参数命中白名单透传service_仅sortField默认升序() throws Exception {
+        when(voucherTemplateService.page(any(), any(), any(), any(), any()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/voucher-templates")
+                        .param("sortField", "status").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(voucherTemplateService).page(isNull(), isNull(), eq("status"), eq("desc"), any());
+
+        mockMvc.perform(get("/api/v1/voucher-templates").param("sortField", "rowVersion"))
+                .andExpect(status().isOk());
+        verify(voucherTemplateService).page(isNull(), isNull(), eq("rowVersion"), eq("asc"), any());
+    }
+
+    @Test
+    void 非法sortField返回400统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/voucher-templates").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MD_SORT_FIELD_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 仅sortOrder缺失sortField返回400() throws Exception {
+        mockMvc.perform(get("/api/v1/voucher-templates").param("sortOrder", "desc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MD_SORT_FIELD_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 非法sortOrder返回400统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/voucher-templates")
+                        .param("sortField", "code").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MD_SORT_ORDER_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 排序白名单与OpenAPI枚举一致() throws Exception {
+        // 契约兜底：@Schema(allowableValues) 枚举与运行时白名单（ListSortSupport）一致
+        var method = VoucherTemplateController.class.getMethod("page",
+                String.class, String.class, String.class, String.class, PageRequest.class);
+        var allowableValues = new ArrayList<List<String>>();
+        for (var p : method.getParameters()) {
+            var param = p.getAnnotation(io.swagger.v3.oas.annotations.Parameter.class);
+            if (param != null && param.schema() != null
+                    && param.schema().allowableValues() != null && param.schema().allowableValues().length > 0) {
+                allowableValues.add(List.of(param.schema().allowableValues()));
+            }
+        }
+        assertThat(allowableValues).contains(
+                ListSortSupport.VOUCHER_TEMPLATE_SORT_FIELDS,
+                List.of("asc", "desc"));
     }
 
     @Test

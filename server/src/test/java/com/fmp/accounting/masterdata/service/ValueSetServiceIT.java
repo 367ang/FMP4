@@ -3,6 +3,8 @@ package com.fmp.accounting.masterdata.service;
 import com.fmp.accounting.shared.support.TestDb;
 
 import com.fmp.accounting.masterdata.api.ValueSetCreateRequest;
+import com.fmp.accounting.masterdata.api.ValueSetResponse;
+import com.fmp.accounting.masterdata.api.ValueSetStatusRequest;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageRequest;
 import org.junit.jupiter.api.AfterAll;
@@ -17,6 +19,7 @@ import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.util.UUID;
+import java.util.Comparator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,7 +116,7 @@ class ValueSetServiceIT {
         var pageRequest = new PageRequest();
         pageRequest.setPage(1);
         pageRequest.setPageSize(10);
-        var page = valueSetService.page(code, pageRequest);
+        var page = valueSetService.page(code, null, null, pageRequest);
 
         assertThat(page.total()).isGreaterThanOrEqualTo(1);
         assertThat(page.page()).isEqualTo(1);
@@ -144,9 +147,73 @@ class ValueSetServiceIT {
 
         // 查询实现为 POSITION（字面包含）：% 只匹配含 % 的 code，_ 只匹配含 _ 的 code；
         // 不得像 LIKE '%...%' 那样把 %/_ 解释为通配符
-        assertThat(valueSetService.page("%", pageRequest).list())
+        assertThat(valueSetService.page("%", null, null, pageRequest).list())
                 .allMatch(v -> v.code().contains("%"));
-        assertThat(valueSetService.page("_", pageRequest).list())
+        assertThat(valueSetService.page("_", null, null, pageRequest).list())
                 .allMatch(v -> v.code().contains("_"));
+    }
+
+    // ===== 列表排序契约（ADR-0010，Testcontainers/本地 PG 排序结果断言）=====
+
+    @Test
+    void 排序白名单升降序与默认序() {
+        String prefix = "ITS_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        String codeA = prefix + "_A";
+        String codeB = prefix + "_B";
+        String codeC = prefix + "_C";
+        // 编码序与名称序刻意错开：编码升序 A,B,C；名称（AA,BB,CC）对应 C,B,A；C 为 SIMILAR
+        var a = valueSetService.create(new ValueSetCreateRequest(codeA, "CC", null, "FREE", null, null, "it-" + UUID.randomUUID()));
+        valueSetService.create(new ValueSetCreateRequest(codeB, "BB", null, "FREE", null, null, "it-" + UUID.randomUUID()));
+        valueSetService.create(new ValueSetCreateRequest(codeC, "AA", null, "SIMILAR", null, null, "it-" + UUID.randomUUID()));
+        // A 停用（version 0→1，effective_to 置当日）：status 排序按停用态派生
+        valueSetService.disable(a.id(), new ValueSetStatusRequest(0));
+
+        var pageRequest = new PageRequest();
+        pageRequest.setPage(1);
+        pageRequest.setPageSize(10);
+
+        // 全空 = 默认编码序（与未引入排序参数前一致）
+        assertThat(valueSetService.page(prefix, null, null, pageRequest).list())
+                .extracting(ValueSetResponse::code)
+                .containsExactly(codeA, codeB, codeC);
+
+        // 编码升降序
+        assertThat(valueSetService.page(prefix, "code", "asc", pageRequest).list())
+                .extracting(ValueSetResponse::code).containsExactly(codeA, codeB, codeC);
+        assertThat(valueSetService.page(prefix, "code", "desc", pageRequest).list())
+                .extracting(ValueSetResponse::code).containsExactly(codeC, codeB, codeA);
+
+        // 名称升降序（与编码序错开，证明排序确实生效）
+        assertThat(valueSetService.page(prefix, "name", "asc", pageRequest).list())
+                .extracting(ValueSetResponse::code).containsExactly(codeC, codeB, codeA);
+        assertThat(valueSetService.page(prefix, "name", "desc", pageRequest).list())
+                .extracting(ValueSetResponse::code).containsExactly(codeA, codeB, codeC);
+
+        // 定义类型升降序（FREE < SIMILAR；A/B 并列 FREE，只断言边界）
+        assertThat(valueSetService.page(prefix, "definitionType", "asc", pageRequest).list())
+                .extracting(ValueSetResponse::code).last().isEqualTo(codeC);
+        assertThat(valueSetService.page(prefix, "definitionType", "desc", pageRequest).list())
+                .extracting(ValueSetResponse::code).first().isEqualTo(codeC);
+
+        // 停用态升降序：启用在前、停用在后（同键并列次序不保证，只断言边界）
+        assertThat(valueSetService.page(prefix, "status", "asc", pageRequest).list())
+                .extracting(ValueSetResponse::code).last().isEqualTo(codeA);
+        assertThat(valueSetService.page(prefix, "status", "desc", pageRequest).list())
+                .extracting(ValueSetResponse::code).first().isEqualTo(codeA);
+
+        // 版本：A 停用后 version=1，其余 0（升序停用态在末尾）
+        assertThat(valueSetService.page(prefix, "version", "asc", pageRequest).list())
+                .extracting(ValueSetResponse::code).last().isEqualTo(codeA);
+
+        // 更新时间升/降序（并列时间次序不保证，断言整体有序）
+        assertThat(valueSetService.page(prefix, "updatedAt", "asc", pageRequest).list())
+                .extracting(ValueSetResponse::updatedAt).isSorted();
+        assertThat(valueSetService.page(prefix, "updatedAt", "desc", pageRequest).list())
+                .extracting(ValueSetResponse::updatedAt)
+                .isSortedAccordingTo(Comparator.reverseOrder());
+
+        // 白名单外值（service 直调绕过 Controller 校验）失败安全：落入默认编码序
+        assertThat(valueSetService.page(prefix, "bogus", "desc", pageRequest).list())
+                .extracting(ValueSetResponse::code).containsExactly(codeA, codeB, codeC);
     }
 }

@@ -121,7 +121,7 @@
           AND row_version = #{expectedVersion}
     </update>
 
-    <!-- 批次列表（工单 09）：jobType/status/创建日期范围筛选；日期口径 created_at（默认当月由服务层计算） -->
+    <!-- 批次列表（工单 09）：jobType/status/创建日期范围筛选；日期口径 created_at（期间必填由服务层校验） -->
     <sql id="pageWhere">
         <where>
             <if test="jobType != null and jobType != ''">AND job_type = #{jobType}</if>

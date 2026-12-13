@@ -3,6 +3,7 @@ package com.fmp.accounting.job.api;
 import com.fmp.accounting.job.service.ScheduledJobService;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -37,11 +38,13 @@ public class ScheduledJobController {
     }
 
     @Operation(summary = "计划任务列表",
-            description = "服务端分页（page 从 1 起，pageSize 上限 200）；dateFrom/dateTo 缺省时默认当月"
-                    + "（按 updated_at 过滤）；日期跨度最多 31 天，超限返回 400。")
+            description = "服务端分页（page 从 1 起，pageSize 上限 200）；期间必填（按 updated_at 过滤，"
+                    + "缺失 400 JOB_QUERY_PERIOD_REQUIRED）；日期跨度最多 31 天，超限返回 400。")
     @GetMapping
     public PageResponse<ScheduledJobResponse> page(
+            @Parameter(description = "期间起点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateFrom", required = false) LocalDate dateFrom,
+            @Parameter(description = "期间终点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateTo", required = false) LocalDate dateTo,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
