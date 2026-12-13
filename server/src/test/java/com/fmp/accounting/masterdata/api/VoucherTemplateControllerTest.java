@@ -118,7 +118,7 @@ class VoucherTemplateControllerTest {
             }
         }
         assertThat(allowableValues).contains(
-                ListSortSupport.VOUCHER_TEMPLATE_SORT_FIELDS,
+                VoucherTemplateController.VOUCHER_TEMPLATE_SORT_FIELDS,
                 List.of("asc", "desc"));
     }
 

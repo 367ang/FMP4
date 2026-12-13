@@ -29,12 +29,14 @@ public class JobRunQueryService {
     /** 运行日志列表（服务端分页）。期间必填：dateFrom/dateTo 缺失 400。 */
     @Transactional(readOnly = true)
     public PageResponse<JobRun> page(Long batchId, BatchStatus status,
-                                     LocalDate dateFrom, LocalDate dateTo, int page, int pageSize) {
+                                     LocalDate dateFrom, LocalDate dateTo,
+                                     String sortField, String sortOrder, int page, int pageSize) {
         LocalDate[] range = JobQuerySupport.requireRange(dateFrom, dateTo);
         PageRequest pageRequest = JobQuerySupport.clampPage(page, pageSize);
         String statusName = status == null ? null : status.name();
         long total = runMapper.countPage(batchId, statusName, range[0], range[1]);
         var list = runMapper.selectPage(batchId, statusName, range[0], range[1],
+                sortField, sortOrder,
                 pageRequest.getPageSize(), pageRequest.offset());
         return PageResponse.of(total, pageRequest, list);
     }

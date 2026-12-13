@@ -139,7 +139,17 @@
     <select id="selectPage" resultMap="batchJobMap">
         SELECT * FROM batch_job
         <include refid="pageWhere"/>
-        ORDER BY id DESC
+        <!-- 列表排序（ADR-0010）：sortField 白名单 × 方向展开为固定 ORDER BY 子句，禁止 ${} 拼接（红线 9）；
+             以 id 作稳定次序键（与默认序一致）；白名单外或全空 = 默认批次号（id）倒序；COUNT 不受排序影响 -->
+        <choose>
+            <when test="sortField == 'jobType' and sortOrder == 'desc'">ORDER BY job_type DESC, id DESC</when>
+            <when test="sortField == 'jobType'">ORDER BY job_type, id</when>
+            <when test="sortField == 'status' and sortOrder == 'desc'">ORDER BY status DESC, id DESC</when>
+            <when test="sortField == 'status'">ORDER BY status, id</when>
+            <when test="sortField == 'createdAt' and sortOrder == 'desc'">ORDER BY created_at DESC, id DESC</when>
+            <when test="sortField == 'createdAt'">ORDER BY created_at, id</when>
+            <otherwise>ORDER BY id DESC</otherwise>
+        </choose>
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

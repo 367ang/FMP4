@@ -1,10 +1,12 @@
 package com.fmp.accounting.rule.api;
 
 import com.fmp.accounting.rule.service.EventSourceService;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
@@ -38,6 +40,10 @@ import java.util.List;
 @Validated
 public class EventSourceController {
 
+    /** 事件来源列表可排序字段白名单（{@code GET /api/v1/event-sources}） */
+    static final List<String> EVENT_SOURCE_SORT_FIELDS =
+            List.of("code", "name", "status", "rowVersion", "updatedAt");
+
     private final EventSourceService eventSourceService;
 
     public EventSourceController(EventSourceService eventSourceService) {
@@ -45,15 +51,26 @@ public class EventSourceController {
     }
 
     @Operation(summary = "分页查询事件来源",
-            description = "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。")
+            description = "分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。"
+                    + "排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认编码序。")
     @GetMapping("/event-sources")
     public PageResponse<EventSourceResponse> page(
             @Parameter(description = "编码模糊过滤", example = "ES-PAY")
             @RequestParam(required = false) String code,
             @Parameter(description = "名称模糊过滤", example = "付款")
             @RequestParam(required = false) String name,
+            @Parameter(description = "排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；"
+                    + "只传 sortField 默认升序，全空 = 默认编码序",
+                    schema = @Schema(allowableValues = {"code", "name", "status", "rowVersion", "updatedAt"}))
+            @RequestParam(required = false) String sortField,
+            @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(required = false) String sortOrder,
             @ParameterObject @Valid PageRequest pageRequest) {
-        return eventSourceService.page(code, name, pageRequest);
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, EVENT_SOURCE_SORT_FIELDS,
+                "RULE_SORT_FIELD_INVALID", "RULE_SORT_ORDER_INVALID");
+        return eventSourceService.page(code, name, sort.sortField(), sort.sortOrder(), pageRequest);
     }
 
     @Operation(summary = "创建事件来源",

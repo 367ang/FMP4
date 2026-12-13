@@ -45,11 +45,14 @@ public class ScheduledJobService {
      * 计划任务列表（服务端分页）。期间必填：dateFrom/dateTo 缺失 400（按 updated_at 过滤）。
      */
     @Transactional(readOnly = true)
-    public PageResponse<ScheduledJobResponse> page(LocalDate dateFrom, LocalDate dateTo, int page, int pageSize) {
+    public PageResponse<ScheduledJobResponse> page(LocalDate dateFrom, LocalDate dateTo,
+                                                   String sortField, String sortOrder,
+                                                   int page, int pageSize) {
         LocalDate[] range = JobQuerySupport.requireRange(dateFrom, dateTo);
         PageRequest pageRequest = JobQuerySupport.clampPage(page, pageSize);
         long total = scheduledJobMapper.countPage(range[0], range[1]);
         var list = scheduledJobMapper.selectPage(range[0], range[1],
+                sortField, sortOrder,
                 pageRequest.getPageSize(), pageRequest.offset());
         return PageResponse.of(total, pageRequest, list.stream()
                 .map(ScheduledJobResponse::from)

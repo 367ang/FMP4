@@ -1,6 +1,7 @@
 package com.fmp.accounting.job.api;
 
 import com.fmp.accounting.job.service.ScheduledJobService;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 计划任务端点（工单 09 任务中心）：CRUD + 启停（CAS） + 立即执行。
@@ -31,6 +33,10 @@ import java.time.LocalDate;
 @RequestMapping("/api/v1/scheduled-jobs")
 public class ScheduledJobController {
 
+    /** 计划任务列表可排序字段白名单（{@code GET /api/v1/scheduled-jobs}） */
+    static final List<String> SCHEDULED_JOB_SORT_FIELDS =
+            List.of("jobCode", "jobType", "enabled", "updatedAt");
+
     private final ScheduledJobService scheduledJobService;
 
     public ScheduledJobController(ScheduledJobService scheduledJobService) {
@@ -39,16 +45,28 @@ public class ScheduledJobController {
 
     @Operation(summary = "计划任务列表",
             description = "服务端分页（page 从 1 起，pageSize 上限 200）；期间必填（按 updated_at 过滤，"
-                    + "缺失 400 JOB_QUERY_PERIOD_REQUIRED）；日期跨度最多 31 天，超限返回 400。")
+                    + "缺失 400 JOB_QUERY_PERIOD_REQUIRED）；日期跨度最多 31 天，超限返回 400。"
+                    + "排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认任务号（id）倒序。")
     @GetMapping
     public PageResponse<ScheduledJobResponse> page(
             @Parameter(description = "期间起点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateFrom", required = false) LocalDate dateFrom,
             @Parameter(description = "期间终点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateTo", required = false) LocalDate dateTo,
+            @Parameter(description = "排序字段（enum 白名单，非法 400）：jobCode/jobType/enabled/updatedAt；"
+                    + "只传 sortField 默认升序，全空 = 默认任务号（id）倒序",
+                    schema = @Schema(allowableValues = {"jobCode", "jobType", "enabled", "updatedAt"}))
+            @RequestParam(value = "sortField", required = false) String sortField,
+            @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(value = "sortOrder", required = false) String sortOrder,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
-        return scheduledJobService.page(dateFrom, dateTo, page, pageSize);
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, SCHEDULED_JOB_SORT_FIELDS,
+                "JOB_SORT_FIELD_INVALID", "JOB_SORT_ORDER_INVALID");
+        return scheduledJobService.page(dateFrom, dateTo, sort.sortField(), sort.sortOrder(),
+                page, pageSize);
     }
 
     @Operation(summary = "计划任务详情")

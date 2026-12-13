@@ -74,8 +74,8 @@ public class SubjectBalanceReportService {
      * 分页查询科目余额表。
      *
      * @param dimension  DAY | MONTH（缺省 MONTH）
-     * @param from       期间起点：日 yyyy-MM-dd、月 yyyy-MM（缺省当月/当月整月）
-     * @param to         期间终点（缺省同上）
+     * @param from       期间起点：日 yyyy-MM-dd、月 yyyy-MM（期间必填，缺失 400 REPORT_QUERY_PERIOD_REQUIRED）
+     * @param to         期间终点（必填，同上）
      * @param level      报表科目级别 1/2/3（缺省 3）
      * @param subjectCode 科目编码前缀过滤（可空，选一级即看其子树）
      * @param currency   币种过滤（可空）
@@ -116,7 +116,7 @@ public class SubjectBalanceReportService {
     /**
      * 导出全部行（与分页同一查询口径：同条件聚合、同排序；行数受日 ≤31 天 / 月 ≤12 月
      * 范围上限约束，聚合后已在内存，无需 keyset 分批），并带回解析后的期间起止
-     * （含缺省默认值）供导出文件名携带期间。参数校验与分页一致（缺 page/pageSize）。
+     * 供导出文件名携带期间。参数校验与分页一致（缺 page/pageSize）。
      */
     @Transactional(readOnly = true)
     public SubjectBalanceExport exportRows(String dimension, String from, String to,
@@ -202,13 +202,15 @@ public class SubjectBalanceReportService {
 
     // ------------------------------------------------------------- 期间解析与校验（越界或颠倒 400）
 
-    /** 日维度期间：yyyy-MM-dd，缺省当月整月；跨度 ≤31 天（含首尾），颠倒拒绝 */
+    /** 日维度期间：期间必填（两端缺失 400 REPORT_QUERY_PERIOD_REQUIRED，B 端第五轮 Q14 收紧，
+     * 删除「缺省填当月」分支）；跨度 ≤31 天（含首尾），颠倒拒绝 */
     private LocalDate[] resolveDayRange(String from, String to) {
-        LocalDate today = LocalDate.now();
-        LocalDate defaultFrom = today.withDayOfMonth(1);
-        LocalDate defaultTo = today.withDayOfMonth(today.lengthOfMonth());
-        LocalDate f = parseDate(from, "REPORT_DATE_INVALID", "from 须为 yyyy-MM-dd 日期", defaultFrom);
-        LocalDate t = parseDate(to, "REPORT_DATE_INVALID", "to 须为 yyyy-MM-dd 日期", defaultTo);
+        if (from == null || from.isBlank() || to == null || to.isBlank()) {
+            throw BizException.badRequest("REPORT_QUERY_PERIOD_REQUIRED",
+                    "查询期间必填：from 与 to 均须提供（日维度 yyyy-MM-dd）");
+        }
+        LocalDate f = parseDate(from, "REPORT_DATE_INVALID", "from 须为 yyyy-MM-dd 日期");
+        LocalDate t = parseDate(to, "REPORT_DATE_INVALID", "to 须为 yyyy-MM-dd 日期");
         if (f.isAfter(t)) {
             throw BizException.badRequest("REPORT_RANGE_REVERSED", "开始日期不能晚于结束日期");
         }
@@ -220,11 +222,14 @@ public class SubjectBalanceReportService {
         return new LocalDate[]{f, t};
     }
 
-    /** 月维度期间：yyyy-MM，缺省当月；连续 ≤12 个月（含两端），颠倒拒绝 */
+    /** 月维度期间：期间必填（两端缺失 400 REPORT_QUERY_PERIOD_REQUIRED）；连续 ≤12 个月（含两端），颠倒拒绝 */
     private YearMonth[] resolveMonthRange(String from, String to) {
-        YearMonth current = YearMonth.now();
-        YearMonth f = parseMonth(from, defaultMonthOf(current));
-        YearMonth t = parseMonth(to, defaultMonthOf(current));
+        if (from == null || from.isBlank() || to == null || to.isBlank()) {
+            throw BizException.badRequest("REPORT_QUERY_PERIOD_REQUIRED",
+                    "查询期间必填：from 与 to 均须提供（月维度 yyyy-MM）");
+        }
+        YearMonth f = parseMonth(from);
+        YearMonth t = parseMonth(to);
         if (f.isAfter(t)) {
             throw BizException.badRequest("REPORT_RANGE_REVERSED", "开始月份不能晚于结束月份");
         }
@@ -236,10 +241,7 @@ public class SubjectBalanceReportService {
         return new YearMonth[]{f, t};
     }
 
-    private LocalDate parseDate(String raw, String code, String message, LocalDate fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
+    private LocalDate parseDate(String raw, String code, String message) {
         try {
             return LocalDate.parse(raw.trim());
         } catch (DateTimeParseException e) {
@@ -247,10 +249,7 @@ public class SubjectBalanceReportService {
         }
     }
 
-    private YearMonth parseMonth(String raw, YearMonth fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
+    private YearMonth parseMonth(String raw) {
         String v = raw.trim();
         try {
             YearMonth m = YearMonth.parse(v);
@@ -261,10 +260,6 @@ public class SubjectBalanceReportService {
         } catch (DateTimeParseException e) {
             throw BizException.badRequest("REPORT_MONTH_INVALID", "月份须为 yyyy-MM：" + v);
         }
-    }
-
-    private static YearMonth defaultMonthOf(YearMonth current) {
-        return current;
     }
 
     // ------------------------------------------------------------- 期间轴与行组装

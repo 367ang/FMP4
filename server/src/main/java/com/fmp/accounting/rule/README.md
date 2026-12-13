@@ -11,6 +11,14 @@
 
 `api/` 配置 CRUD 与 `/freeze`、`/unfreeze`、`/validate`、`/preview` 动作端点 · `service/` 冻结前完整性校验、版本管理 · `domain/` 条件 AST、映射、事件、分类、分录模型与类型检查 · `infra/` 对应 Mapper。
 
+## 列表排序契约（ADR-0010）
+
+`GET /api/v1/event-sources`、`/accounting-events`、`/accounting-classes`、`/mappings`、
+`/filter-groups` 五个分页列表端点支持 `sortField`（enum 白名单 code/name/status/rowVersion/updatedAt，
+非法 400 `RULE_SORT_FIELD_INVALID` / `RULE_SORT_ORDER_INVALID`）+ `sortOrder`（asc|desc）；
+只传 sortField 默认升序，全空 = 默认编码序。校验经 `shared/api/ListSortSupport`（B3a 泛化），
+mapper `<choose>` 映射固定列名（红线 9）。
+
 ## 关键约束
 
 - 配置头保存稳定业务标识，版本保存可执行内容；`DRAFT` → `FROZEN` → `DISABLED`；冻结生成不可变 `rule_release`（含 `content_hash` 与依赖版本），解冻即复制新草稿。

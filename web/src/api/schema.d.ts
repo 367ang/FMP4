@@ -609,7 +609,7 @@ export interface paths {
         };
         /**
          * 凭证列表
-         * @description 服务端分页（page 从 1 起）；筛选：凭证号/日期范围（跨度最多 31 天）/来源类型/凭证种类/三态；系统与手工凭证以 sourceType 区分；红冲/回滚状态为查询层展示口径。
+         * @description 服务端分页（page 从 1 起）；筛选：凭证号/日期范围（跨度最多 31 天）/来源类型/凭证种类/三态；系统与手工凭证以 sourceType 区分；红冲/回滚状态为查询层展示口径。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认会计日期倒序。
          */
         get: operations["page"];
         put?: never;
@@ -833,7 +833,7 @@ export interface paths {
         };
         /**
          * 计划任务列表
-         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；期间必填（按 updated_at 过滤，缺失 400 JOB_QUERY_PERIOD_REQUIRED）；日期跨度最多 31 天，超限返回 400。
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；期间必填（按 updated_at 过滤，缺失 400 JOB_QUERY_PERIOD_REQUIRED）；日期跨度最多 31 天，超限返回 400。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认任务号（id）倒序。
          */
         get: operations["page_4"];
         put?: never;
@@ -957,7 +957,7 @@ export interface paths {
         };
         /**
          * 关账检查历史运行列表
-         * @description 期间范围（periodFrom/periodTo，yyyy-MM）+ 状态筛选 + 服务端分页：两端均缺省时默认当月（照任务中心当月口径）；只给一端与另一端同月；跨度最多 1 个自然月（≤31 天口径的自然月映射），超宽 400（REPORT_RANGE_TOO_WIDE）、颠倒 400（REPORT_RANGE_REVERSED）；按发起时间倒序。
+         * @description 期间范围（periodFrom/periodTo，yyyy-MM，期间必填：两端缺失 400 REPORT_QUERY_PERIOD_REQUIRED）+ 状态筛选 + 服务端分页：排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认发起时间倒序；跨度最多 1 个自然月（≤31 天口径的自然月映射），超宽 400（REPORT_RANGE_TOO_WIDE）、颠倒 400（REPORT_RANGE_REVERSED）；按发起时间倒序。
          */
         get: operations["list"];
         put?: never;
@@ -981,7 +981,7 @@ export interface paths {
         };
         /**
          * 分页查询映射定义
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_5"];
         put?: never;
@@ -1049,7 +1049,7 @@ export interface paths {
         };
         /**
          * 分页查询接口
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_6"];
         put?: never;
@@ -1237,7 +1237,7 @@ export interface paths {
         };
         /**
          * 分页查询条件组
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_7"];
         put?: never;
@@ -1285,7 +1285,7 @@ export interface paths {
         };
         /**
          * 分页查询事件来源
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_8"];
         put?: never;
@@ -1389,7 +1389,7 @@ export interface paths {
         };
         /**
          * 分页查询数据规则
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_9"];
         put?: never;
@@ -1517,7 +1517,7 @@ export interface paths {
         };
         /**
          * 批次列表
-         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限 400）；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限 400）；排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认批次号（id）倒序；每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。
          */
         get: operations["page_10"];
         put?: never;
@@ -1649,7 +1649,7 @@ export interface paths {
         };
         /**
          * 分页查询会计事件
-         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize，响应包裹 total/page/pageSize/list；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_11"];
         put?: never;
@@ -1793,7 +1793,7 @@ export interface paths {
         };
         /**
          * 分页查询会计分类
-         * @description 分页参数 page/pageSize；code/name 可选模糊过滤。
+         * @description 分页参数 page/pageSize；code/name 可选模糊过滤。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认编码序。
          */
         get: operations["page_12"];
         put?: never;
@@ -2125,7 +2125,7 @@ export interface paths {
         };
         /**
          * 科目明细账
-         * @description 行 = 三级科目 × 会计月 × 币种（三级科目为最小维度），列含所属一级/二级科目、期初余额（方向 + 绝对金额）、借方发生、贷方发生、期末余额；口径与科目余额表三级行一致（只取 subject_daily_activity 有效凭证投影，期初 = 期间开始前净额累计）；按科目编码、期间排序。月范围 ≤12 个连续月，缺省当月；越界或颠倒返回 400；分页聚合行超过 fmp.export.max-rows（与导出同一行数口径）返回 422（REPORT_RESULT_TOO_LARGE）。
+         * @description 行 = 三级科目 × 会计月 × 币种（三级科目为最小维度），列含所属一级/二级科目、期初余额（方向 + 绝对金额）、借方发生、贷方发生、期末余额；口径与科目余额表三级行一致（只取 subject_daily_activity 有效凭证投影，期初 = 期间开始前净额累计）；按科目编码、期间排序。期间必填（monthFrom/monthTo 缺失 400 REPORT_QUERY_PERIOD_REQUIRED）、月范围 ≤12 个连续月；越界或颠倒返回 400；分页聚合行超过 fmp.export.max-rows（与导出同一行数口径）返回 422（REPORT_RESULT_TOO_LARGE）。
          */
         get: operations["subjectLedger"];
         put?: never;
@@ -2185,7 +2185,7 @@ export interface paths {
         };
         /**
          * 科目余额表
-         * @description 行 = 科目 × 期间 × 币种；一/二级行 = 末级后代科目之和；期初 = 期间开始前净额累计、期末 = 期初 + 本期净额（净额>0 借、<0 贷、=0 平，余额以方向 + 绝对金额展示）；日/月同一科目日发生来源；按币种分行、一期不折算。日维度范围 ≤31 天、月维度 ≤12 个连续月，缺省默认当月/当月整月；越界或颠倒返回 400。
+         * @description 行 = 科目 × 期间 × 币种；一/二级行 = 末级后代科目之和；期初 = 期间开始前净额累计、期末 = 期初 + 本期净额（净额>0 借、<0 贷、=0 平，余额以方向 + 绝对金额展示）；日/月同一科目日发生来源；按币种分行、一期不折算。期间必填（from/to 缺失 400 REPORT_QUERY_PERIOD_REQUIRED）、日维度范围 ≤31 天、月维度 ≤12 个连续月；越界或颠倒返回 400。
          */
         get: operations["subjectBalances"];
         put?: never;
@@ -2225,7 +2225,7 @@ export interface paths {
         };
         /**
          * 业财对账
-         * @description 以目标记录为锚点（ADR-0008）：对账列由配置推出——凭证表模板 SUM 数值字段（display_order 最小者）→ 冻结快照规则行 → sourceField（= 目标表列）；跳 A 期望 = line_values[sourceFieldCode] × symbol（或常量）对目标列（规则取该记录最近一次 target_record_history 的 rule_release_id 快照，无历史行标 NO_SOURCE_HISTORY 提示项）；跳 B 期望 = |目标列 × symbol| 对 entry_line.amount（规则取凭证 rule_release_id 快照，不回查当前配置）。差异类型：IFACE_TARGET_MISMATCH（跳 A 不一致）、TARGET_VOUCHER_MISMATCH（跳 B 不一致）、AMOUNT_RULE_UNSUPPORTED（提示项——MAPPING/多段拼接无法沿配置比对）、SAME_PERIOD_REVERSAL_PAIR（提示项——同期红冲对）、NO_SOURCE_HISTORY（提示项——无处理历史）、MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。业务值/锚点值/账务值/差额四列展示（差额 = 业务值 − 账务值，展示指标），行带业务币种/目标币种与穿透锚点（sourceLineId/interfaceCode/voucherId）。手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。日期跨度 ≤31 天、缺省当月；bizNo/batchId 精确、status/diffType/currency 可选；batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。
+         * @description 以目标记录为锚点（ADR-0008）：对账列由配置推出——凭证表模板 SUM 数值字段（display_order 最小者）→ 冻结快照规则行 → sourceField（= 目标表列）；跳 A 期望 = line_values[sourceFieldCode] × symbol（或常量）对目标列（规则取该记录最近一次 target_record_history 的 rule_release_id 快照，无历史行标 NO_SOURCE_HISTORY 提示项）；跳 B 期望 = |目标列 × symbol| 对 entry_line.amount（规则取凭证 rule_release_id 快照，不回查当前配置）。差异类型：IFACE_TARGET_MISMATCH（跳 A 不一致）、TARGET_VOUCHER_MISMATCH（跳 B 不一致）、AMOUNT_RULE_UNSUPPORTED（提示项——MAPPING/多段拼接无法沿配置比对）、SAME_PERIOD_REVERSAL_PAIR（提示项——同期红冲对）、NO_SOURCE_HISTORY（提示项——无处理历史）、MISSING_VOUCHER/DUPLICATE_VOUCHER/REVERSAL_LINK_MISSING/CURRENCY_MISMATCH/UNBALANCED（结构差异）；NEW/GENERATED_ERROR/已回滚以状态列呈现（不以差异 0 伪装闭环）。业务值/锚点值/账务值/差额四列展示（差额 = 业务值 − 账务值，展示指标），行带业务币种/目标币种与穿透锚点（sourceLineId/interfaceCode/voucherId）。手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。期间必填（dateFrom/dateTo 缺失 400 REPORT_QUERY_PERIOD_REQUIRED）、日期跨度 ≤31 天；bizNo/batchId 精确、status/diffType/currency 可选；batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。
          */
         get: operations["reconciliation"];
         put?: never;
@@ -2325,7 +2325,7 @@ export interface paths {
         };
         /**
          * 运行日志列表
-         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限返回 400）。
+         * @description 服务端分页（page 从 1 起，pageSize 上限 200）；筛选：batchId/运行状态/创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，跨度最多 31 天，超限返回 400）。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认记录号（id）倒序。
          */
         get: operations["page_13"];
         put?: never;
@@ -2445,7 +2445,7 @@ export interface paths {
         };
         /**
          * 分页查询接收批次
-         * @description 批次概要列表（ingest_request）：interfaceCode/status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED）可选过滤、receivedFrom/receivedTo 为接收日期范围（yyyy-MM-dd，含两端）；按接收时间倒序分页。行级状态、结构化 errorDetails 与 traceId 经单批次详情查询。
+         * @description 批次概要列表（ingest_request）：interfaceCode/status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED）可选过滤、receivedFrom/receivedTo 为接收日期范围（yyyy-MM-dd，含两端）；排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认接收时间倒序。行级状态、结构化 errorDetails 与 traceId 经单批次详情查询。
          */
         get: operations["listBatches"];
         put?: never;
@@ -2637,7 +2637,7 @@ export interface paths {
         };
         /**
          * 事件账务列表
-         * @description 按事件 + 日期范围（跨度最多 31 天）+ 可选状态/bizNo 过滤；remark 完整展示；服务端分页。批次统计经 batch_id 组合 GET /api/v1/batch-jobs/{id}。
+         * @description 按事件 + 日期范围（跨度最多 31 天）+ 可选状态/bizNo 过滤；remark 完整展示；服务端分页。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认会计日期倒序。批次统计经 batch_id 组合 GET /api/v1/batch-jobs/{id}。
          */
         get: operations["page_14"];
         put?: never;
@@ -12835,6 +12835,10 @@ export interface operations {
                 entryKind?: string;
                 reviewStatus?: string;
                 effectiveStatus?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：voucherNo/accountingDate/sourceType/reviewStatus/effectiveStatus/entryKind；只传 sortField 默认升序，全空 = 默认会计日期倒序 */
+                sortField?: "voucherNo" | "accountingDate" | "sourceType" | "reviewStatus" | "effectiveStatus" | "entryKind";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 page?: number;
                 pageSize?: number;
             };
@@ -13888,6 +13892,10 @@ export interface operations {
                 dateFrom: string;
                 /** @description 期间终点 yyyy-MM-dd（必填） */
                 dateTo: string;
+                /** @description 排序字段（enum 白名单，非法 400）：jobCode/jobType/enabled/updatedAt；只传 sortField 默认升序，全空 = 默认任务号（id）倒序 */
+                sortField?: "jobCode" | "jobType" | "enabled" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 page?: number;
                 pageSize?: number;
             };
@@ -14302,19 +14310,23 @@ export interface operations {
     };
     list: {
         parameters: {
-            query?: {
+            query: {
                 /**
-                 * @description 检查期间起 yyyy-MM（缺省当月）
+                 * @description 检查期间起 yyyy-MM（必填）
                  * @example 2099-01
                  */
-                periodFrom?: string;
+                periodFrom: string;
                 /**
-                 * @description 检查期间止 yyyy-MM（缺省当月）
+                 * @description 检查期间止 yyyy-MM（必填）
                  * @example 2099-01
                  */
-                periodTo?: string;
+                periodTo: string;
                 /** @description 运行状态过滤（可选）：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED */
                 status?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：period/status/createdAt；只传 sortField 默认升序，全空 = 默认发起时间倒序 */
+                sortField?: "period" | "status" | "createdAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 page?: number;
                 pageSize?: number;
             };
@@ -14444,6 +14456,10 @@ export interface operations {
                  * @example 付款
                  */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -14771,6 +14787,10 @@ export interface operations {
                  * @example 付款
                  */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -15478,6 +15498,10 @@ export interface operations {
                  * @example 付款
                  */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -15743,6 +15767,10 @@ export interface operations {
                  * @example 付款
                  */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -16138,6 +16166,10 @@ export interface operations {
                  * @example 付款
                  */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -16647,6 +16679,10 @@ export interface operations {
                 dateFrom: string;
                 /** @description 创建日期终点 yyyy-MM-dd（必填） */
                 dateTo: string;
+                /** @description 排序字段（enum 白名单，非法 400）：jobType/status/createdAt；只传 sortField 默认升序，全空 = 默认批次号（id）倒序 */
+                sortField?: "jobType" | "status" | "createdAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 page?: number;
                 pageSize?: number;
             };
@@ -17140,6 +17176,10 @@ export interface operations {
                  * @example 付款
                  */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -17658,6 +17698,10 @@ export interface operations {
                 code?: string;
                 /** @description 名称模糊过滤 */
                 name?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：code/name/status/rowVersion/updatedAt；只传 sortField 默认升序，全空 = 默认编码序 */
+                sortField?: "code" | "name" | "status" | "rowVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -18852,17 +18896,17 @@ export interface operations {
     };
     subjectLedger: {
         parameters: {
-            query?: {
+            query: {
                 /**
-                 * @description 期间起点 yyyy-MM，缺省当月
+                 * @description 期间起点 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                monthFrom?: string;
+                monthFrom: string;
                 /**
-                 * @description 期间终点 yyyy-MM，缺省当月
+                 * @description 期间终点 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                monthTo?: string;
+                monthTo: string;
                 /**
                  * @description 三级科目编码或前缀过滤
                  * @example 1002.01
@@ -18931,17 +18975,17 @@ export interface operations {
     };
     exportSubjectLedger: {
         parameters: {
-            query?: {
+            query: {
                 /**
-                 * @description 期间起点 yyyy-MM，缺省当月
+                 * @description 期间起点 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                monthFrom?: string;
+                monthFrom: string;
                 /**
-                 * @description 期间终点 yyyy-MM，缺省当月
+                 * @description 期间终点 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                monthTo?: string;
+                monthTo: string;
                 /**
                  * @description 三级科目编码或前缀过滤
                  * @example 1002.01
@@ -19082,22 +19126,22 @@ export interface operations {
     };
     subjectBalances: {
         parameters: {
-            query?: {
+            query: {
                 /**
                  * @description 维度：DAY 日 / MONTH 月，缺省 MONTH
                  * @example MONTH
                  */
                 dimension?: string;
                 /**
-                 * @description 期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @description 期间起点：日 yyyy-MM-dd、月 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                from?: string;
+                from: string;
                 /**
-                 * @description 期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @description 期间终点：日 yyyy-MM-dd、月 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                to?: string;
+                to: string;
                 /**
                  * @description 报表科目级别 1/2/3，缺省 3
                  * @example 3
@@ -19171,22 +19215,22 @@ export interface operations {
     };
     exportSubjectBalances: {
         parameters: {
-            query?: {
+            query: {
                 /**
                  * @description 维度：DAY 日 / MONTH 月，缺省 MONTH
                  * @example MONTH
                  */
                 dimension?: string;
                 /**
-                 * @description 期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @description 期间起点：日 yyyy-MM-dd、月 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                from?: string;
+                from: string;
                 /**
-                 * @description 期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月
+                 * @description 期间终点：日 yyyy-MM-dd、月 yyyy-MM（必填）
                  * @example 2026-01
                  */
-                to?: string;
+                to: string;
                 /**
                  * @description 报表科目级别 1/2/3，缺省 3
                  * @example 3
@@ -19265,15 +19309,15 @@ export interface operations {
                  */
                 eventId: number;
                 /**
-                 * @description 会计日期起点 yyyy-MM-dd（缺省当月首日）
+                 * @description 会计日期起点 yyyy-MM-dd（必填）
                  * @example 2099-01-01
                  */
-                dateFrom?: string;
+                dateFrom: string;
                 /**
-                 * @description 会计日期终点 yyyy-MM-dd（缺省当月末）
+                 * @description 会计日期终点 yyyy-MM-dd（必填）
                  * @example 2099-01-31
                  */
-                dateTo?: string;
+                dateTo: string;
                 /**
                  * @description 业务单号（可选，精确匹配锚点行；手工凭证行不受影响）
                  * @example PAY20261101001
@@ -19358,15 +19402,15 @@ export interface operations {
                  */
                 eventId: number;
                 /**
-                 * @description 会计日期起点 yyyy-MM-dd（缺省当月首日）
+                 * @description 会计日期起点 yyyy-MM-dd（必填）
                  * @example 2099-01-01
                  */
-                dateFrom?: string;
+                dateFrom: string;
                 /**
-                 * @description 会计日期终点 yyyy-MM-dd（缺省当月末）
+                 * @description 会计日期终点 yyyy-MM-dd（必填）
                  * @example 2099-01-31
                  */
-                dateTo?: string;
+                dateTo: string;
                 /**
                  * @description 业务单号（可选，精确）
                  * @example PAY20261101001
@@ -19632,6 +19676,10 @@ export interface operations {
                 dateFrom: string;
                 /** @description 创建日期终点 yyyy-MM-dd（必填） */
                 dateTo: string;
+                /** @description 排序字段（enum 白名单，非法 400）：batchId/status/createdAt；只传 sortField 默认升序，全空 = 默认记录号（id）倒序 */
+                sortField?: "batchId" | "status" | "createdAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 page?: number;
                 pageSize?: number;
             };
@@ -20096,6 +20144,10 @@ export interface operations {
                  * @example 2026-11-30
                  */
                 receivedTo?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：interfaceCode/status/receivedAt；只传 sortField 默认升序，全空 = 默认接收时间倒序 */
+                sortField?: "interfaceCode" | "status" | "receivedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1
@@ -20707,6 +20759,10 @@ export interface operations {
                 dateTo?: string;
                 status?: string;
                 bizNo?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：accountingDate/bizNo/status/batchId；只传 sortField 默认升序，全空 = 默认会计日期倒序 */
+                sortField?: "accountingDate" | "bizNo" | "status" | "batchId";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 page?: number;
                 pageSize?: number;
             };

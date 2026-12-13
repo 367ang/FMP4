@@ -46,7 +46,7 @@ class MappingDefControllerTest {
     void 分页响应包裹totalPagePageSizeList() throws Exception {
         var item = new MappingDefResponse(1L, "PAY_ORDER_MAPPING", "付款单映射", "DRAFT",
                 LocalDate.of(2026, 1, 1), null, 0L, OffsetDateTime.now(), OffsetDateTime.now());
-        when(mappingDefService.page(isNull(), isNull(), any()))
+        when(mappingDefService.page(isNull(), isNull(), isNull(), isNull(), any()))
                 .thenReturn(new PageResponse<>(57, 1, 20, List.of(item)));
 
         mockMvc.perform(get("/api/v1/mappings"))
@@ -57,6 +57,31 @@ class MappingDefControllerTest {
                 .andExpect(jsonPath("$.list[0].code").value("PAY_ORDER_MAPPING"))
                 .andExpect(jsonPath("$.list[0].status").value("DRAFT"))
                 .andExpect(jsonPath("$.list[0].rowVersion").value(0));
+    }
+
+    @Test
+    void 排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(mappingDefService.page(any(), any(), any(), any(), any()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/mappings")
+                        .param("sortField", "name").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(mappingDefService).page(isNull(), isNull(), eq("name"), eq("desc"), any());
+        mockMvc.perform(get("/api/v1/mappings").param("sortField", "code"))
+                .andExpect(status().isOk());
+        verify(mappingDefService).page(isNull(), isNull(), eq("code"), eq("asc"), any());
+
+        mockMvc.perform(get("/api/v1/mappings").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/mappings").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/mappings")
+                        .param("sortField", "code").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_SORT_ORDER_INVALID"));
     }
 
     @Test

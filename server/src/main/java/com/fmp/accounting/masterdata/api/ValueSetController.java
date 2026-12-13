@@ -1,6 +1,7 @@
 package com.fmp.accounting.masterdata.api;
 
 import com.fmp.accounting.masterdata.service.ValueSetService;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,6 +44,10 @@ import java.util.List;
 @Validated
 public class ValueSetController {
 
+    /** 值集列表可排序字段白名单（{@code GET /api/v1/value-sets}；status 为停用态，按 effective_to 派生） */
+    static final List<String> VALUE_SET_SORT_FIELDS =
+            List.of("code", "name", "definitionType", "status", "version", "updatedAt");
+
     private final ValueSetService valueSetService;
 
     public ValueSetController(ValueSetService valueSetService) {
@@ -66,7 +71,8 @@ public class ValueSetController {
                     schema = @Schema(allowableValues = {"asc", "desc"}))
             @RequestParam(required = false) String sortOrder,
             @ParameterObject @Valid PageRequest pageRequest) {
-        var sort = ListSortSupport.requireSort(sortField, sortOrder, ListSortSupport.VALUE_SET_SORT_FIELDS);
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, VALUE_SET_SORT_FIELDS,
+                "MD_SORT_FIELD_INVALID", "MD_SORT_ORDER_INVALID");
         return valueSetService.page(codeLike, sort.sortField(), sort.sortOrder(), pageRequest);
     }
 

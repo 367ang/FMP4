@@ -23,6 +23,8 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -153,7 +155,7 @@ class UpstreamRecordControllerTest {
 
     @Test
     void 批次列表返回分页概要与行数() throws Exception {
-        when(ingestionQueryService.listBatches(eq("PAY_ORDER"), eq("SYNCED"), any(), any(), any()))
+        when(ingestionQueryService.listBatches(eq("PAY_ORDER"), eq("SYNCED"), any(), any(), isNull(), isNull(), any()))
                 .thenReturn(PageResponse.of(1, new PageRequest(),
                         List.of(new IngestBatchSummaryResponse(100L, "PAY_ORDER", "PAYMENT",
                                 "SYNCED", null, "trace-1", null, 2))));
@@ -165,6 +167,30 @@ class UpstreamRecordControllerTest {
                 .andExpect(jsonPath("$.list[0].batchId").value(100))
                 .andExpect(jsonPath("$.list[0].lineCount").value(2))
                 .andExpect(jsonPath("$.list[0].traceId").value("trace-1"));
+    }
+
+    @Test
+    void 批次列表排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(ingestionQueryService.listBatches(isNull(), isNull(), isNull(), isNull(),
+                eq("receivedAt"), eq("asc"), any()))
+                .thenReturn(PageResponse.of(0, new PageRequest(), List.of()));
+
+        mockMvc.perform(get("/api/v1/ingestion/batches")
+                        .param("sortField", "receivedAt").param("sortOrder", "asc"))
+                .andExpect(status().isOk());
+        verify(ingestionQueryService).listBatches(isNull(), isNull(), isNull(), isNull(),
+                eq("receivedAt"), eq("asc"), any());
+
+        mockMvc.perform(get("/api/v1/ingestion/batches").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/ingestion/batches").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/ingestion/batches")
+                        .param("sortField", "receivedAt").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_ORDER_INVALID"));
     }
 
     @Test

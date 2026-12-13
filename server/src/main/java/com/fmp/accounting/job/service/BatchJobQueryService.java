@@ -45,12 +45,14 @@ public class BatchJobQueryService {
     @Transactional(readOnly = true)
     public PageResponse<BatchJobListResponse> page(String jobType, BatchStatus status,
                                                    LocalDate dateFrom, LocalDate dateTo,
+                                                   String sortField, String sortOrder,
                                                    int page, int pageSize) {
         LocalDate[] range = JobQuerySupport.requireRange(dateFrom, dateTo);
         PageRequest pageRequest = JobQuerySupport.clampPage(page, pageSize);
         String statusName = status == null ? null : status.name();
         long total = batchMapper.countPage(jobType, statusName, range[0], range[1]);
         List<BatchJob> list = batchMapper.selectPage(jobType, statusName, range[0], range[1],
+                sortField, sortOrder,
                 pageRequest.getPageSize(), pageRequest.offset());
         // 本页批次的 item 统计一次聚合查出（GROUP BY batch_id, status），不逐批读明细
         Map<Long, Map<BatchItemStatus, Integer>> counts =

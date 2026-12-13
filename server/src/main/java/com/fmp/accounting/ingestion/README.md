@@ -19,6 +19,14 @@
 
 `api/` 上游通用接口 `/api/v1/ingestion/{interfaceCode}/records`、批次查询（单批次详情 + 批次/行/目标记录分页列表与目标穿透详情）、配置模板导入导出 · `service/` 验证、防重、数据规则维护与发布、目标同步批（`TargetSyncService` 编排 + `TargetSyncLineExecutor` 行级事务 + `DataRuleSnapshot` 快照还原）、导入数据查询（`IngestionQueryService` 纯只读：批次/行/目标记录分页与穿透关联组装，跨模块读经 rule `ReleaseSnapshotService` 回查快照版本）· `domain/` 接口契约、验证结果、目标状态机（`NEW`/`NO_POSTING`/`GENERATED`/`GENERATED_ERROR`/`REV_GENERATED`…）· `infra/` 对应 Mapper。
 
+## 列表排序契约（ADR-0010）
+
+`GET /api/v1/interfaces`、`GET /api/v1/data-rules`（白名单 code/name/status/rowVersion/updatedAt，
+默认编码序）与 `GET /api/v1/ingestion/batches`（白名单 interfaceCode/status/receivedAt，默认接收
+时间倒序）支持 `sortField`/`sortOrder`（只传 sortField 默认升序，全空 = 默认序）；非法 400
+（`ING_SORT_FIELD_INVALID` / `ING_SORT_ORDER_INVALID`）。校验经 `shared/api/ListSortSupport`
+（B3a 泛化），mapper `<choose>` 映射固定列名（红线 9）。
+
 ## 状态机
 
 ### 接口行（`interface_line.status`）

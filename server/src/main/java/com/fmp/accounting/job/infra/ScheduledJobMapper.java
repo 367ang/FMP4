@@ -61,6 +61,8 @@ public interface ScheduledJobMapper {
     /** 计划任务列表分页（按 id 倒序）。 */
     List<ScheduledJob> selectPage(@Param("dateFrom") java.time.LocalDate dateFrom,
                                   @Param("dateTo") java.time.LocalDate dateTo,
+                                  @Param("sortField") String sortField,
+                                  @Param("sortOrder") String sortOrder,
                                   @Param("limit") int limit,
                                   @Param("offset") int offset);
 }

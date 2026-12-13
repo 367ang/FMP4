@@ -1,6 +1,7 @@
 package com.fmp.accounting.masterdata.api;
 
 import com.fmp.accounting.masterdata.service.VoucherTemplateService;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +40,10 @@ import java.util.List;
 @Validated
 public class VoucherTemplateController {
 
+    /** 凭证表列表可排序字段白名单（{@code GET /api/v1/voucher-templates}） */
+    static final List<String> VOUCHER_TEMPLATE_SORT_FIELDS =
+            List.of("code", "name", "status", "rowVersion", "updatedAt");
+
     private final VoucherTemplateService voucherTemplateService;
 
     public VoucherTemplateController(VoucherTemplateService voucherTemplateService) {
@@ -63,8 +68,8 @@ public class VoucherTemplateController {
                     schema = @Schema(allowableValues = {"asc", "desc"}))
             @RequestParam(required = false) String sortOrder,
             @ParameterObject @Valid PageRequest pageRequest) {
-        var sort = ListSortSupport.requireSort(sortField, sortOrder,
-                ListSortSupport.VOUCHER_TEMPLATE_SORT_FIELDS);
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, VOUCHER_TEMPLATE_SORT_FIELDS,
+                "MD_SORT_FIELD_INVALID", "MD_SORT_ORDER_INVALID");
         return voucherTemplateService.page(code, name, sort.sortField(), sort.sortOrder(), pageRequest);
     }
 

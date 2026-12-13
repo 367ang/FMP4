@@ -761,8 +761,13 @@ class ReconciliationReportIT extends AbstractPostingIT {
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_RANGE_TOO_WIDE"));
         assertThatThrownBy(() -> service.page(eventId, "2099-01-31", "2099-01-01", null, null, null, null, null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_RANGE_REVERSED"));
-        assertThatThrownBy(() -> service.page(eventId, "2099/01/01", null, null, null, null, null, null, 1, 20))
+        assertThatThrownBy(() -> service.page(eventId, "2099/01/01", "2099-01-31", null, null, null, null, null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_DATE_INVALID"));
+        // 期间必填：任一端缺失 → 400 REPORT_QUERY_PERIOD_REQUIRED（B 端第五轮 Q14，删除缺省填当月分支）
+        assertThatThrownBy(() -> service.page(eventId, null, null, null, null, null, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_QUERY_PERIOD_REQUIRED"));
+        assertThatThrownBy(() -> service.page(eventId, "2099-01-01", null, null, null, null, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_QUERY_PERIOD_REQUIRED"));
         assertThatThrownBy(() -> service.page(eventId, "2099-01-01", "2099-01-31", null, null, null, "NO_SUCH", null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_DIFF_TYPE_INVALID"));
         assertThatThrownBy(() -> service.page(eventId, "2099-01-01", "2099-01-31", null, null, null, null, null, 0, 20))

@@ -102,10 +102,12 @@ public class DataRuleService {
     // ===== 头 CRUD =====
 
     @Transactional(readOnly = true)
-    public PageResponse<DataRuleResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<DataRuleResponse> page(String codeLike, String nameLike,
+                                               String sortField, String sortOrder, PageRequest pageRequest) {
         long total = dataRuleMapper.count(codeLike, nameLike);
         var list = dataRuleMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(DataRuleService::toResponse)
                 .toList();

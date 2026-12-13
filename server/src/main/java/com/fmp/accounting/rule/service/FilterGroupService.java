@@ -64,10 +64,12 @@ public class FilterGroupService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<FilterGroupResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<FilterGroupResponse> page(String codeLike, String nameLike,
+                                                  String sortField, String sortOrder, PageRequest pageRequest) {
         long total = filterGroupMapper.count(codeLike, nameLike);
         var list = filterGroupMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(FilterGroupService::toResponse)
                 .toList();

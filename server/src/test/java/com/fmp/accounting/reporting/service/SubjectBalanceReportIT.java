@@ -399,10 +399,10 @@ class SubjectBalanceReportIT extends AbstractPostingIT {
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.getCode()).isEqualTo("REPORT_RANGE_REVERSED"));
         // 非法格式与非法枚举
-        assertThatThrownBy(() -> service.page("DAY", "2099/01/01", null, 3, null, null, 1, 20))
+        assertThatThrownBy(() -> service.page("DAY", "2099/01/01", "2099-01-31", 3, null, null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.getCode()).isEqualTo("REPORT_DATE_INVALID"));
-        assertThatThrownBy(() -> service.page("MONTH", "209901", null, 3, null, null, 1, 20))
+        assertThatThrownBy(() -> service.page("MONTH", "209901", "2099-01", 3, null, null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.getCode()).isEqualTo("REPORT_MONTH_INVALID"));
         assertThatThrownBy(() -> service.page("WEEK", null, null, 3, null, null, 1, 20))
@@ -414,6 +414,20 @@ class SubjectBalanceReportIT extends AbstractPostingIT {
         // 恰好在上限内（31 天 / 12 个月）不拒绝
         assertThat(service.page("DAY", "2099-01-01", "2099-01-31", 3, null, null, 1, 20)).isNotNull();
         assertThat(service.page("MONTH", "2099-01", "2099-12", 3, null, null, 1, 20)).isNotNull();
+    }
+
+    @Test
+    void 期间必填缺失返回400() {
+        // B 端第五轮 Q14：删除「缺省填当月」分支，任一端缺失 → 400 REPORT_QUERY_PERIOD_REQUIRED
+        assertThatThrownBy(() -> service.page("DAY", null, null, 3, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("REPORT_QUERY_PERIOD_REQUIRED"));
+        assertThatThrownBy(() -> service.page("MONTH", null, null, 3, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("REPORT_QUERY_PERIOD_REQUIRED"));
+        assertThatThrownBy(() -> service.page("MONTH", "2099-01", null, 3, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("REPORT_QUERY_PERIOD_REQUIRED"));
     }
 
     // ------------------------------------------------------------- 分页

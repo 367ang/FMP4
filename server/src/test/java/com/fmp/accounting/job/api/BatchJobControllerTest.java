@@ -25,6 +25,8 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -106,7 +108,7 @@ class BatchJobControllerTest {
         var row = new BatchJobListResponse(101L, "ACCOUNTING_GENERATION", BatchStatus.SUCCEEDED, 0,
                 null, null, OffsetDateTime.now(), OffsetDateTime.now(), OffsetDateTime.now(), OffsetDateTime.now(),
                 new BatchRuntime.ItemStatistics(0, 2, 0, 0));
-        when(batchJobQueryService.page(any(), any(), any(), any(), eq(1), eq(20)))
+        when(batchJobQueryService.page(any(), any(), any(), any(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(row)));
 
         mockMvc.perform(get("/api/v1/batch-jobs")
@@ -122,7 +124,7 @@ class BatchJobControllerTest {
 
     @Test
     void 批次列表跨度超限返回400() throws Exception {
-        when(batchJobQueryService.page(any(), any(), any(), any(), anyInt(), anyInt()))
+        when(batchJobQueryService.page(any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenThrow(BizException.badRequest("JOB_QUERY_SPAN_TOO_LARGE",
                         "查询日期跨度最多 31 天（§4.2）：2026-01-01 ~ 2026-03-01"));
 
@@ -185,7 +187,7 @@ class BatchJobControllerTest {
     @Test
     void 运行日志列表返回分页包裹() throws Exception {
         var run = run(55L, 101L, "FAILED", "存在处理失败的明细");
-        when(jobRunQueryService.page(any(), any(), any(), any(), eq(1), eq(20)))
+        when(jobRunQueryService.page(any(), any(), any(), any(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(run)));
 
         mockMvc.perform(get("/api/v1/job-runs")
@@ -197,5 +199,53 @@ class BatchJobControllerTest {
                 .andExpect(jsonPath("$.list[0].workerId").value("worker-1"))
                 .andExpect(jsonPath("$.list[0].status").value("FAILED"))
                 .andExpect(jsonPath("$.list[0].errorMessage").isString());
+    }
+
+    // ===== 列表排序契约（ADR-0010）=====
+
+    @Test
+    void 批次列表排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(batchJobQueryService.page(any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/batch-jobs")
+                        .param("dateFrom", "2099-01-01").param("dateTo", "2099-01-31")
+                        .param("sortField", "jobType").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(batchJobQueryService).page(isNull(), isNull(), any(), any(), eq("jobType"), eq("desc"), eq(1), eq(20));
+
+        mockMvc.perform(get("/api/v1/batch-jobs")
+                        .param("dateFrom", "2099-01-01").param("dateTo", "2099-01-31")
+                        .param("sortField", "createdAt"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/batch-jobs").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/batch-jobs").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/batch-jobs")
+                        .param("sortField", "status").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_ORDER_INVALID"));
+    }
+
+    @Test
+    void 运行日志列表排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(jobRunQueryService.page(any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/job-runs")
+                        .param("dateFrom", "2099-01-01").param("dateTo", "2099-01-31")
+                        .param("sortField", "status").param("sortOrder", "asc"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/job-runs").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/job-runs").param("sortOrder", "desc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_FIELD_INVALID"));
     }
 }

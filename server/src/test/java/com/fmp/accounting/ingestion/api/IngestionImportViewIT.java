@@ -200,6 +200,18 @@ class IngestionImportViewIT {
                 .andExpect(jsonPath("$.list[0].status").value("REJECTED"))
                 .andExpect(jsonPath("$.list[0].lineCount").value(1))
                 .andExpect(jsonPath("$.list[0].traceId").isNotEmpty());
+
+        // 排序契约（ADR-0010）：receivedAt 升序首行 = 40 天前批次 B；白名单外非法 400
+        mvc.perform(get("/api/v1/ingestion/batches").with(user("admin"))
+                        .param("interfaceCode", IFACE_CODE)
+                        .param("sortField", "receivedAt").param("sortOrder", "asc")
+                        .param("page", "1").param("pageSize", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.list[0].batchId").value(batchB));
+        mvc.perform(get("/api/v1/ingestion/batches").with(user("admin"))
+                        .param("interfaceCode", IFACE_CODE).param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
     }
 
     // ===== 验收 1：interface-lines 扩展筛选（原参数兼容） =====

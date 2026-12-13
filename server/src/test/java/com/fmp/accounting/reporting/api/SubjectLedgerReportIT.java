@@ -376,10 +376,18 @@ class SubjectLedgerReportIT extends AbstractPostingIT {
                         .param("monthFrom", "2099-01").param("monthTo", "2100-01"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("REPORT_RANGE_TOO_WIDE"));
-        // 汇总行：月份格式非法
-        mockMvc.perform(get("/api/v1/reports/subject-ledger").param("monthFrom", "209901"))
+        // 汇总行：月份格式非法（两端均提供，仅格式非法）
+        mockMvc.perform(get("/api/v1/reports/subject-ledger")
+                        .param("monthFrom", "209901").param("monthTo", "2099-01"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("REPORT_MONTH_INVALID"));
+        // 汇总行：期间必填（复用余额表同一校验，B 端第五轮 Q14 删除缺省填当月分支）
+        mockMvc.perform(get("/api/v1/reports/subject-ledger"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REPORT_QUERY_PERIOD_REQUIRED"));
+        mockMvc.perform(get("/api/v1/reports/subject-ledger").param("monthFrom", "2099-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REPORT_QUERY_PERIOD_REQUIRED"));
         // 恰好 12 个连续月不拒绝
         mockMvc.perform(get("/api/v1/reports/subject-ledger")
                         .param("monthFrom", "2099-01").param("monthTo", "2099-12"))

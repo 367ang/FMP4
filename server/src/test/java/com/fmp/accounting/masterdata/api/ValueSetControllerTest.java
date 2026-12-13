@@ -119,7 +119,7 @@ class ValueSetControllerTest {
             }
         }
         assertThat(allowableValues).contains(
-                ListSortSupport.VALUE_SET_SORT_FIELDS,
+                ValueSetController.VALUE_SET_SORT_FIELDS,
                 List.of("asc", "desc"));
     }
 

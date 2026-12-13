@@ -45,7 +45,7 @@ class FilterGroupControllerTest {
     void 分页响应包裹totalPagePageSizeList() throws Exception {
         var item = new FilterGroupResponse(1L, "PAY_ORDER_FILTER", "付款单筛选", "AND", null, "DRAFT",
                 LocalDate.of(2026, 1, 1), null, 0L, OffsetDateTime.now(), OffsetDateTime.now());
-        when(filterGroupService.page(isNull(), isNull(), any()))
+        when(filterGroupService.page(isNull(), isNull(), isNull(), isNull(), any()))
                 .thenReturn(new PageResponse<>(57, 1, 20, List.of(item)));
 
         mockMvc.perform(get("/api/v1/filter-groups"))
@@ -57,6 +57,31 @@ class FilterGroupControllerTest {
                 .andExpect(jsonPath("$.list[0].logic").value("AND"))
                 .andExpect(jsonPath("$.list[0].status").value("DRAFT"))
                 .andExpect(jsonPath("$.list[0].rowVersion").value(0));
+    }
+
+    @Test
+    void 排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(filterGroupService.page(any(), any(), any(), any(), any()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/filter-groups")
+                        .param("sortField", "name").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(filterGroupService).page(isNull(), isNull(), eq("name"), eq("desc"), any());
+        mockMvc.perform(get("/api/v1/filter-groups").param("sortField", "code"))
+                .andExpect(status().isOk());
+        verify(filterGroupService).page(isNull(), isNull(), eq("code"), eq("asc"), any());
+
+        mockMvc.perform(get("/api/v1/filter-groups").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/filter-groups").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/filter-groups")
+                        .param("sortField", "code").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("RULE_SORT_ORDER_INVALID"));
     }
 
     @Test

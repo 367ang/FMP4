@@ -121,10 +121,12 @@ public class AccountingEventService {
     // ===== 查询 =====
 
     @Transactional(readOnly = true)
-    public PageResponse<AccountingEventResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<AccountingEventResponse> page(String codeLike, String nameLike,
+                                                      String sortField, String sortOrder, PageRequest pageRequest) {
         long total = accountingEventMapper.count(codeLike, nameLike);
         var list = accountingEventMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(event -> toResponse(event, subEventMapper.selectByEventId(event.id())))
                 .toList();
