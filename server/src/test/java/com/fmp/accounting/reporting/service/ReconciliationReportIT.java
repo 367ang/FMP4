@@ -125,6 +125,9 @@ class ReconciliationReportIT extends AbstractPostingIT {
      * <p>头 source_system 用 'it-core-hop-a'（与基类夹具 'it-core' 区分）：基类清理会给
      * 「PAY_ORDER + it-core 且无行」的头补夹具行（撞 uk_interface_line_source 唯一键），
      * 本夹具子类 @AfterEach 先于基类执行、先清自己的接口行链即可避免。
+     *
+     * <p>interface_line.header_id 必须取 interface_header 实际 id，不能复用 ingest_request.id：
+     * 两张表各有独立序列，仅当清理后序列恰好对齐时碰巧相等；CI 全量 IT 下 ID 漂移即 FK 违规。
      */
     private long seedSourceLineAndHistory(long targetId, String bizNo, String lineAmount,
                                           String lineCurrency, long dataRuleReleaseId) {
@@ -141,6 +144,8 @@ class ReconciliationReportIT extends AbstractPostingIT {
                 INSERT INTO interface_header (request_id, interface_code, source_system, header_values, status)
                 VALUES (?, 'PAY_ORDER', 'it-core-hop-a', '{}'::jsonb, 'SYNCED')
                 """, requestId);
+        long headerId = jdbc.queryForObject(
+                "SELECT id FROM interface_header WHERE request_id = ?", Long.class, requestId);
         jdbc.update("""
                 INSERT INTO interface_line (header_id, interface_code, line_no, biz_no, source_record_key,
                                             line_payload, line_values, status)
@@ -148,7 +153,7 @@ class ReconciliationReportIT extends AbstractPostingIT {
                         jsonb_build_object('bizNo', ?::text, 'amount', ?::text, 'currency', ?::text),
                         jsonb_build_object('bizNo', ?::text, 'amount', ?::text, 'currency', ?::text),
                         'SYNCED')
-                """, requestId, bizNo, recordKey, bizNo, lineAmount, lineCurrency,
+                """, headerId, bizNo, recordKey, bizNo, lineAmount, lineCurrency,
                 bizNo, lineAmount, lineCurrency);
         long lineId = jdbc.queryForObject(
                 "SELECT id FROM interface_line WHERE source_record_key = ?", Long.class, recordKey);
