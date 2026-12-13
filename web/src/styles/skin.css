@@ -816,6 +816,22 @@ body.fmp4-skin .ant-table-cell-scrollbar {
   background: var(--bg-subtle);
 }
 
+/* ---------- 列设置齿轮（§8.4，2026-12-13 修订：置于操作列表头内居右） ---------- */
+.fmp4-col-head-actions {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+
+body.fmp4-skin .fmp4-col-head-actions .fmp4-col-settings-trigger {
+  color: var(--fg-3);
+}
+
+body.fmp4-skin .fmp4-col-head-actions .fmp4-col-settings-trigger:hover {
+  color: var(--fg);
+}
+
 /* ---------- 空态彩蛋占位（§10：空状态允许、一句、不戏谑账务） ---------- */
 .fmp4-empty-egg {
   margin-top: 4px;

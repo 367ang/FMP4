@@ -321,7 +321,18 @@ function ValueSetListPage() {
     },
     { title: '版本', dataIndex: 'version', key: 'version', width: 80, ...sortProps('version') },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4，2026-12-13 用户验收修订）：偏好持久化 fmp4-cols.value-sets
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={VALUE_SET_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
       /* 操作列固定宽度防换行（§8.4 增补，B2 修订轮）：按 4 个行按钮估宽 */
       width: 190,
@@ -441,17 +452,7 @@ function ValueSetListPage() {
           </Space>
         </Form.Item>
       </Form>
-      <Panel
-        headerRight={
-          // 列设置（§8.4）：齿轮置于表格面板头右侧，偏好持久化 fmp4-cols.value-sets
-          <TableColumnSettings
-            options={VALUE_SET_COLUMN_META}
-            hiddenKeys={hiddenKeys}
-            onToggle={toggleColumn}
-            onResetToDefault={resetToDefault}
-          />
-        }
-      >
+      <Panel>
         <Table<ValueSetRow>
           size="small"
           rowKey={(row) => row.id ?? row.code ?? ''}

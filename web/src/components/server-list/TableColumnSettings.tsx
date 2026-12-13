@@ -39,7 +39,7 @@ function TableColumnSettings({ options, hiddenKeys, onToggle, onResetToDefault }
 
   return (
     <ConfigProvider theme={{ token: { controlHeight: 28 } }}>
-      {/* 密度（规范 §6）：面板头右侧图标按钮走紧凑档 28px */}
+      {/* 密度（规范 §6）：操作列表头图标按钮走紧凑档 28px（§8.4，2026-12-13 修订自面板头右侧迁入） */}
       <Dropdown
         trigger={['click']}
         open={open}
@@ -74,7 +74,14 @@ function TableColumnSettings({ options, hiddenKeys, onToggle, onResetToDefault }
           </div>
         )}
       >
-        <Button icon={<SettingOutlined />} aria-label="列设置" title="列设置" />
+        <Button
+          type="text"
+          size="small"
+          className="fmp4-col-settings-trigger"
+          icon={<SettingOutlined />}
+          aria-label="列设置"
+          title="列设置"
+        />
       </Dropdown>
     </ConfigProvider>
   );

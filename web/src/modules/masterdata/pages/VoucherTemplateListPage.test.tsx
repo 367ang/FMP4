@@ -413,7 +413,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     const first = renderPageWithSearch('/masterdata/voucher-templates');
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '列设置' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
     expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -430,7 +430,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     expect(screen.queryAllByRole('columnheader', { name: '状态' })).toHaveLength(0);
 
     // 恢复默认：清空隐藏集并移除持久化键
-    fireEvent.click(screen.getByRole('button', { name: '列设置' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
     fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '状态' }).length).toBeGreaterThan(0);
