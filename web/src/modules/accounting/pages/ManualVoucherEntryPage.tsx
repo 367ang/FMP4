@@ -7,6 +7,7 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import PageShell from '@/components/PageShell';
+import StatusTag from '@/components/StatusTag';
 import ManualVoucherForm from '../components/ManualVoucherForm';
 import type { ManualVoucherBackfill } from '../components/ManualVoucherForm';
 
@@ -134,14 +135,23 @@ function ManualVoucherEntryPage() {
       )}
       {mode === 'resubmit' && detail && (
         <div style={{ marginBottom: 16 }}>
+          {/* §8.9 红线：状态只走 StatusTag 字典（复核态 kind=review）；字段 4 个 < 8 不适用多列要求 */}
           <Descriptions
             size="small"
             column={4}
             bordered
             items={[
               { key: 'no', label: '凭证号', children: detailString(detail, 'voucherNo') ?? '—' },
-              { key: 'review', label: '复核状态', children: reviewStatus ?? '—' },
-              { key: 'effective', label: '生效状态', children: effectiveStatus ?? '—' },
+              {
+                key: 'review',
+                label: '复核状态',
+                children: reviewStatus ? <StatusTag status={reviewStatus} kind="review" /> : '—',
+              },
+              {
+                key: 'effective',
+                label: '生效状态',
+                children: effectiveStatus ? <StatusTag status={effectiveStatus} /> : '—',
+              },
               { key: 'date', label: '会计日期', children: detailString(detail, 'accountingDate') ?? '—' },
             ]}
           />

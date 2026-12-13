@@ -285,8 +285,11 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     renderPage('/accounting/manual-vouchers?voucherId=77');
 
     expect(await screen.findByText(/手工凭证重提 · MAN-20261122-0003/)).toBeInTheDocument();
-    // 三态摘要与驳回原因展示
-    expect(screen.getByText('REJECTED')).toBeInTheDocument();
+    // 三态摘要（§8.9 红线：状态只走 StatusTag 字典）与驳回原因展示
+    const summaryStatusTags = await screen.findAllByTestId('status-tag');
+    expect(summaryStatusTags).toHaveLength(2);
+    expect(screen.getByText('已驳回')).toBeInTheDocument();
+    expect(screen.getByText('未生效')).toBeInTheDocument();
     expect(await screen.findByText(/驳回原因：金额方向有误/)).toBeInTheDocument();
 
     // 回填后直接重提（金额绝对值、方向 DR/CR、动态字段进 extraAttrs）
@@ -337,7 +340,9 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     const user = userEvent.setup();
     renderPage('/accounting/manual-vouchers?voucherId=88');
 
-    expect(await screen.findByText('APPROVED')).toBeInTheDocument();
+    // 三态摘要走 StatusTag 字典（§8.9 红线）：APPROVED→已复核、EFFECTIVE→已生效
+    expect(await screen.findByText('已复核')).toBeInTheDocument();
+    expect(screen.getByText('已生效')).toBeInTheDocument();
     const submit = await screen.findByRole('button', { name: /重提保存/ });
     expect(submit).toBeDisabled();
     expect(screen.getByText(/已生效凭证不可直接编辑（只能红冲\/回滚）/)).toBeInTheDocument();

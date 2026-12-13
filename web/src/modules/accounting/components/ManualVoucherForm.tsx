@@ -500,18 +500,33 @@ function ManualVoucherForm({
         </Typography.Paragraph>
       </Panel>
 
-      <Space>
-        <Button type="primary" loading={submitting} onClick={handleSubmit} disabled={!editable}>
-          {mode === 'create' ? '保存' : '重提保存'}
-        </Button>
-        <Typography.Text type="secondary">
-          {mode === 'create'
-            ? '保存后凭证为待复核（PENDING），不进入汇总；复核通过后生效。'
-            : editable
-              ? '重提后凭证复位为待复核（PENDING）并清驳回原因。'
-              : '已生效凭证不可直接编辑（只能红冲/回滚）。'}
-        </Typography.Text>
-      </Space>
+      {/* §8.8 表单页：提交按钮吸底（sticky 贴 .fmp4-content-wrap 滚动容器底缘，
+          长表单滚动全程可见；负 margin 覆盖 .fmp4-content 左右 28px/底部 40px 内边距，
+          背景用 --bg 遮住滚动内容；提交中防重复点击由 loading 承载） */}
+      <div
+        style={{
+          position: 'sticky',
+          bottom: 0,
+          zIndex: 10,
+          margin: '0 -28px -40px',
+          padding: '12px 28px',
+          background: 'var(--bg)',
+          borderTop: '1px solid var(--border)',
+        }}
+      >
+        <Space>
+          <Button type="primary" loading={submitting} onClick={handleSubmit} disabled={!editable}>
+            {mode === 'create' ? '保存' : '重提保存'}
+          </Button>
+          <Typography.Text type="secondary">
+            {mode === 'create'
+              ? '保存后凭证为待复核（PENDING），不进入汇总；复核通过后生效。'
+              : editable
+                ? '重提后凭证复位为待复核（PENDING）并清驳回原因。'
+                : '已生效凭证不可直接编辑（只能红冲/回滚）。'}
+          </Typography.Text>
+        </Space>
+      </div>
     </Form>
   );
 }
