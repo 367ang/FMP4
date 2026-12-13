@@ -45,6 +45,36 @@ describe('DayRangePicker', () => {
     expect(screen.queryByText(/日期跨度最多/)).not.toBeInTheDocument();
   });
 
+  it('时间快捷项：今日 / 近 7 天 / 本月 写入对应区间（§8.3）', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <DayRangePicker
+        value={['2026-11-01', '2026-11-14']}
+        onChange={onChange}
+        today={new Date('2026-11-14T10:00:00')}
+      />,
+    );
+    const openInput = async () => {
+      await user.click(document.querySelectorAll<HTMLInputElement>('.ant-picker-input input')[0]);
+    };
+
+    // 今日：单日区间
+    await openInput();
+    await user.click(screen.getByText('今日'));
+    expect(onChange).toHaveBeenLastCalledWith(['2026-11-14', '2026-11-14']);
+
+    // 近 7 天：含今天共 7 天
+    await openInput();
+    await user.click(screen.getByText('近 7 天'));
+    expect(onChange).toHaveBeenLastCalledWith(['2026-11-08', '2026-11-14']);
+
+    // 本月：当月 1 号至月末
+    await openInput();
+    await user.click(screen.getByText('本月'));
+    expect(onChange).toHaveBeenLastCalledWith(['2026-11-01', '2026-11-30']);
+  });
+
   it('URL 同步：与 ListToolbar + useUrlQueryState 组合，查询写入整月默认、重置回当月', async () => {
     const user = userEvent.setup();
 

@@ -1,4 +1,5 @@
 import { Button, ConfigProvider } from 'antd';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 /**
@@ -24,9 +25,16 @@ export interface ListToolbarProps {
   exporting?: boolean;
   /** 筛选字段（如 DayRangePicker / MonthRangePicker / 输入项） */
   children?: ReactNode;
+  /**
+   * 低频筛选条件（§8.3：控件 ≥6 启用折叠）：未传时行为与现有完全一致；
+   * 传入后在按钮组后渲染「展开筛选/收起筛选」切换按钮，展开时本区显示低频条件。
+   */
+  advanced?: ReactNode;
 }
 
-function ListToolbar({ onSearch, onReset, onExport, exportDisabled, loading, exporting, children }: ListToolbarProps) {
+function ListToolbar({ onSearch, onReset, onExport, exportDisabled, loading, exporting, children, advanced }: ListToolbarProps) {
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
   return (
     <ConfigProvider theme={{ token: { controlHeight: 28 } }}>
       <div className="fmp4-toolbar">
@@ -41,6 +49,14 @@ function ListToolbar({ onSearch, onReset, onExport, exportDisabled, loading, exp
           <Button onClick={onExport} loading={exporting} disabled={exportDisabled || loading}>
             导出
           </Button>
+        ) : null}
+        {advanced ? (
+          <>
+            <Button onClick={() => setAdvancedOpen((open) => !open)}>
+              {advancedOpen ? '收起筛选' : '展开筛选'}
+            </Button>
+            {advancedOpen ? advanced : null}
+          </>
         ) : null}
       </div>
     </ConfigProvider>

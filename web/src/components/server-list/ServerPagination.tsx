@@ -24,6 +24,7 @@ function ServerPagination({ page, pageSize, total, onChange, disabled }: ServerP
         pageSize={pageSize}
         total={total}
         showSizeChanger
+        showQuickJumper
         disabled={disabled}
         onChange={onChange}
       />
