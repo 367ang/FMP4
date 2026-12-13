@@ -12,6 +12,7 @@ import {
   Spin,
   Switch,
   Table,
+  Typography,
   message,
 } from 'antd';
 import type { TableProps } from 'antd';
@@ -29,6 +30,7 @@ import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ServerPagination from '@/components/server-list/ServerPagination';
+import { ListEmptyState, TableColumnSettings, useColumnSettings } from '@/components/server-list';
 
 type ValueSetRow = components['schemas']['ValueSetResponse'];
 type ValueSetPage = components['schemas']['PageResponseValueSetResponse'];
@@ -57,7 +59,32 @@ const DEFINITION_TYPE_LABELS: Record<string, string> = {
   STRUCTURED: '结构',
 };
 
-function fetchValueSets(params: { codeLike?: string; page?: number; pageSize?: number }): Promise<ValueSetPage> {
+type ValueSetSortField = 'code' | 'name' | 'definitionType' | 'status' | 'version' | 'updatedAt';
+
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 排序白名单（契约 GET /api/v1/value-sets，ADR-0010）：页面仅发送白名单键 */
+const VALUE_SET_SORT_FIELDS = new Set<string>(['code', 'name', 'definitionType', 'status', 'version', 'updatedAt']);
+
+/** 列设置元数据（《规范》§8.4）：主标识列（编码）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
+const VALUE_SET_COLUMN_META = [
+  { key: 'code', title: '编码', alwaysVisible: true },
+  { key: 'name', title: '名称' },
+  { key: 'definitionType', title: '定义类型' },
+  { key: 'description', title: '描述' },
+  { key: 'period', title: '生效区间' },
+  { key: 'version', title: '版本' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
+function fetchValueSets(params: {
+  codeLike?: string;
+  page?: number;
+  pageSize?: number;
+  sortField?: ValueSetSortField;
+  sortOrder?: 'asc' | 'desc';
+}): Promise<ValueSetPage> {
   return httpClient.get<ValueSetPage>('/api/v1/value-sets', { query: params });
 }
 
@@ -124,6 +151,14 @@ function ValueSetListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const codeLike = searchParams.get('codeLike') ?? '';
   const { page, pageSize } = parsePage(searchParams);
+  // 排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const sortFieldParam = searchParams.get('sortField');
+  const sortField =
+    sortFieldParam && VALUE_SET_SORT_FIELDS.has(sortFieldParam) ? (sortFieldParam as ValueSetSortField) : undefined;
+  const sortOrderParam = searchParams.get('sortOrder');
+  const sortOrder = sortOrderParam === 'asc' || sortOrderParam === 'desc' ? sortOrderParam : undefined;
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.value-sets，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings('value-sets', VALUE_SET_COLUMN_META);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [itemsFor, setItemsFor] = useState<ValueSetRow | null>(null);
@@ -136,10 +171,14 @@ function ValueSetListPage() {
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const listQuery = useQuery({
-    queryKey: ['valueSets', codeLike, page, pageSize],
-    queryFn: () => fetchValueSets({ codeLike: codeLike || undefined, page, pageSize }),
+    queryKey: ['valueSets', codeLike, page, pageSize, sortField, sortOrder],
+    queryFn: () => fetchValueSets({ codeLike: codeLike || undefined, page, pageSize, sortField, sortOrder }),
     placeholderData: keepPreviousData,
   });
+
+  const listRows = listQuery.data?.list ?? [];
+  // 空态两态判定（§8.6）：仅 codeLike 属筛选条件（page/pageSize/sortField 不算）
+  const hasFilter = codeLike !== '';
 
   const createMutation = useMutation({
     mutationFn: createValueSet,
@@ -203,17 +242,73 @@ function ValueSetListPage() {
       ),
   });
 
+  const openCreate = () => {
+    setActionError(null);
+    setCreateOpen(true);
+  };
+
+  /** 白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推，刷新后排序态完整恢复；URL 仅传 sortField 时按后端口径显示升序 */
+  const sortProps = (field: ValueSetSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (sortField === field ? (sortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleTableChange: TableProps<ValueSetRow>['onChange'] = (pagination, filters, sorter) => {
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→清两参；排序变更页码归 1（§8.7）
+    void pagination;
+    void filters;
+    const next = new URLSearchParams(searchParams);
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && VALUE_SET_SORT_FIELDS.has(active.field) ? active.field : undefined;
+    if (field && active?.order === 'ascend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'asc');
+    } else if (field && active?.order === 'descend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'desc');
+    } else {
+      next.delete('sortField');
+      next.delete('sortOrder');
+    }
+    next.delete('page');
+    setSearchParams(next);
+  };
+
   const columns: TableProps<ValueSetRow>['columns'] = [
-    { title: '编码', dataIndex: 'code', key: 'code', width: 200 },
-    { title: '名称', dataIndex: 'name', key: 'name', width: 200 },
+    {
+      title: '编码',
+      dataIndex: 'code',
+      key: 'code',
+      width: 200,
+      ...sortProps('code'),
+      // 编码类一键复制（§8.4）
+      render: (value: string | undefined) => <Typography.Text copyable>{value}</Typography.Text>,
+    },
+    { title: '名称', dataIndex: 'name', key: 'name', width: 200, ...sortProps('name') },
     {
       title: '定义类型',
       dataIndex: 'definitionType',
       key: 'definitionType',
       width: 120,
+      ...sortProps('definitionType'),
       render: (value: string | undefined) => DEFINITION_TYPE_LABELS[value ?? ''] ?? value ?? '—',
     },
-    { title: '描述', dataIndex: 'description', key: 'description', ellipsis: true },
+    {
+      title: '描述',
+      dataIndex: 'description',
+      key: 'description',
+      // 长文本单行截断 + 悬浮 Tooltip（§8.4）：Typography.Text ellipsis 取代裸 column.ellipsis
+      render: (value: string | null | undefined) =>
+        value ? (
+          <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {value}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
     {
       title: '生效区间',
       key: 'period',
@@ -224,11 +319,13 @@ function ValueSetListPage() {
         return `${from ? `[${from}` : '(—'}${to}`;
       },
     },
-    { title: '版本', dataIndex: 'version', key: 'version', width: 80 },
+    { title: '版本', dataIndex: 'version', key: 'version', width: 80, ...sortProps('version') },
     {
       title: '操作',
       key: 'actions',
       width: 320,
+      // 操作列固定右侧（§8.4），配合 scroll.x；主标识列不做 fixed:left——常规桌面宽度无横向滚动时该条件未触发
+      fixed: 'right',
       render: (_, row) => (
         <RowActions>
           <RowAction tone="edit" onClick={() => setItemsFor(row)}>
@@ -266,13 +363,21 @@ function ValueSetListPage() {
     },
   ];
 
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
+
   const handleSearch = (formCodeLike: string) => {
-    const next = new URLSearchParams();
+    // 查询按表单条件重算：排序上下文保留、页码归 1（§8.7）
+    const next = new URLSearchParams(searchParams);
     const trimmed = formCodeLike.trim();
     if (trimmed) next.set('codeLike', trimmed);
+    else next.delete('codeLike');
+    next.delete('page');
     setSearchParams(next);
   };
 
+  // 重置口径（§8.3 D-R1，无期间配置页）：清空全部条件 + 页码归 1 + 自动查询——
+  // 条件/排序/分页全部由 URL 驱动，setSearchParams 置空即触发 useQuery 重查
   const handleReset = () => {
     setSearchParams(new URLSearchParams());
   };
@@ -327,24 +432,40 @@ function ValueSetListPage() {
             <Button
               type="primary"
               ghost
-              onClick={() => {
-                setActionError(null);
-                setCreateOpen(true);
-              }}
+              onClick={openCreate}
             >
               新建值集
             </Button>
           </Space>
         </Form.Item>
       </Form>
-      <Panel>
+      <Panel
+        headerRight={
+          // 列设置（§8.4）：齿轮置于表格面板头右侧，偏好持久化 fmp4-cols.value-sets
+          <TableColumnSettings
+            options={VALUE_SET_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        }
+      >
         <Table<ValueSetRow>
           size="small"
           rowKey={(row) => row.id ?? row.code ?? ''}
-          columns={columns}
-          dataSource={listQuery.data?.list ?? []}
+          columns={tableColumns}
+          dataSource={listRows}
           loading={listQuery.isFetching}
-          locale={{ emptyText: <Empty description="暂无值集" /> }}
+          scroll={{ x: 1200 }}
+          onChange={handleTableChange}
+          locale={{
+            // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新建
+            emptyText: hasFilter ? (
+              <ListEmptyState type="no-result" onReset={handleReset} />
+            ) : (
+              <ListEmptyState type="no-data" actionLabel="新建值集" onAction={openCreate} />
+            ),
+          }}
           pagination={false}
         />
         <ServerPagination

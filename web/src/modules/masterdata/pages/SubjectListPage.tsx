@@ -28,6 +28,7 @@ import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
 import { RowAction } from '@/components/RowAction';
+import { ListEmptyState } from '@/components/server-list';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 
@@ -202,7 +203,14 @@ function toTreeData(nodes: SubjectTreeNode[], actions?: SubjectNodeActions): Tre
         key: node.id ?? `${node.code ?? ''}-${node.name ?? ''}`,
         title: (
             <span>
-                {`${node.code ?? ''} ${node.name ?? ''}`.trim() || '未命名科目'}
+                {/* 编码一键复制 + 长文本截断 Tooltip（§8.4）：children 保持「编码 名称」整体节点文案 */}
+                <Typography.Text
+                    copyable={node.code ? { text: node.code } : false}
+                    ellipsis={{ tooltip: true }}
+                    style={{ maxWidth: '100%' }}
+                >
+                    {subjectLabel(node)}
+                </Typography.Text>
                 {(actions?.onEdit || actions?.onFreeze || actions?.onUnfreeze || actions?.onDelete) && (
                     <span
                         className="fmp4-tree-node-actions"
@@ -289,6 +297,8 @@ function SubjectListPage() {
     });
 
     const treeNodes = treeQuery.data ?? EMPTY_TREE;
+    // 空态两态判定（§8.6）：仅 code/name 属筛选条件
+    const hasFilter = code !== '' || name !== '';
     const filteredTree = useMemo(
         () => filterTree(treeNodes, code, name),
         [treeNodes, code, name],
@@ -534,6 +544,8 @@ function SubjectListPage() {
         setSearchParams(next);
     };
 
+    // 重置口径（§8.3 D-R1，无期间配置页）：清空全部条件 + 自动查询——条件由 URL 驱动，
+    // setSearchParams 置空即触发过滤重算（树表无分页/排序，页码归 1 不适用）
     const handleReset = () => {
         setSearchParams(new URLSearchParams());
     };
@@ -592,7 +604,12 @@ function SubjectListPage() {
                         <Spin />
                     </div>
                 ) : treeData.length === 0 ? (
-                    <Empty description="暂无科目" />
+                    // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新增
+                    hasFilter ? (
+                        <ListEmptyState type="no-result" onReset={handleReset} />
+                    ) : (
+                        <ListEmptyState type="no-data" actionLabel="新增科目" onAction={openCreate} />
+                    )
                 ) : (
                     <Tree treeData={treeData} defaultExpandAll showLine />
                 )}

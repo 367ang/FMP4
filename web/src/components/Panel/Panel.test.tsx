@@ -27,4 +27,15 @@ describe('Panel（面板）', () => {
     expect(screen.getByText('2 行')).toBeInTheDocument();
     expect(container.querySelector('.fmp4-panel-body')?.className).not.toContain('is-flush');
   });
+
+  it('headerRight：仅传右插槽也渲染面板头（§8.4 表格面板头右侧控件承载点）', () => {
+    const { container } = render(
+      <Panel headerRight={<button type="button">列设置</button>}>
+        <table />
+      </Panel>,
+    );
+
+    expect(container.querySelector('.fmp4-panel-head')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '列设置' })).toBeInTheDocument();
+  });
 });

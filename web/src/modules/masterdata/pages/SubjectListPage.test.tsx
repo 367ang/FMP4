@@ -57,13 +57,44 @@ describe('SubjectListPage 科目页', () => {
         vi.unstubAllGlobals();
     });
 
-    it('空树可渲染：接口返回空列表时显示「暂无科目」', async () => {
+    it('空树可渲染：接口返回空列表时显示 no-data 空态「暂无数据」', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])));
 
         renderPage();
 
         expect(screen.getByRole('heading', { name: '科目管理' })).toBeInTheDocument();
-        expect(await screen.findByText('暂无科目')).toBeInTheDocument();
+        // 空态两态（§8.6）：无筛选条件空 → no-data，文案统一为「暂无数据」
+        expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    }, 60000);
+
+    it('空态引导：no-data 引导动作接「新增科目」入口（§8.6）', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])));
+        const user = userEvent.setup();
+
+        renderPage();
+        expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+
+        // 引导按钮与筛选区主操作同名：getAllByRole 按 DOM 顺序，Panel 内引导按钮在后
+        const createButtons = screen.getAllByRole('button', { name: '新增科目' });
+        expect(createButtons.length).toBe(2);
+        await user.click(createButtons[1]);
+        expect(await screen.findByRole('dialog', undefined, { timeout: 10000 })).toBeInTheDocument();
+    }, 60000);
+
+    it('筛选无结果空态：no-result + 清空筛选条件触发重置（§8.6 / §8.3 D-R1）', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])));
+        const user = userEvent.setup();
+
+        renderPage('/masterdata/subjects?code=9999');
+        expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: '清空筛选条件' }));
+        await vi.waitFor(() => {
+            const search = screen.getByTestId('location-search').textContent ?? '';
+            expect(search).not.toContain('code=9999');
+        });
+        // 重置后无条件 → 回到 no-data 态
+        expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     }, 60000);
 
     it('查询条件 code/name 写入 URL search params', async () => {
@@ -76,7 +107,8 @@ describe('SubjectListPage 科目页', () => {
         await user.type(screen.getByLabelText('科目名称'), '现金');
         await user.click(screen.getByRole('button', { name: '查 询' }));
 
-        expect(await screen.findByText('暂无科目')).toBeInTheDocument();
+        // 查询后有筛选条件且空 → no-result 态（§8.6）
+        expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
         // CI 高并发下 URL 同步存在异步时序，用 waitFor 轮询而非同步断言
         await vi.waitFor(() => {
             const search = screen.getByTestId('location-search').textContent ?? '';
