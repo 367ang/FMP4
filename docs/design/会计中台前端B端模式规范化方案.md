@@ -149,7 +149,7 @@
 3. `ListToolbar`：新增 `advanced` 折叠槽（「展开筛选」）；`children` 保持高频区。
 4. `DayRangePicker` / `MonthRangePicker`：内置 presets。
 5. `ServerPagination`：加 `showQuickJumper`。
-6. `useUrlQueryState`：扩展 `sortField`/`sortOrder`（进 URL、变更页码归 1）；`reset` 按 §5.1 口径对齐注释与行为；排序变更 `onSortChange` 回调。
+6. `useUrlQueryState`：扩展 `sortField`/`sortOrder`（进 URL、变更页码归 1）；`reset` 按 §5.1 口径对齐注释与行为；排序变更由页面直调 `setSort(field, order | null)`（order 传 null = 取消排序并清参数），不另设 onSortChange 通知回调。
 7. 不新建组件：长文本/编码用 `Typography.Text ellipsis/copyable` 规范用法；列设置/空态两态为真实复用组件才提升全局。
 
 ### 5.4 试点批（B2，先行确认效果）
