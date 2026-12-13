@@ -227,9 +227,11 @@ body.fmp4-skin {
   flex-direction: column;
 }
 
-.fmp4-page-shell--fill .fmp4-panel-body.is-flush > .ant-spin-nested-loading,
-.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-spin-container,
+/* 注意 antd v5 真实层级：.ant-table-wrapper > .ant-spin-nested-loading > .ant-spin-container
+   > .ant-table > .ant-table-container（wrapper 在 spin 外层），故 spin 层用后代选择器匹配 */
 .fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-wrapper,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-spin-nested-loading,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-spin-container,
 .fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table,
 .fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-container {
   display: flex;
