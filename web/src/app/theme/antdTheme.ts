@@ -149,10 +149,12 @@ export function buildAntdTheme(isDark: boolean): ThemeConfig {
         paddingInlineLG: 16,
       },
       Table: {
-        headerBg: 'transparent',
+        // 表头底色 --bg-subtle（§8.4 增补，B2 修订轮）：亮 #fafafa / 暗 #0a0b0c
+        headerBg: p.bgSubtle,
         headerColor: p.fg2,
         headerSplitColor: 'transparent',
-        headerSortActiveBg: 'transparent',
+        // 排序激活/悬浮底色与表头同值，避免色块断层；激活列文字由 skin 升为 --fg 加重
+        headerSortActiveBg: p.bgSubtle,
         headerSortHoverBg: p.bgSubtle,
         bodySortBg: 'transparent',
         rowHoverBg: p.bgSubtle,

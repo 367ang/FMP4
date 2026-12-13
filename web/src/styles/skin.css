@@ -190,6 +190,69 @@ body.fmp4-skin {
   gap: 20px;
 }
 
+/* ---------- 表格固定可视区（设计规范 §8.4 增补，B2 修订轮） ----------
+   fill 模式：页面占满内容区剩余高度、页面级不出现纵向滚动；Panel 撑满剩余高度，
+   表格体在固定高度内滚动、分页底栏钉在面板底部；内容上限 1440 居中不变。
+   仅试点三页接入（PageShell fill），B3 铺开时评估推广。 */
+.fmp4-content:has(> .fmp4-page-shell--fill) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-bottom: 24px;
+}
+
+.fmp4-page-shell--fill {
+  flex: 1;
+  min-height: 0;
+}
+
+.fmp4-page-shell--fill .fmp4-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fmp4-page-shell--fill .fmp4-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* flush 表格面板：Table 各层纵向传导撑满，表格体滚动区由 flex 决定实际高度
+   （scroll.y 仅用于触发 rc-table 固定表头模式，inline maxHeight 由下方覆盖） */
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush > .ant-spin-nested-loading,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-spin-container,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-wrapper,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-header {
+  flex: none;
+}
+
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-body {
+  flex: 1;
+  min-height: 0;
+  /* rc-table 以 inline maxHeight 承载 scroll.y，这里由 flex 接管实际高度 */
+  max-height: none !important;
+}
+
+.fmp4-page-shell--fill .fmp4-table-footer {
+  flex: none;
+}
+
 .fmp4-page-head {
   display: flex;
   align-items: baseline;
@@ -296,6 +359,8 @@ body.fmp4-skin {
 .fmp4-table-total {
   font-size: 12px;
   color: var(--fg-2);
+  /* 「共 N 条」等宽数字（§8.7 增补） */
+  font-variant-numeric: tabular-nums;
 }
 
 .fmp4-mono {
@@ -698,10 +763,15 @@ body.fmp4-skin .ant-table {
 }
 
 body.fmp4-skin .ant-table-thead > tr > th {
-  font-weight: 500;
+  /* 表头加重（§8.4 增补）：底色由 antdTheme Table.headerBg（--bg-subtle 对应值）承担 */
+  font-weight: 600;
   color: var(--fg-2);
-  background: transparent;
   border-bottom: 1px solid var(--border);
+}
+
+/* 排序激活列：文字升为正文色加重（§8.4 增补），底色由 headerSortActiveBg token 承担 */
+body.fmp4-skin .ant-table-thead > tr > th.ant-table-column-sort {
+  color: var(--fg);
 }
 
 body.fmp4-skin .ant-table-thead > tr > th::before {
@@ -722,6 +792,33 @@ body.fmp4-skin .ant-table-tbody > tr.ant-table-placeholder > td {
 
 body.fmp4-skin .ant-table-cell-scrollbar {
   box-shadow: none;
+}
+
+/* ---------- 列设置弹层（§8.4，B2 修订轮）：popupRender 自定义容器自带面板形态 ----------
+   背景/边框/圆角/阴影/内边距齐备，Checkbox 行 hover 用 --bg-subtle；不做全屏遮罩。 */
+.fmp4-col-settings-pop {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  padding: 8px 12px;
+}
+
+.fmp4-col-settings-pop .ant-checkbox-wrapper {
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+}
+
+.fmp4-col-settings-pop .ant-checkbox-wrapper:not(.ant-checkbox-wrapper-disabled):hover {
+  background: var(--bg-subtle);
+}
+
+/* ---------- 空态彩蛋占位（§10：空状态允许、一句、不戏谑账务） ---------- */
+.fmp4-empty-egg {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--fg-3);
 }
 
 /* ---------- Pagination ---------- */
@@ -1042,8 +1139,8 @@ body.fmp4-skin .ant-spin-dot-item {
   background-color: var(--accent);
 }
 
-/* ---------- 行操作语义色（设计规范 §8.2，2026-12-08 决策采纳） ----------
-   三档：view=正文 · edit=accent（暗用 accent-bright）· danger=danger；
+/* ---------- 行操作语义色（设计规范 §8.2，2026-12-08 决策采纳；view 档 2026-12-13 修订为次要灰） ----------
+   三档：view=次要灰 --fg-2（hover 升正文）· edit=accent（暗用 accent-bright）· danger=danger；
    置于文件末尾以覆盖上方 .ant-btn-link 系列（含 :hover/:active 变体）。 */
 .fmp4-ops {
   display: flex;
@@ -1075,7 +1172,7 @@ body.fmp4-skin .ant-btn.fmp4-rowaction {
 }
 
 body.fmp4-skin .ant-btn.fmp4-rowaction--view {
-  color: var(--fg);
+  color: var(--fg-2);
 }
 
 body.fmp4-skin .ant-btn.fmp4-rowaction--edit {

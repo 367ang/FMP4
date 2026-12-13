@@ -365,7 +365,8 @@ function VoucherTemplateListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 200,
+      /* 操作列固定宽度防换行（§8.4 增补，B2 修订轮）：按 3 个行按钮估宽 */
+      width: 150,
       // 操作列固定右侧（§8.4），配合 scroll.x；主标识列不做 fixed:left——常规桌面宽度无横向滚动时该条件未触发
       fixed: 'right',
       render: (_, row) => (
@@ -416,6 +417,7 @@ function VoucherTemplateListPage() {
     <PageShell
       title="凭证表定义"
       description="凭证表头行配置：字段行、必输/汇总/反冲设置、生效失效、复制、删除。"
+      fill
     >
       {messageContextHolder}
       {actionError && (
@@ -473,7 +475,11 @@ function VoucherTemplateListPage() {
           columns={tableColumns}
           dataSource={listRows}
           loading={listQuery.isFetching}
-          scroll={{ x: 1000 }}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1000, y: 240 }
+          }
           onChange={handleTableChange}
           locale={{
             // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新建

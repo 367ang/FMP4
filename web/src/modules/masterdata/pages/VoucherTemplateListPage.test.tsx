@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -444,7 +444,10 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     renderPageWithSearch('/masterdata/voucher-templates');
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 引导动作接「新建凭证表」入口：点击打开新建弹窗（按钮与筛选区同名，以表格区域限定）
-    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: '新建凭证表' }));
+    // scroll.y 固定表头渲染多 table，按按钮名全局取；同名两处（筛选区在前），取 DOM 顺序靠后的空态引导
+    const createButtons = screen.getAllByRole('button', { name: '新建凭证表' });
+    expect(createButtons.length).toBe(2);
+    fireEvent.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   }, 60000);
 
@@ -459,7 +462,8 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     renderPageWithSearch('/masterdata/voucher-templates?code=NOPE');
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
 
-    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: '清空筛选条件' }));
+    // 「清空筛选条件」按钮唯一（emptyText 仅渲染于 body 表内），无需限定 table 区域
+    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).not.toContain('code=NOPE');

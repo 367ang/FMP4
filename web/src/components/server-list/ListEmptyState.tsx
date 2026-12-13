@@ -37,6 +37,8 @@ function ListEmptyState(props: ListEmptyStateProps) {
           {props.actionLabel}
         </Button>
       ) : null}
+      {/* 彩蛋占位（§10：空状态允许、一句、不戏谑账务；no-result 态保持聚焦清空筛选动作，不加 */}
+      <div className="fmp4-empty-egg">从第一条配置开始</div>
     </Empty>
   );
 }

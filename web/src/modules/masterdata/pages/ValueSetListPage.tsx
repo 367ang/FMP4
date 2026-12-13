@@ -323,7 +323,8 @@ function ValueSetListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 320,
+      /* 操作列固定宽度防换行（§8.4 增补，B2 修订轮）：按 4 个行按钮估宽 */
+      width: 190,
       // 操作列固定右侧（§8.4），配合 scroll.x；主标识列不做 fixed:left——常规桌面宽度无横向滚动时该条件未触发
       fixed: 'right',
       render: (_, row) => (
@@ -398,6 +399,7 @@ function ValueSetListPage() {
     <PageShell
       title="值集字典"
       description="值集与值项维护：新建、维护值项、停用、引用查看；删除/停用前确认影响范围。"
+      fill
     >
       {messageContextHolder}
       {!createOpen && actionError && (
@@ -456,7 +458,11 @@ function ValueSetListPage() {
           columns={tableColumns}
           dataSource={listRows}
           loading={listQuery.isFetching}
-          scroll={{ x: 1200 }}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1200, y: 240 }
+          }
           onChange={handleTableChange}
           locale={{
             // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新建

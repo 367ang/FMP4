@@ -567,6 +567,7 @@ function SubjectListPage() {
         <PageShell
             title="科目管理"
             description="科目树维护：新增、修改说明、删除、冻结/解冻、初始化导入。"
+            fill
         >
             {messageContextHolder}
             <Form<FilterValues>

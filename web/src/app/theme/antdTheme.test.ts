@@ -8,7 +8,9 @@ describe('buildAntdTheme（双主题映射）', () => {
     expect(theme.token?.colorPrimary).toBe('#0070f3');
     expect(theme.token?.colorBgLayout).toBe('#ffffff');
     expect(theme.token?.borderRadius).toBe(6);
-    expect(theme.components?.Table?.headerBg).toBe('transparent');
+    // 表头底色 --bg-subtle（§8.4 增补，B2 修订轮）：亮 #fafafa / 暗 #0a0b0c
+    expect(theme.components?.Table?.headerBg).toBe('#fafafa');
+    expect(theme.components?.Table?.headerSortActiveBg).toBe('#fafafa');
     expect(theme.components?.Table?.cellFontSizeSM).toBe(13);
   });
 

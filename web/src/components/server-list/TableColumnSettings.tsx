@@ -46,7 +46,8 @@ function TableColumnSettings({ options, hiddenKeys, onToggle, onResetToDefault }
         onOpenChange={setOpen}
         menu={{ items: [] }}
         popupRender={() => (
-          <div style={{ minWidth: 160, padding: '8px 12px' }}>
+          /* 弹层形态（背景/边框/圆角/阴影/内边距）由 skin `.fmp4-col-settings-pop` 承担（§8.4） */
+          <div className="fmp4-col-settings-pop" style={{ minWidth: 160 }}>
             <Space direction="vertical" size={4}>
               {options.map((col) => (
                 <Checkbox

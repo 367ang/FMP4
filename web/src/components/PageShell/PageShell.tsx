@@ -11,12 +11,17 @@ export interface PageShellProps {
   description?: ReactNode;
   /** 页头右侧附加操作（可选） */
   extra?: ReactNode;
+  /**
+   * 固定可视区模式（§8.4 增补，B2 修订轮）：页面占满视口剩余高度、页面级不出现纵向滚动，
+   * 表格体在面板内滚动、分页底栏钉在面板底部；布局样式见 skin.css `.fmp4-page-shell--fill`。
+   */
+  fill?: boolean;
   children?: ReactNode;
 }
 
-function PageShell({ title, description, extra, children }: PageShellProps) {
+function PageShell({ title, description, extra, fill, children }: PageShellProps) {
   return (
-    <div className="fmp4-page-shell">
+    <div className={fill ? 'fmp4-page-shell fmp4-page-shell--fill' : 'fmp4-page-shell'}>
       <div className="fmp4-page-head">
         <h1 className="fmp4-page-title">{title}</h1>
         {description ? <p className="fmp4-page-desc">{description}</p> : null}
