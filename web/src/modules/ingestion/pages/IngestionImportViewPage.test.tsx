@@ -481,7 +481,8 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
       expect(screen.queryAllByRole('columnheader', { name: '来源系统' }).length).toBeGreaterThan(0);
     });
     expect(window.localStorage.getItem('fmp4-cols.ingestion-batches')).toBeNull();
-  }, 60000);
+    // CI 2 核 runner 上该用例（双区两次挂载 + 两个列设置面板交互）超过 60s，预算对齐全局 testTimeout
+  }, 120000);
 
   it('空态两态之 no-result：批次区有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
