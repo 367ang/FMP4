@@ -10,8 +10,9 @@
 # 前置（web 服务）：Node 22 + pnpm；代理 /api → 8080（依赖 server 服务已安装）。
 #
 # 用法（服务：server = 后端 :8080，web = 前端 :5174）：
-#   scripts/dev-server.sh server install [server-dir]  # 安装并启动；默认 <脚本所在仓库>/server
-#   scripts/dev-server.sh web install [web-dir]        # 安装并启动；默认 <脚本所在仓库>/web（端口 5174）
+#   scripts/dev-server.sh server install [--manual] [server-dir]  # 安装并启动；默认 <脚本所在仓库>/server
+#   scripts/dev-server.sh web install [--manual] [web-dir]        # 安装并启动；默认 <脚本所在仓库>/web（端口 5174）
+#     --manual：生成 RunAtLoad=false（由 fmp4-ctl.sh 手动拉起）；缺省 RunAtLoad=true（登录自启）
 #   scripts/dev-server.sh server|web start|stop|restart|status|logs [n]|uninstall
 #
 # 日志：~/Library/Logs/fmp4-backend.log / fmp4-web.log
@@ -74,9 +75,22 @@ wait_ready() {
 }
 
 cmd_install() {
+  # 解析 install 的可选参数：--manual / --auto 与 [dir]，位置可任意
+  local manual=false dir_arg="" a
+  for a in "$@"; do
+    case "$a" in
+      --manual) manual=true ;;
+      --auto)   manual=false ;;
+      *)        dir_arg="$a" ;;
+    esac
+  done
+  [ -n "$dir_arg" ] && DIR="$dir_arg" || DIR="${REPO_ROOT}/${SERVICE}"
+  local RUN_AT_LOAD=true
+  if [ "$manual" = true ]; then RUN_AT_LOAD=false; fi
+
   case "$SERVICE" in
     server)
-      [ -f "$DIR/pom.xml" ] || die "未找到 $DIR/pom.xml（用法：dev-server.sh server install [server-dir]）"
+      [ -f "$DIR/pom.xml" ] || die "未找到 $DIR/pom.xml（用法：dev-server.sh server install [--manual] [server-dir]）"
       MVN="$(command -v mvn || echo /opt/homebrew/bin/mvn)"
       [ -x "$MVN" ] || die "未找到 mvn"
       if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then JAVA_HOME="$JAVA_HOME"; else
@@ -87,12 +101,24 @@ cmd_install() {
       RUN="exec '$MVN' -f '$DIR/pom.xml' spring-boot:run"
       ;;
     web)
-      [ -f "$DIR/package.json" ] || die "未找到 $DIR/package.json（用法：dev-server.sh web install [web-dir]）"
+      [ -f "$DIR/package.json" ] || die "未找到 $DIR/package.json（用法：dev-server.sh web install [--manual] [web-dir]）"
       PNPM="$(command -v pnpm || echo /opt/homebrew/bin/pnpm)"
       [ -x "$PNPM" ] || die "未找到 pnpm"
       RUN="exec '$PNPM' --dir '$DIR' dev --port ${PORT} --strictPort"
       ;;
   esac
+
+  # 动态解析 node 目录（与 fmp4-ctl.sh 的 web-plist 保持一致）：
+  # 优先当前 PATH 中的 node，取不到时扫描 Homebrew 的 node@X（取最新版）。
+  NODE_BIN="$(dirname "$(command -v node 2>/dev/null)" 2>/dev/null)"
+  if [ ! -x "${NODE_BIN:-/nonexistent}/node" ]; then
+    NODE_BIN="$(ls -d /opt/homebrew/opt/node@*/bin 2>/dev/null | sort | tail -1)"
+  fi
+  if [ -n "$NODE_BIN" ] && [ -x "$NODE_BIN/node" ]; then
+    BASE_PATH="/opt/homebrew/bin:${NODE_BIN}:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  else
+    BASE_PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  fi
 
   mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
   bootout
@@ -116,13 +142,13 @@ cmd_install() {
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>/opt/homebrew/bin:/opt/homebrew/opt/node@22/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>${BASE_PATH}</string>
 $(if [ "$SERVICE" = "server" ]; then
   printf '    <key>JAVA_HOME</key>\n    <string>%s</string>\n' "$JAVA_HOME"
 fi)
   </dict>
   <key>RunAtLoad</key>
-  <true/>
+  <${RUN_AT_LOAD}/>
   <key>KeepAlive</key>
   <true/>
   <key>ThrottleInterval</key>
@@ -136,7 +162,7 @@ fi)
 PLIST
 
   launchctl bootstrap "gui/$(uid)" "$PLIST" 2>/dev/null || launchctl load "$PLIST"
-  log "LaunchAgent 已安装：$PLIST（服务对象：$DIR）"
+  log "LaunchAgent 已安装：${PLIST}（服务对象：${DIR}）"
   log "等待就绪（首次可能需编译，最长约 4 分钟）…"
   if wait_ready; then
     case "$SERVICE" in
@@ -192,16 +218,16 @@ cmd_uninstall() {
 case "$SERVICE" in
   server) init_server ;;
   web) init_web ;;
-  *) die "用法：scripts/dev-server.sh server|web install [dir] | start | stop | restart | status | logs [n] | uninstall" ;;
+  *) die "用法：scripts/dev-server.sh server|web install [--manual] [dir] | start | stop | restart | status | logs [n] | uninstall" ;;
 esac
 
 case "$CMD" in
-  install) cmd_install ;;
+  install) cmd_install "${@:3}" ;;
   start) cmd_start ;;
   stop) cmd_stop ;;
   restart) cmd_restart ;;
   status) cmd_status ;;
   logs) cmd_logs ;;
   uninstall) cmd_uninstall ;;
-  *) die "用法：scripts/dev-server.sh server|web install [dir] | start | stop | restart | status | logs [n] | uninstall" ;;
+  *) die "用法：scripts/dev-server.sh server|web install [--manual] [dir] | start | stop | restart | status | logs [n] | uninstall" ;;
 esac
