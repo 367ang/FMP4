@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import AccountingEventListPage from './AccountingEventListPage';
@@ -159,6 +159,10 @@ beforeEach(() => {
 });
 
 describe('AccountingEventListPage 会计事件页', () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
   it('渲染会计事件列表：编码/名称/事件来源/类型/状态', async () => {
     renderPage();
 
@@ -466,5 +470,146 @@ describe('AccountingEventListPage 会计事件页', () => {
     expect(await screen.findByText(/冻结前校验未通过 · EV-PAY-ORDER/)).toBeInTheDocument();
     expect(screen.getByText('同一子事件的分类条件无法确定唯一分类')).toBeInTheDocument();
     expect(screen.getByText('单据编码字段缺失')).toBeInTheDocument();
+  });
+
+  it('排序三态写入 URL 并随列表请求发送（ADR-0010）', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('EV-PAY-ORDER');
+
+    // 第一次点击表头：升序（scroll.x + fixed 列时 rc-table 渲染主/固定两份列头，取第一份）
+    await user.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('sortField=code');
+      expect(search).toContain('sortOrder=asc');
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/api/v1/accounting-events',
+        expect.objectContaining({
+          query: expect.objectContaining({ sortField: 'code', sortOrder: 'asc' }),
+        }),
+      );
+    });
+
+    // 第二次点击：降序；第三次点击：取消排序 → 清两参
+    await user.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('location-search').textContent ?? '').toContain('sortOrder=desc');
+    });
+    await user.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).not.toContain('sortField');
+      expect(search).not.toContain('sortOrder');
+    });
+  });
+
+  it('排序变更页码归 1；非法 URL 排序值视为未排序（§8.7 / ADR-0010）', async () => {
+    const user = userEvent.setup();
+    renderPage('/rules/accounting-events?page=2&sortField=evil');
+    await screen.findByText('EV-PAY-ORDER');
+
+    // 白名单守卫：非法 sortField=evil 视为未排序，请求不携带排序参数
+    await vi.waitFor(() => {
+      expect(mockedGet).toHaveBeenCalledWith(
+        '/api/v1/accounting-events',
+        expect.objectContaining({
+          query: expect.not.objectContaining({ sortField: 'evil' }),
+        }),
+      );
+    });
+
+    await user.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('sortField=code');
+      expect(search).not.toContain('page=2');
+      expect(mockedGet).toHaveBeenLastCalledWith(
+        '/api/v1/accounting-events',
+        expect.objectContaining({
+          query: expect.objectContaining({ page: 1, sortField: 'code' }),
+        }),
+      );
+    });
+  });
+
+  it('列设置：隐藏名称列并持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
+    const user = userEvent.setup();
+    const first = renderPage();
+    await screen.findByText('EV-PAY-ORDER');
+
+    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: '名称' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '名称' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.accounting-events')).toContain('name');
+
+    // 重新挂载后偏好保持
+    first.unmount();
+    renderPage();
+    await screen.findByText('EV-PAY-ORDER');
+    expect(screen.queryAllByRole('columnheader', { name: '名称' })).toHaveLength(0);
+
+    // 恢复默认：清空隐藏集并移除持久化键
+    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    await user.click(screen.getByRole('button', { name: '恢复默认' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '名称' }).length).toBeGreaterThan(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.accounting-events')).toBeNull();
+  });
+
+  it('空态两态之 no-data：无条件空引导新建（§8.6）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/accounting-events') {
+        return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      if (path === '/api/v1/event-sources') {
+        return Promise.resolve({ total: 1, page: 1, pageSize: 200, list: [sourceRow] });
+      }
+      if (path === '/api/v1/accounting-events/view-columns') {
+        return Promise.resolve(viewColumns);
+      }
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    // 引导动作接「新建会计事件」入口（页头 extra 与空态引导同名，DOM 顺序页头在前，取 [1]）
+    const createButtons = screen.getAllByRole('button', { name: '新建会计事件' });
+    expect(createButtons.length).toBe(2);
+    await user.click(createButtons[1]);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('空态两态之 no-result：有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/accounting-events') {
+        return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      if (path === '/api/v1/event-sources') {
+        return Promise.resolve({ total: 1, page: 1, pageSize: 200, list: [sourceRow] });
+      }
+      if (path === '/api/v1/accounting-events/view-columns') {
+        return Promise.resolve(viewColumns);
+      }
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    const user = userEvent.setup();
+    renderPage('/rules/accounting-events?code=ZZZ');
+
+    expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).not.toContain('code=');
+    });
+    // 重置后无条件 → 回到 no-data 态
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
   });
 });

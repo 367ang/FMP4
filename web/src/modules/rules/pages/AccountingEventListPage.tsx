@@ -31,6 +31,7 @@ import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
+import { ListEmptyState, TableColumnSettings, useColumnSettings } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SubEventEditModal from '../components/SubEventEditModal';
@@ -70,6 +71,8 @@ function pageAccountingEvents(params: {
   name?: string;
   page?: number;
   pageSize?: number;
+  sortField?: AccountingEventSortField;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<AccountingEventPage> {
   return httpClient.get<AccountingEventPage>('/api/v1/accounting-events', { query: params });
 }
@@ -218,11 +221,44 @@ const ENTRY_FIELD_ITEMS: { name: keyof CreateFormValues & keyof HeadFormValues; 
   { name: 'bizNoField', label: '单据编码字段', hint: '业务单据编码列' },
 ];
 
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 排序白名单（契约 GET /api/v1/accounting-events，ADR-0010）：页面仅发送白名单键；rowVersion/updatedAt 无对应列，仅兜底脏 URL */
+type AccountingEventSortField = 'code' | 'name' | 'status' | 'rowVersion' | 'updatedAt';
+
+const ACCOUNTING_EVENT_SORT_FIELDS = new Set<string>(['code', 'name', 'status', 'rowVersion', 'updatedAt']);
+
+/** 列设置元数据（《规范》§8.4）：主标识列（编码）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
+const ACCOUNTING_EVENT_COLUMN_META = [
+  { key: 'code', title: '编码', alwaysVisible: true },
+  { key: 'name', title: '名称' },
+  { key: 'eventSourceId', title: '事件来源' },
+  { key: 'reverseBaseOriginal', title: '类型' },
+  { key: 'accountingDateField', title: '入账日期字段' },
+  { key: 'status', title: '状态' },
+  { key: 'period', title: '有效期' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
 function AccountingEventListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const codeLike = searchParams.get('code') ?? '';
   const nameLike = searchParams.get('name') ?? '';
   const { page, pageSize } = parsePagination(searchParams);
+  // 排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const sortFieldParam = searchParams.get('sortField');
+  const sortField =
+    sortFieldParam && ACCOUNTING_EVENT_SORT_FIELDS.has(sortFieldParam)
+      ? (sortFieldParam as AccountingEventSortField)
+      : undefined;
+  const sortOrderParam = searchParams.get('sortOrder');
+  const sortOrder = sortOrderParam === 'asc' || sortOrderParam === 'desc' ? sortOrderParam : undefined;
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.accounting-events，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings(
+    'accounting-events',
+    ACCOUNTING_EVENT_COLUMN_META,
+  );
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editorState, setEditorState] = useState<AccountingEventRow | null>(null);
@@ -241,16 +277,22 @@ function AccountingEventListPage() {
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const listQuery = useQuery({
-    queryKey: ['accountingEvents', codeLike, nameLike, page, pageSize],
+    queryKey: ['accountingEvents', codeLike, nameLike, page, pageSize, sortField, sortOrder],
     queryFn: () =>
       pageAccountingEvents({
         code: codeLike || undefined,
         name: nameLike || undefined,
         page,
         pageSize,
+        sortField,
+        sortOrder,
       }),
     placeholderData: keepPreviousData,
   });
+
+  const listRows = listQuery.data?.list ?? [];
+  // 空态两态判定（§8.6）：仅 code/name 属筛选条件（page/pageSize/sortField 不算）
+  const hasFilter = codeLike !== '' || nameLike !== '';
 
   // 事件来源选项与 id→baseView 映射（新建选择、编辑解析视图列）
   const eventSourcesQuery = useQuery({
@@ -450,15 +492,55 @@ function AccountingEventListPage() {
     }
   }, [editorState, headForm]);
 
-  const handleSearch = (values: { code?: string; name?: string }) => {
-    const next = new URLSearchParams();
-    const code = (values.code ?? '').trim();
-    const name = (values.name ?? '').trim();
-    if (code) next.set('code', code);
-    if (name) next.set('name', name);
+  const openCreate = () => {
+    setActionError(null);
+    setCreateOpen(true);
+  };
+
+  /** 白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推，刷新后排序态完整恢复 */
+  const sortProps = (field: AccountingEventSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (sortField === field ? (sortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleTableChange: TableProps<AccountingEventRow>['onChange'] = (pagination, filters, sorter) => {
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→清两参；排序变更页码归 1（§8.7）
+    void pagination;
+    void filters;
+    const next = new URLSearchParams(searchParams);
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && ACCOUNTING_EVENT_SORT_FIELDS.has(active.field) ? active.field : undefined;
+    if (field && active?.order === 'ascend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'asc');
+    } else if (field && active?.order === 'descend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'desc');
+    } else {
+      next.delete('sortField');
+      next.delete('sortOrder');
+    }
+    next.delete('page');
     setSearchParams(next);
   };
 
+  const handleSearch = (values: { code?: string; name?: string }) => {
+    // 查询按表单条件重算：排序上下文保留、页码归 1（§8.7）
+    const next = new URLSearchParams(searchParams);
+    const code = (values.code ?? '').trim();
+    const name = (values.name ?? '').trim();
+    if (code) next.set('code', code);
+    else next.delete('code');
+    if (name) next.set('name', name);
+    else next.delete('name');
+    next.delete('page');
+    setSearchParams(next);
+  };
+
+  // 重置口径（§8.3 D-R1，无期间配置页）：清空全部条件 + 页码归 1 + 自动查询——
+  // 条件/排序/分页全部由 URL 驱动，setSearchParams 置空即触发 useQuery 重查
   const handleReset = () => {
     setSearchParams(new URLSearchParams());
   };
@@ -503,8 +585,16 @@ function AccountingEventListPage() {
   };
 
   const columns: TableProps<AccountingEventRow>['columns'] = [
-    { title: '编码', dataIndex: 'code', key: 'code', width: 180 },
-    { title: '名称', dataIndex: 'name', key: 'name', width: 170 },
+    {
+      title: '编码',
+      dataIndex: 'code',
+      key: 'code',
+      width: 180,
+      ...sortProps('code'),
+      // 编码类一键复制（§8.4）
+      render: (value: string | undefined) => <Typography.Text copyable>{value}</Typography.Text>,
+    },
+    { title: '名称', dataIndex: 'name', key: 'name', width: 170, ...sortProps('name') },
     {
       title: '事件来源',
       dataIndex: 'eventSourceId',
@@ -528,12 +618,35 @@ function AccountingEventListPage() {
         ),
     },
     { title: '入账日期字段', dataIndex: 'accountingDateField', key: 'accountingDateField', width: 140 },
-    { title: '状态', dataIndex: 'status', key: 'status', width: 90, render: (status: string | undefined) => <StatusTag status={status ?? ''} /> },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 90,
+      // 状态列居中对齐（§8.4）
+      align: 'center',
+      ...sortProps('status'),
+      render: (status: string | undefined) => <StatusTag status={status ?? ''} />,
+    },
     { title: '有效期', key: 'period', width: 210, render: (_, row) => periodText(row) },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4，2026-12-13 用户验收修订）：偏好持久化 fmp4-cols.accounting-events
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={ACCOUNTING_EVENT_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
+      /* 操作列固定宽度防换行（§8.4 增补）：按 4 个行按钮估宽 */
       width: 260,
+      // 操作列固定右侧（§8.4），配合 scroll.x
+      fixed: 'right',
       render: (_, row) =>
         actionsForRow(row, {
           onEdit: () => openEditor(row),
@@ -554,6 +667,9 @@ function AccountingEventListPage() {
         }),
     },
   ];
+
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
 
   /** 视图列下拉选项（columnName 小写 + dataType） */
   const toColumnOptions = (columnsMeta: ViewColumnRow[] | undefined) =>
@@ -603,6 +719,14 @@ function AccountingEventListPage() {
     <PageShell
       title="会计事件配置"
       description="子事件、入账字段、状态/日期/单据字段；事件与来源一对一，冻结后只读，解冻创建新草稿。"
+      // 固定可视区（§8.4 增补）：页面占满视口剩余高度，表格体在面板内滚动
+      fill
+      // 主操作全页唯一置于页头右侧（§8.3）
+      extra={
+        <Button type="primary" ghost onClick={openCreate}>
+          新建会计事件
+        </Button>
+      }
     >
       {messageContextHolder}
       {!createOpen && !editorState && actionError && (
@@ -647,16 +771,6 @@ function AccountingEventListPage() {
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
             </Button>
-            <Button
-              type="primary"
-              ghost
-              onClick={() => {
-                setActionError(null);
-                setCreateOpen(true);
-              }}
-            >
-              新建会计事件
-            </Button>
           </Space>
         </Form.Item>
       </Form>
@@ -664,10 +778,23 @@ function AccountingEventListPage() {
         <Table<AccountingEventRow>
           size="small"
           rowKey={(row) => row.id ?? row.code ?? ''}
-          columns={columns}
-          dataSource={listQuery.data?.list ?? []}
+          columns={tableColumns}
+          dataSource={listRows}
           loading={listQuery.isFetching}
-          locale={{ emptyText: <Empty description="暂无会计事件" /> }}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1350, y: 240 }
+          }
+          onChange={handleTableChange}
+          locale={{
+            // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新建
+            emptyText: hasFilter ? (
+              <ListEmptyState type="no-result" onReset={handleReset} />
+            ) : (
+              <ListEmptyState type="no-data" actionLabel="新建会计事件" onAction={openCreate} />
+            ),
+          }}
           pagination={false}
         />
         <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />

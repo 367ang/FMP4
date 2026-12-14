@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import IngestionImportViewPage from './IngestionImportViewPage';
@@ -169,6 +169,28 @@ function renderPage(initialEntry = '/ingestion/import-view') {
   );
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}
+
+/** 带双区 LocationProbe 的渲染（排序/重置用例断言 URL） */
+function renderPageWithProbe(initialEntry = '/ingestion/import-view') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/ingestion/import-view" element={<IngestionImportViewPage />} />
+        </Routes>
+        <LocationProbe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 /** 计算当月起止（与 queryParams.currentMonthRange 同口径，供断言） */
 function currentMonth(): [string, string] {
   const now = new Date();
@@ -186,6 +208,7 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
   afterEach(() => {
     window.getComputedStyle = originalGetComputedStyle;
     vi.unstubAllGlobals();
+    window.localStorage.clear();
   });
 
   it('批次与目标列表渲染：状态标签、行数与业务键', async () => {
@@ -322,4 +345,228 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
     // 金额仅格式化展示（AmountText 十进制字符串，不参与运算）
     expect(within(drawer).getByTestId('amount-text')).toHaveTextContent('88.88');
   });
+
+  it('批次区排序三态写入 URL 并随请求发送（ADR-0010：interfaceCode/status/receivedAt 白名单）', async () => {
+    const requestUrls: string[] = [];
+    const fetchMock = stubFetchByRoute();
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requestUrls.push(String(input));
+      return inner(input, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithProbe();
+    await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
+
+    // 第一次点击「接收时间」表头：升序（scroll.x + fixed 列时 rc-table 渲染主/固定两份列头，取第一份）
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '接收时间' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).toContain('bSortField=receivedAt');
+        expect(search).toContain('bSortOrder=asc');
+      },
+      { timeout: 10000 },
+    );
+    await vi.waitFor(
+      () => {
+        const sorted = requestUrls.filter((url) => url.includes('sortField=receivedAt'));
+        expect(sorted.at(-1)).toContain('sortOrder=asc');
+      },
+      { timeout: 10000 },
+    );
+
+    // 第二次点击：降序；第三次点击：取消排序 → 清两参
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '接收时间' })[0]);
+    await vi.waitFor(
+      () => {
+        expect(screen.getByTestId('location-search').textContent ?? '').toContain('bSortOrder=desc');
+      },
+      { timeout: 10000 },
+    );
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '接收时间' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).not.toContain('bSortField');
+        expect(search).not.toContain('bSortOrder');
+      },
+      { timeout: 10000 },
+    );
+  }, 60000);
+
+  it('批次区排序变更页码归 1；非法 URL 排序值视为未排序（§8.7 / ADR-0010）', async () => {
+    const requestUrls: string[] = [];
+    const fetchMock = stubFetchByRoute();
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requestUrls.push(String(input));
+      return inner(input, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithProbe('/ingestion/import-view?bPage=2&bSortField=evil');
+    await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
+
+    // 白名单守卫：非法 bSortField=evil 视为未排序，请求不携带排序参数
+    await vi.waitFor(
+      () => {
+        expect(requestUrls.at(-1)).not.toContain('sortField=evil');
+      },
+      { timeout: 10000 },
+    );
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '接收时间' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).toContain('bSortField=receivedAt');
+        expect(search).not.toContain('bPage=2');
+      },
+      { timeout: 10000 },
+    );
+    await vi.waitFor(
+      () => {
+        const sorted = requestUrls.filter((url) => url.includes('sortField=receivedAt'));
+        expect(sorted.at(-1)).toContain('page=1');
+      },
+      { timeout: 10000 },
+    );
+  }, 60000);
+
+  it('列设置：双区各自持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
+    vi.stubGlobal('fetch', stubFetchByRoute());
+
+    const first = renderPage();
+    await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
+
+    // 双区各一个列设置入口（.fmp4-section 区分：[0] 批次区、[1] 目标区）
+    const sections = document.querySelectorAll('.fmp4-section');
+    expect(sections.length).toBe(2);
+    const batchGear = within(sections[0] as HTMLElement).getAllByRole('button', { name: '列设置' })[0];
+    const targetGear = within(sections[1] as HTMLElement).getAllByRole('button', { name: '列设置' })[0];
+
+    // 批次区：批次 ID/操作锁定，隐藏「来源系统」
+    fireEvent.click(batchGear);
+    expect(screen.getByRole('checkbox', { name: '批次 ID' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: '来源系统' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '来源系统' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.ingestion-batches')).toContain('sourceSystem');
+
+    // 目标区：目标 ID/操作锁定，隐藏「目标类型」
+    fireEvent.click(targetGear);
+    expect(screen.getByRole('checkbox', { name: '目标 ID' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: '目标类型' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '目标类型' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.ingestion-target-records')).toContain('targetType');
+
+    // 重新挂载后双区偏好均保持
+    first.unmount();
+    renderPage();
+    await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
+    expect(screen.queryAllByRole('columnheader', { name: '来源系统' })).toHaveLength(0);
+    expect(screen.queryAllByRole('columnheader', { name: '目标类型' })).toHaveLength(0);
+
+    // 恢复默认（批次区）：列恢复且持久化键移除
+    const sectionsAfter = document.querySelectorAll('.fmp4-section');
+    fireEvent.click(within(sectionsAfter[0] as HTMLElement).getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '来源系统' }).length).toBeGreaterThan(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.ingestion-batches')).toBeNull();
+  }, 60000);
+
+  it('空态两态之 no-result：批次区有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/v1/ingestion/batches?')) {
+        return jsonResponse({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      if (url.includes('/api/v1/ingestion/target-records?')) {
+        return jsonResponse({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      if (url.includes('/api/v1/interfaces?')) {
+        return jsonResponse(emptyInterfacePage);
+      }
+      return jsonResponse(batchDetail);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithProbe('/ingestion/import-view?bStatus=REJECTED');
+    // 批次区有筛选且空 → no-result
+    expect(await screen.findByText('未找到符合条件的数据', {}, { timeout: 10000 })).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: '清空筛选条件' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).not.toContain('bStatus=');
+      },
+      { timeout: 10000 },
+    );
+    // 重置后仅剩期间（不算业务筛选）→ no-data 态
+    expect((await screen.findAllByText('暂无数据', {}, { timeout: 10000 }))[0]).toBeInTheDocument();
+  }, 60000);
+
+  it('空态两态之 no-data：无条件空不加引导动作（§8.6，导入数据无新建入口）', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/v1/ingestion/batches?')) {
+        return jsonResponse({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      if (url.includes('/api/v1/ingestion/target-records?')) {
+        return jsonResponse({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      if (url.includes('/api/v1/interfaces?')) {
+        return jsonResponse(emptyInterfacePage);
+      }
+      return jsonResponse(batchDetail);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithProbe();
+    // 双区无条件空 → 各自 no-data（.findAllByText：批次区与目标区各一处）
+    expect(await screen.findAllByText('暂无数据', {}, { timeout: 10000 })).toHaveLength(2);
+    // 导入数据来自上游推送，无新建入口：no-data 不渲染引导按钮
+    expect(screen.queryAllByRole('button', { name: '去新建' })).toHaveLength(0);
+  }, 60000);
+
+  it('空态两态之 no-result：目标区有筛选空提示并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/v1/ingestion/batches?')) {
+        return jsonResponse(batchPage);
+      }
+      if (url.includes('/api/v1/ingestion/target-records?')) {
+        return jsonResponse({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      if (url.includes('/api/v1/interfaces?')) {
+        return jsonResponse(emptyInterfacePage);
+      }
+      return jsonResponse(batchDetail);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithProbe('/ingestion/import-view?tBizNo=ZZZ');
+    expect(await screen.findByText('未找到符合条件的数据', {}, { timeout: 10000 })).toBeInTheDocument();
+
+    // 批次区此时有数据，仅目标区渲染「清空筛选条件」按钮
+    fireEvent.click(screen.getAllByRole('button', { name: '清空筛选条件' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).not.toContain('tBizNo=');
+      },
+      { timeout: 10000 },
+    );
+    // 重置后仅剩期间（不算业务筛选）→ 回到 no-data 态（批次区有数据，仅目标区一处）
+    expect((await screen.findAllByText('暂无数据', {}, { timeout: 10000 })).length).toBe(1);
+  }, 60000);
 });
