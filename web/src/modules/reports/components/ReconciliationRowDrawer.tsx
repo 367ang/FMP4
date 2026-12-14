@@ -82,7 +82,7 @@ function ReconciliationRowDrawer({
           <Descriptions.Item label="状态">
             <Space size={4} wrap>
               {row.accountingStatusLabel ?? <StatusTag status={row.accountingStatus ?? ''} />}
-              {row.rolledBack ? <Tag color="default" style={{ borderRadius: 999 }}>已回滚</Tag> : null}
+              {row.rolledBack ? <StatusTag status="ROLLED_BACK" /> : null}
             </Space>
           </Descriptions.Item>
           <Descriptions.Item label="冲销状态">

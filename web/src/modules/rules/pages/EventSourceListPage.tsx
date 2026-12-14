@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   Descriptions,
   Drawer,
   Empty,
@@ -24,8 +23,12 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
+import { ListEmptyState, TableColumnSettings, useColumnSettings } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import EventSourcePreviewDrawer from '../components/EventSourcePreviewDrawer';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
@@ -57,6 +60,25 @@ const BASE_VIEW_OPTIONS: Record<string, string[]> = {
 /** 来源模式文案（契约 sourceMode：TARGET_TABLE/SQL_VIEW） */
 const MODE_LABELS: Record<string, string> = { TARGET_TABLE: '目标表', SQL_VIEW: 'SQL 视图' };
 
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 排序白名单（契约 GET /api/v1/event-sources，ADR-0010）：页面仅发送白名单键；rowVersion/updatedAt 无对应列，仅兜底脏 URL */
+type EventSourceSortField = 'code' | 'name' | 'status' | 'rowVersion' | 'updatedAt';
+
+const EVENT_SOURCE_SORT_FIELDS = new Set<string>(['code', 'name', 'status', 'rowVersion', 'updatedAt']);
+
+/** 列设置元数据（《规范》§8.4）：主标识列（编码）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
+const EVENT_SOURCE_COLUMN_META = [
+  { key: 'code', title: '编码', alwaysVisible: true },
+  { key: 'name', title: '名称' },
+  { key: 'sourceMode', title: '来源模式' },
+  { key: 'targetType', title: '基准目标' },
+  { key: 'baseView', title: '逻辑视图' },
+  { key: 'status', title: '状态' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
 /** 创建命令的 requestId 幂等键：优先 crypto.randomUUID，旧环境回退时间戳 + 随机串 */
 function generateRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -77,6 +99,8 @@ function pageEventSources(params: {
   name?: string;
   page?: number;
   pageSize?: number;
+  sortField?: EventSourceSortField;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<EventSourcePage> {
   return httpClient.get<EventSourcePage>('/api/v1/event-sources', { query: params });
 }
@@ -153,39 +177,39 @@ function actionsForRow(
   },
 ) {
   return (
-    <Space size={4} wrap>
+    <RowActions>
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" onClick={handlers.onEdit}>
+        <RowAction tone="edit" onClick={handlers.onEdit}>
           编辑
-        </Button>
+        </RowAction>
       )}
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" onClick={handlers.onValidate}>
+        <RowAction onClick={handlers.onValidate}>
           校验
-        </Button>
+        </RowAction>
       )}
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" onClick={handlers.onFreeze}>
+        <RowAction tone="danger" onClick={handlers.onFreeze}>
           冻结
-        </Button>
+        </RowAction>
       )}
       {row.status === 'FROZEN' && (
-        <Button type="link" size="small" onClick={handlers.onUnfreeze}>
+        <RowAction tone="danger" onClick={handlers.onUnfreeze}>
           解冻
-        </Button>
+        </RowAction>
       )}
-      <Button type="link" size="small" onClick={handlers.onPreview}>
+      <RowAction onClick={handlers.onPreview}>
         样本预览
-      </Button>
-      <Button type="link" size="small" onClick={handlers.onHistory}>
+      </RowAction>
+      <RowAction onClick={handlers.onHistory}>
         版本历史
-      </Button>
+      </RowAction>
       {row.status === 'DRAFT' && (
-        <Button type="link" size="small" danger onClick={handlers.onDelete}>
+        <RowAction tone="danger" onClick={handlers.onDelete}>
           删除
-        </Button>
+        </RowAction>
       )}
-    </Space>
+    </RowActions>
   );
 }
 
@@ -194,6 +218,16 @@ function EventSourceListPage() {
   const codeLike = searchParams.get('code') ?? '';
   const nameLike = searchParams.get('name') ?? '';
   const { page, pageSize } = parsePagination(searchParams);
+  // 排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const sortFieldParam = searchParams.get('sortField');
+  const sortField =
+    sortFieldParam && EVENT_SOURCE_SORT_FIELDS.has(sortFieldParam)
+      ? (sortFieldParam as EventSourceSortField)
+      : undefined;
+  const sortOrderParam = searchParams.get('sortOrder');
+  const sortOrder = sortOrderParam === 'asc' || sortOrderParam === 'desc' ? sortOrderParam : undefined;
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.event-sources，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings('event-sources', EVENT_SOURCE_COLUMN_META);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editorState, setEditorState] = useState<EventSourceRow | null>(null);
@@ -210,16 +244,22 @@ function EventSourceListPage() {
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const listQuery = useQuery({
-    queryKey: ['eventSources', codeLike, nameLike, page, pageSize],
+    queryKey: ['eventSources', codeLike, nameLike, page, pageSize, sortField, sortOrder],
     queryFn: () =>
       pageEventSources({
         code: codeLike || undefined,
         name: nameLike || undefined,
         page,
         pageSize,
+        sortField,
+        sortOrder,
       }),
     placeholderData: keepPreviousData,
   });
+
+  const listRows = listQuery.data?.list ?? [];
+  // 空态两态判定（§8.6）：仅 code/name 属筛选条件（page/pageSize/sortField 不算）
+  const hasFilter = codeLike !== '' || nameLike !== '';
 
   // 模式一筛选条件组选项 + 字段解析展示（编辑抽屉打开时启用）
   const filterGroupsQuery = useQuery({
@@ -328,15 +368,55 @@ function EventSourceListPage() {
     }
   }, [editorState, headForm]);
 
-  const handleSearch = (values: { code?: string; name?: string }) => {
-    const next = new URLSearchParams();
-    const code = (values.code ?? '').trim();
-    const name = (values.name ?? '').trim();
-    if (code) next.set('code', code);
-    if (name) next.set('name', name);
+  const openCreate = () => {
+    setActionError(null);
+    setCreateOpen(true);
+  };
+
+  /** 白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推，刷新后排序态完整恢复 */
+  const sortProps = (field: EventSourceSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (sortField === field ? (sortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleTableChange: TableProps<EventSourceRow>['onChange'] = (pagination, filters, sorter) => {
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→清两参；排序变更页码归 1（§8.7）
+    void pagination;
+    void filters;
+    const next = new URLSearchParams(searchParams);
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && EVENT_SOURCE_SORT_FIELDS.has(active.field) ? active.field : undefined;
+    if (field && active?.order === 'ascend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'asc');
+    } else if (field && active?.order === 'descend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'desc');
+    } else {
+      next.delete('sortField');
+      next.delete('sortOrder');
+    }
+    next.delete('page');
     setSearchParams(next);
   };
 
+  const handleSearch = (values: { code?: string; name?: string }) => {
+    // 查询按表单条件重算：排序上下文保留、页码归 1（§8.7）
+    const next = new URLSearchParams(searchParams);
+    const code = (values.code ?? '').trim();
+    const name = (values.name ?? '').trim();
+    if (code) next.set('code', code);
+    else next.delete('code');
+    if (name) next.set('name', name);
+    else next.delete('name');
+    next.delete('page');
+    setSearchParams(next);
+  };
+
+  // 重置口径（§8.3 D-R1，无期间配置页）：清空全部条件 + 页码归 1 + 自动查询——
+  // 条件/排序/分页全部由 URL 驱动，setSearchParams 置空即触发 useQuery 重查
   const handleReset = () => {
     setSearchParams(new URLSearchParams());
   };
@@ -373,8 +453,16 @@ function EventSourceListPage() {
   };
 
   const columns: TableProps<EventSourceRow>['columns'] = [
-    { title: '编码', dataIndex: 'code', key: 'code', width: 200 },
-    { title: '名称', dataIndex: 'name', key: 'name', width: 180 },
+    {
+      title: '编码',
+      dataIndex: 'code',
+      key: 'code',
+      width: 200,
+      ...sortProps('code'),
+      // 编码类一键复制（§8.4）
+      render: (value: string | undefined) => <Typography.Text copyable>{value}</Typography.Text>,
+    },
+    { title: '名称', dataIndex: 'name', key: 'name', width: 180, ...sortProps('name') },
     {
       title: '来源模式',
       dataIndex: 'sourceMode',
@@ -389,12 +477,29 @@ function EventSourceListPage() {
       dataIndex: 'status',
       key: 'status',
       width: 90,
+      // 状态列居中对齐（§8.4）
+      align: 'center',
+      ...sortProps('status'),
       render: (status: string | undefined) => <StatusTag status={status ?? ''} />,
     },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4，2026-12-13 用户验收修订）：偏好持久化 fmp4-cols.event-sources
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={EVENT_SOURCE_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
+      /* 操作列固定宽度防换行（§8.4 增补）：按 4 个行按钮估宽 */
       width: 300,
+      // 操作列固定右侧（§8.4），配合 scroll.x
+      fixed: 'right',
       render: (_, row) =>
         actionsForRow(row, {
           onEdit: () => {
@@ -445,17 +550,35 @@ function EventSourceListPage() {
       title: '说明',
       dataIndex: 'description',
       key: 'description',
-      ellipsis: true,
-      render: (value: string | undefined) => value ?? '—',
+      // 长文本单行截断 + 悬浮 Tooltip（§8.4）：Typography.Text ellipsis 取代裸 column.ellipsis
+      render: (value: string | undefined) =>
+        value ? (
+          <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {value}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
     },
   ];
 
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
+
   return (
-    <Card>
+    <PageShell
+      title="事件来源配置"
+      description="目标表或受限 SQL 两种模式、筛选条件、字段解析与冻结；冻结前可用样本记录校验。"
+      // 固定可视区（§8.4 增补）：页面占满视口剩余高度，表格体在面板内滚动
+      fill
+      // 主操作全页唯一置于页头右侧（§8.3）
+      extra={
+        <Button type="primary" ghost onClick={openCreate}>
+          新建事件来源
+        </Button>
+      }
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        事件来源配置
-      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -498,34 +621,39 @@ function EventSourceListPage() {
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
             </Button>
-            <Button
-              type="primary"
-              ghost
-              onClick={() => {
-                setActionError(null);
-                setCreateOpen(true);
-              }}
-            >
-              新建事件来源
-            </Button>
           </Space>
         </Form.Item>
       </Form>
-      <Table<EventSourceRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无事件来源" /> }}
-        pagination={false}
-      />
-      <ServerPagination
-        page={page}
-        pageSize={pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={handlePageChange}
-      />
+      <Panel>
+        <Table<EventSourceRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={tableColumns}
+          dataSource={listRows}
+          loading={listQuery.isFetching}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1160, y: 240 }
+          }
+          onChange={handleTableChange}
+          locale={{
+            // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新建
+            emptyText: hasFilter ? (
+              <ListEmptyState type="no-result" onReset={handleReset} />
+            ) : (
+              <ListEmptyState type="no-data" actionLabel="新建事件来源" onAction={openCreate} />
+            ),
+          }}
+          pagination={false}
+        />
+        <ServerPagination
+          page={page}
+          pageSize={pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={handlePageChange}
+        />
+      </Panel>
 
       <Modal
         title="新建事件来源"
@@ -717,7 +845,7 @@ function EventSourceListPage() {
                       }))}
                     />
                   </Form.Item>
-                  <Card size="small" title={`字段解析 · ${editorState.baseView ?? ''}（只读）`} style={{ marginBottom: 16 }}>
+                  <Panel title={`字段解析 · ${editorState.baseView ?? ''}（只读）`} padded>
                     <Table<FilterFieldMetaRow>
                       rowKey={(row) => row.fieldName ?? String(row.id ?? '')}
                       size="small"
@@ -728,7 +856,7 @@ function EventSourceListPage() {
                       scroll={{ y: 240 }}
                       locale={{ emptyText: <Empty description="暂无字段元数据" /> }}
                     />
-                  </Card>
+                  </Panel>
                 </>
               )}
               {editorState.sourceMode === 'SQL_VIEW' && (
@@ -744,12 +872,12 @@ function EventSourceListPage() {
                       style={{ fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace', fontSize: 12 }}
                     />
                   </Form.Item>
-                  <Card size="small" title="字段解析" style={{ marginBottom: 16 }}>
+                  <Panel title="字段解析" padded>
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
                       description="SQL 保存并校验通过后，经行操作「样本预览」查看解析字段与样本行"
                     />
-                  </Card>
+                  </Panel>
                 </>
               )}
               <Space>
@@ -882,7 +1010,7 @@ function EventSourceListPage() {
           setDeleteFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

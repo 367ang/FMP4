@@ -71,8 +71,9 @@ public class SubjectLedgerReportService {
     /**
      * 分页查询科目明细账。
      *
-     * @param monthFrom   期间起点 yyyy-MM（缺省当月，连续 ≤12 个月，颠倒拒绝）
-     * @param monthTo     期间终点 yyyy-MM
+     * @param monthFrom   期间起点 yyyy-MM（期间必填，缺失 400 REPORT_QUERY_PERIOD_REQUIRED；
+     *                    连续 ≤12 个月，颠倒拒绝）
+     * @param monthTo     期间终点 yyyy-MM（必填，同上）
      * @param subjectCode 三级科目编码或前缀过滤（可空）
      * @param currency    币种过滤（可空）
      * @param page        页码（从 1 起）

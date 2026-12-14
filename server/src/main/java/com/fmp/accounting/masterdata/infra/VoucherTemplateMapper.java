@@ -18,12 +18,17 @@ public interface VoucherTemplateMapper {
      *
      * @param codeLike 编码模糊条件，{@code null} 表示不过滤
      * @param nameLike 名称模糊条件，{@code null} 表示不过滤
+     * @param sortField 排序字段白名单值（ADR-0010，Controller 已校验），{@code null} 表示端点默认编码序；
+     *                  mapper XML 以 {@code <choose>} 映射到固定列名，非法值落入默认分支（失败安全）
+     * @param sortOrder 排序方向 asc/desc，仅 sortField 存在时非空
      * @param limit    每页条数
      * @param offset   偏移量
      * @return 当前页列表（按编码升序）
      */
     List<VoucherTemplate> selectPage(@Param("codeLike") String codeLike,
                                      @Param("nameLike") String nameLike,
+                                     @Param("sortField") String sortField,
+                                     @Param("sortOrder") String sortOrder,
                                      @Param("limit") int limit,
                                      @Param("offset") int offset);
 

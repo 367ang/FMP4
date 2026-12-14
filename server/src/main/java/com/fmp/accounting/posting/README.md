@@ -11,6 +11,14 @@
 
 `api/` 手工凭证 CRUD、`/vouchers/{id}/review`、`/vouchers/{id}/reversals` 端点 · `service/` 生成生效、复核通过、红冲、回滚、投影应用/反向应用 · `domain/` 三态分离模型（`accounting_status` / `review_status` / `effective_status`）、编号、平衡与投影算法 · `infra/` 对应 Mapper。
 
+## 列表排序契约（ADR-0010）
+
+`GET /api/v1/vouchers`（凭证列表）支持 `sortField`（enum 白名单 voucherNo/accountingDate/sourceType/
+reviewStatus/effectiveStatus/entryKind，非法 400 `POST_SORT_FIELD_INVALID` / `POST_SORT_ORDER_INVALID`）+
+`sortOrder`（asc|desc）；只传 sortField 默认升序，全空 = 默认会计日期倒序（id 稳定次序键）。
+校验经 `shared/api/ListSortSupport`（B3a 泛化），mapper `<choose>` 映射固定列名（红线 9）；
+导出保持固定 keyset 序，不随排序参数变化。
+
 ## 关键约束
 
 - 凭证事实与汇总投影**同一本地事务**；投影 `APPLY`/`REVERSE` 幂等，由 `projection_ledger` 唯一键兜底。

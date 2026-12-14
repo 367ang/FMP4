@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, httpClient } from '@/api/client';
@@ -151,6 +151,7 @@ function renderPage(initialEntry = '/jobs/batches') {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={[initialEntry]}>
           <BatchRunsPage />
+          <LocationProbe />
         </MemoryRouter>
       </QueryClientProvider>,
     ),
@@ -540,3 +541,158 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     expect(screen.getByText('trace-batch')).toBeInTheDocument();
   });
 });
+
+describe('BatchRunsPage B 端列表模式（B3b-2）', () => {
+  /** 最近一次列表查询的 query 参数 */
+  function lastQuery(path: string): Record<string, unknown> {
+    const calls = mockedGet.mock.calls.filter(([p]) => p === path);
+    return (calls.at(-1)?.[1] as { query?: Record<string, unknown> })?.query ?? {};
+  }
+
+  function currentSearch(): string {
+    return document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+  }
+
+  it('批次表排序三态：点击状态表头写入 URL 并随请求发送；第三击取消清参（ADR-0010）', async () => {
+    renderPage();
+    await screen.findAllByText('#102');
+
+    // 第一次点击：升序（scroll.y + fixed 列时 rc-table 渲染两份列头，取第一份）
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '状态' })[0]);
+    await vi.waitFor(() => {
+      expect(currentSearch()).toContain('sortField=status');
+      expect(currentSearch()).toContain('sortOrder=asc');
+    });
+    await vi.waitFor(() => {
+      expect(lastQuery('/api/v1/batch-jobs')).toMatchObject({ sortField: 'status', sortOrder: 'asc' });
+    });
+
+    // 第二次点击：降序
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '状态' })[0]);
+    await vi.waitFor(() => {
+      expect(lastQuery('/api/v1/batch-jobs')).toMatchObject({ sortField: 'status', sortOrder: 'desc' });
+    });
+
+    // 第三次点击：取消排序 → 清两参
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '状态' })[0]);
+    await vi.waitFor(() => {
+      expect(currentSearch()).not.toContain('sortField');
+      expect(lastQuery('/api/v1/batch-jobs').sortField).toBeUndefined();
+    });
+  });
+
+  it('批次表排序变更页码归 1（§8.7）', async () => {
+    renderPage('/jobs/batches?page=2');
+    await screen.findAllByText('#102');
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '任务类型' })[0]);
+    await vi.waitFor(() => {
+      expect(currentSearch()).toContain('sortField=jobType');
+      expect(currentSearch()).not.toContain('page=2');
+      expect(lastQuery('/api/v1/batch-jobs').page).toBe(1);
+    });
+  });
+
+  it('运行日志表排序：点击批次 ID 表头写入 URL 并随请求发送（ADR-0010）', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText('#102');
+
+    await user.click(screen.getByText('运行日志'));
+    await screen.findByText('worker-9f2c');
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '批次 ID' })[0]);
+    await vi.waitFor(() => {
+      expect(currentSearch()).toContain('sortField=batchId');
+      expect(lastQuery('/api/v1/job-runs')).toMatchObject({ sortField: 'batchId', sortOrder: 'asc' });
+    });
+  });
+
+  it('另一 Tab 的残留排序键不写入本端点请求（跨端点白名单隔离）', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText('#102');
+
+    // 批次表按 jobType 排序后切到运行日志：jobType 不在 /job-runs 白名单，请求不携带
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '任务类型' })[0]);
+    await vi.waitFor(() => {
+      expect(lastQuery('/api/v1/batch-jobs')).toMatchObject({ sortField: 'jobType' });
+    });
+    await user.click(screen.getByText('运行日志'));
+    await screen.findByText('worker-9f2c');
+    await vi.waitFor(() => {
+      expect(lastQuery('/api/v1/job-runs').sortField).toBeUndefined();
+    });
+  });
+
+  it('列设置：批次表隐藏错误信息列并持久化（fmp4-cols.batch-jobs）', async () => {
+    renderPage();
+    await screen.findAllByText('#102');
+
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    expect(screen.getByRole('checkbox', { name: '批次 ID' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '错误信息' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '错误信息' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.batch-jobs')).toContain('errorMessage');
+  });
+
+  it('列设置：运行日志表齿轮在末列表头，隐藏 worker 列并持久化（fmp4-cols.job-runs）', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findAllByText('#102');
+    await user.click(screen.getByText('运行日志'));
+    await screen.findByText('worker-9f2c');
+
+    // 运行日志表无操作列，齿轮置于末列（错误信息）表头；批次 Tab 面板仍挂载，取运行日志面板内的齿轮
+    const runsPane = document.querySelectorAll('.ant-tabs-tabpane')[1] as HTMLElement;
+    expect(runsPane).toBeDefined();
+    fireEvent.click(within(runsPane).getAllByRole('button', { name: '列设置' })[0]);
+    // Dropdown 弹层挂在 body 门户（不在面板内），勾选项以全局查询；同一时刻仅一个弹层开启
+    expect(screen.getByRole('checkbox', { name: '运行 ID' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'worker' }));
+    await vi.waitFor(() => {
+      expect(within(runsPane).queryAllByRole('columnheader', { name: 'worker' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.job-runs')).toContain('workerId');
+  });
+
+  it('空态两态之 no-result：批次表有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/batch-jobs') return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      if (path === '/api/v1/job-runs') return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    renderPage('/jobs/batches?jobType=ACCOUNTING_GENERATION&status=FAILED');
+    expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await vi.waitFor(() => {
+      const search = currentSearch();
+      expect(search).not.toContain('jobType=');
+      expect(search).not.toContain('status=FAILED');
+    });
+    // 重置后无条件 → 回到 no-data 态
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+  });
+
+  it('空态两态之 no-data：无条件空展示「暂无数据」（批次经各业务入口创建，无页内引导动作）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/batch-jobs') return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      if (path === '/api/v1/job-runs') return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    renderPage();
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '清空筛选条件' })).toBeNull();
+  });
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}

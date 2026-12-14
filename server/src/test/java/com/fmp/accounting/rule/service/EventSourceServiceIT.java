@@ -361,6 +361,50 @@ class EventSourceServiceIT {
         assertThat(previewLimit.truncated()).isTrue();
     }
 
+    // ===== 列表排序契约（ADR-0010，真实 PG 排序结果断言）=====
+
+    @Test
+    void 列表排序白名单升降序与默认序() {
+        String prefix = "ESS_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        String codeA = prefix + "_A";
+        String codeB = prefix + "_B";
+        String codeC = prefix + "_C";
+        // 编码序与名称序刻意错开：编码升序 A,B,C；名称（CC,BB,AA）对应 A,B,C
+        eventSourceService.create(new EventSourceCreateRequest(
+                codeA, "CC", null, EventSource.MODE_TARGET_TABLE, "PAY_ORDER", "v_tgt_pay_order", null, null, requestId()));
+        eventSourceService.create(new EventSourceCreateRequest(
+                codeB, "BB", null, EventSource.MODE_TARGET_TABLE, "PAY_ORDER", "v_tgt_pay_order", null, null, requestId()));
+        eventSourceService.create(new EventSourceCreateRequest(
+                codeC, "AA", null, EventSource.MODE_TARGET_TABLE, "PAY_ORDER", "v_tgt_pay_order", null, null, requestId()));
+
+        var pageRequest = new com.fmp.accounting.shared.api.PageRequest();
+        pageRequest.setPage(1);
+        pageRequest.setPageSize(50);
+
+        // 全空 = 默认编码序（与未引入排序参数前一致）
+        assertThat(eventSourceService.page(prefix, null, null, null, pageRequest).list())
+                .extracting(EventSourceResponse::code).containsExactly(codeA, codeB, codeC);
+
+        // 编码/名称升降序（名称序与编码序错开，证明排序确实生效）
+        assertThat(eventSourceService.page(prefix, null, "code", "desc", pageRequest).list())
+                .extracting(EventSourceResponse::code).containsExactly(codeC, codeB, codeA);
+        assertThat(eventSourceService.page(prefix, null, "name", "asc", pageRequest).list())
+                .extracting(EventSourceResponse::code).containsExactly(codeC, codeB, codeA);
+        assertThat(eventSourceService.page(prefix, null, "name", "desc", pageRequest).list())
+                .extracting(EventSourceResponse::code).containsExactly(codeA, codeB, codeC);
+
+        // 更新时间升/降序（并列时间次序不保证，断言整体有序）
+        assertThat(eventSourceService.page(prefix, null, "updatedAt", "asc", pageRequest).list())
+                .extracting(EventSourceResponse::updatedAt).isSorted();
+        assertThat(eventSourceService.page(prefix, null, "updatedAt", "desc", pageRequest).list())
+                .extracting(EventSourceResponse::updatedAt)
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+
+        // 白名单外值失败安全：落入默认编码序
+        assertThat(eventSourceService.page(prefix, null, "bogus", "desc", pageRequest).list())
+                .extracting(EventSourceResponse::code).containsExactly(codeA, codeB, codeC);
+    }
+
     // ===== 私有辅助 =====
 
     private static String esCode() {

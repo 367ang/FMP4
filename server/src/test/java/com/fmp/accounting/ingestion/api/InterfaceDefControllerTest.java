@@ -18,6 +18,7 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -44,7 +45,7 @@ class InterfaceDefControllerTest {
     void 分页响应包裹totalPagePageSizeList() throws Exception {
         var item = new InterfaceDefResponse(1L, "PAY_ORDER", "付款单接口", null, "DRAFT",
                 0L, OffsetDateTime.now(), OffsetDateTime.now());
-        when(interfaceDefService.page(any(), any(), any()))
+        when(interfaceDefService.page(any(), any(), any(), any(), any()))
                 .thenReturn(new PageResponse<>(57, 1, 20, List.of(item)));
 
         mockMvc.perform(get("/api/v1/interfaces"))
@@ -55,6 +56,31 @@ class InterfaceDefControllerTest {
                 .andExpect(jsonPath("$.list[0].code").value("PAY_ORDER"))
                 .andExpect(jsonPath("$.list[0].status").value("DRAFT"))
                 .andExpect(jsonPath("$.list[0].rowVersion").value(0));
+    }
+
+    @Test
+    void 排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(interfaceDefService.page(any(), any(), any(), any(), any()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/interfaces")
+                        .param("sortField", "name").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(interfaceDefService).page(isNull(), isNull(), eq("name"), eq("desc"), any());
+        mockMvc.perform(get("/api/v1/interfaces").param("sortField", "code"))
+                .andExpect(status().isOk());
+        verify(interfaceDefService).page(isNull(), isNull(), eq("code"), eq("asc"), any());
+
+        mockMvc.perform(get("/api/v1/interfaces").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/interfaces").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/interfaces")
+                        .param("sortField", "code").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_ORDER_INVALID"));
     }
 
     @Test

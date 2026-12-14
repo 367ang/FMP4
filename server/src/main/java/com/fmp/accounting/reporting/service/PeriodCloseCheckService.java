@@ -40,8 +40,8 @@ import java.util.stream.Collectors;
  * {@link PeriodCloseCheckHandler} 回调六类检查；批次状态/统计经 job 的
  * {@code /api/v1/batch-jobs/{id}}（reporting 不读 batch_job）。
  *
- * <p>列表口径（照 JobQuerySupport）：periodFrom/periodTo 均缺省时默认当月；范围跨度最多
- * 1 个自然月（31 天口径的自然月映射）；颠倒 400。
+ * <p>列表口径：periodFrom/periodTo 期间必填（两端缺失 400 {@code REPORT_QUERY_PERIOD_REQUIRED}，
+ * B 端第五轮 Q14 收紧）；范围跨度最多 1 个自然月（31 天口径的自然月映射）；颠倒 400。
  */
 @Service
 public class PeriodCloseCheckService {
@@ -91,10 +91,11 @@ public class PeriodCloseCheckService {
         return new PeriodCloseCheckCreatedResponse(run.getId(), batchId, run.getStatus());
     }
 
-    /** 历史运行列表：期间范围（默认当月、跨度 ≤1 个自然月）+ 状态筛选 + 服务端分页。 */
+    /** 历史运行列表：期间必填 + 跨度 ≤1 个自然月 + 状态筛选 + 服务端分页 + 排序（ADR-0010）。 */
     @Transactional(readOnly = true)
     public PageResponse<PeriodCloseCheckRow> page(String periodFrom, String periodTo,
-                                                  String status, int page, int pageSize) {
+                                                  String status, String sortField, String sortOrder,
+                                                  int page, int pageSize) {
         String[] range = resolvePeriodRange(periodFrom, periodTo);
         if (page < 1 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
             throw BizException.badRequest("REPORT_PAGE_INVALID",
@@ -105,7 +106,8 @@ public class PeriodCloseCheckService {
         pageRequest.setPageSize(pageSize);
         long total = closeCheckMapper.countRuns(range[0], range[1], status);
         List<PeriodCloseCheckRow> rows = closeCheckMapper
-                .selectRuns(range[0], range[1], status, pageRequest.offset(), pageRequest.getPageSize())
+                .selectRuns(range[0], range[1], status, sortField, sortOrder,
+                        pageRequest.offset(), pageRequest.getPageSize())
                 .stream().map(PeriodCloseCheckService::toRow).toList();
         return PageResponse.of(total, pageRequest, rows);
     }
@@ -199,17 +201,18 @@ public class PeriodCloseCheckService {
     }
 
     /**
-     * 期间范围解析（照 JobQuerySupport 当月缺省口径）：两端均空 → 默认当月；
-     * 只给一端 → 与另一端同月；颠倒 → 400；跨度 > 1 个自然月 → 400
+     * 期间范围解析：期间必填（任一端缺失 400 {@code REPORT_QUERY_PERIOD_REQUIRED}，
+     * B 端第五轮 Q14 收紧，与 JobQuerySupport 两端必填口径一致，删除「缺省填当月」分支）；
+     * 颠倒 → 400；跨度 > 1 个自然月 → 400
      * （31 天口径的自然月映射——一个自然月最多 31 天）。
      */
     private static String[] resolvePeriodRange(String periodFrom, String periodTo) {
-        if ((periodFrom == null || periodFrom.isBlank()) && (periodTo == null || periodTo.isBlank())) {
-            String current = YearMonth.now().toString();
-            return new String[]{current, current};
+        if (periodFrom == null || periodFrom.isBlank() || periodTo == null || periodTo.isBlank()) {
+            throw BizException.badRequest("REPORT_QUERY_PERIOD_REQUIRED",
+                    "查询期间必填：periodFrom 与 periodTo 均须提供（yyyy-MM）");
         }
-        String from = periodFrom == null || periodFrom.isBlank() ? periodTo : periodFrom;
-        String to = periodTo == null || periodTo.isBlank() ? periodFrom : periodTo;
+        String from = periodFrom;
+        String to = periodTo;
         requirePeriod(from);
         requirePeriod(to);
         if (from.compareTo(to) > 0) {

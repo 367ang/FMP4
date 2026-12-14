@@ -39,9 +39,10 @@ const LOCAL_TODAY = () => {
 const headerTemplateCombobox = (page: Page) => page.getByRole('combobox').nth(0);
 const subjectCombobox = (page: Page, line: 0 | 1) => page.getByRole('combobox').nth(1 + line * 2);
 const directionCombobox = (page: Page, line: 0 | 1) => page.getByRole('combobox').nth(2 + line * 2);
-async function pickOption(page: Page, text: string): Promise<void> {
+async function pickOption(page: Page, combobox: Locator, text: string): Promise<void> {
   // antd 下拉结构：隐藏 a11y 镜像（role=option，height:0）+ 可见 rc-virtual-list 项——
   // 必须点可见的 .ant-select-item-option（:visible 过滤），role=option 是不可点击的镜像；
+  // combobox 点击收进重试循环（aria-expanded 已开则不再点，防二次点击把下拉关上），
   // 虚拟列表渲染存在瞬时竞态，短超时重试三次
   const option = page
     .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option:visible')
@@ -49,12 +50,16 @@ async function pickOption(page: Page, text: string): Promise<void> {
     .first();
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
+      if ((await combobox.getAttribute('aria-expanded')) !== 'true') {
+        await combobox.click({ timeout: 5000 });
+      }
       await option.click({ timeout: 5000 });
       return;
     } catch {
       await page.waitForTimeout(600);
     }
   }
+  await combobox.click();
   await expect(option).toBeVisible({ timeout: 10000 });
   await option.click();
 }
@@ -80,11 +85,9 @@ test.describe('ATS-4 手工凭证', () => {
     await page.goto('/accounting/manual-vouchers');
     await expect(page.getByRole('heading', { name: '手工凭证录入' })).toBeVisible();
 
-    // 凭证表下拉（仅列 FROZEN 模板）：选窗口内首个可用模板
-    await headerTemplateCombobox(page).click();
-    const option = page.locator('.ant-select-item-option').first();
-    await expect(option).toBeVisible({ timeout: 15000 });
-    await option.click();
+    // 凭证表下拉（仅列 FROZEN 模板）：按夹具编码选结构等价模板——
+    // 共享库漂移下盲选 first() 会命中 IT_* 集成测试模板，字段结构与黄金口径不一致
+    await pickOption(page, headerTemplateCombobox(page), env.uiTemplateCode);
     // 选中后「添加分录行」解禁（模板驱动动态字段渲染）
     await expect(page.getByRole('button', { name: '添加分录行' })).toBeEnabled({ timeout: 10000 });
 
@@ -93,13 +96,11 @@ test.describe('ATS-4 手工凭证', () => {
     await addLine.click();
     await addLine.click();
     await expect(page.getByText('第 2 行')).toBeVisible();
-    await subjectCombobox(page, 0 as 0 | 1).click();
-    await pickOption(page, SUBJECT_DR);
+    await pickOption(page, subjectCombobox(page, 0 as 0 | 1), SUBJECT_DR);
     await expect(
       page.locator('.ant-select-selection-item').filter({ hasText: SUBJECT_DR }).first(),
     ).toBeVisible();
-    await subjectCombobox(page, 1 as 0 | 1).click();
-    await pickOption(page, SUBJECT_CR);
+    await pickOption(page, subjectCombobox(page, 1 as 0 | 1), SUBJECT_CR);
     await expect(
       page.locator('.ant-select-selection-item').filter({ hasText: SUBJECT_CR }).first(),
     ).toBeVisible();
@@ -119,8 +120,7 @@ test.describe('ATS-4 手工凭证', () => {
     await expect(page.getByRole('heading', { name: '手工凭证录入' })).toBeVisible();
 
     // 1) 选凭证表（窗口内首个可用 FROZEN 模板）+ 凭证摘要
-    await headerTemplateCombobox(page).click();
-    await pickOption(page, env.uiTemplateCode);
+    await pickOption(page, headerTemplateCombobox(page), env.uiTemplateCode);
     await expect(page.getByRole('button', { name: '添加分录行' })).toBeEnabled({ timeout: 10000 });
     await page.getByPlaceholder('如 手工补录摊销').fill('ATS-4 UI 手工凭证 ' + prefix);
 
@@ -130,10 +130,8 @@ test.describe('ATS-4 手工凭证', () => {
     await addLine.click();
     await expect(page.getByText('第 2 行')).toBeVisible();
     for (const line of [0, 1] as const) {
-      await subjectCombobox(page, line).click();
-      await pickOption(page, line === 0 ? SUBJECT_DR : SUBJECT_CR);
-      await directionCombobox(page, line).click();
-      await pickOption(page, line === 0 ? 'DR 借' : 'CR 贷');
+      await pickOption(page, subjectCombobox(page, line), line === 0 ? SUBJECT_DR : SUBJECT_CR);
+      await pickOption(page, directionCombobox(page, line), line === 0 ? 'DR 借' : 'CR 贷');
     }
     // 必输动态字段（凭证表定义渲染，如 VALUE1 占位符「金额」）逐行填写——
     // exact 匹配避免与保留字段金额框（占位符「金额（如 100.00）」）子串冲突
@@ -170,7 +168,7 @@ test.describe('ATS-4 手工凭证', () => {
 
     // 4) 修正平衡（贷行 500 → 300）→ 借贷平衡 → UI 保存 PENDING
     await page.getByPlaceholder('金额（如 100.00）').nth(1).fill('300.00');
-    await expect(page.getByText('借贷平衡')).toBeVisible();
+    await expect(page.getByText('借贷平衡', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '保 存' }).click();
     const successToast = page.getByText(/手工凭证已保存（待复核 PENDING），凭证号 MAN-/);
     await expect(successToast).toBeVisible({ timeout: 15000 });

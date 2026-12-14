@@ -7,9 +7,11 @@ import com.fmp.accounting.job.service.BatchHandlerRegistry;
 import com.fmp.accounting.job.service.BatchJobQueryService;
 import com.fmp.accounting.job.service.BatchJobService;
 import com.fmp.accounting.job.service.JobQuerySupport;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 批次端点（工单 09 任务中心）：创建（jobType 校验）/ 列表（筛选 + SQL 聚合统计）/
@@ -38,6 +41,10 @@ import java.time.LocalDate;
 @RestController
 @RequestMapping("/api/v1/batch-jobs")
 public class BatchJobController {
+
+    /** 批次列表可排序字段白名单（{@code GET /api/v1/batch-jobs}） */
+    static final List<String> BATCH_JOB_SORT_FIELDS =
+            List.of("jobType", "status", "createdAt");
 
     private final BatchJobService batchJobService;
     private final BatchJobQueryService batchJobQueryService;
@@ -98,20 +105,34 @@ public class BatchJobController {
 
     @Operation(summary = "批次列表",
             description = "服务端分页（page 从 1 起，pageSize 上限 200）；筛选：jobType/status/"
-                    + "创建日期范围（dateFrom/dateTo 缺省默认当月，跨度最多 31 天，超限 400）；"
+                    + "创建日期范围（期间必填：dateFrom/dateTo 缺失 400 JOB_QUERY_PERIOD_REQUIRED，"
+                    + "跨度最多 31 天，超限 400）；"
+                    + "排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认批次号（id）倒序；"
                     + "每行携带本批次 item 四态统计（SQL 聚合，不读全量明细）。")
     @GetMapping
     public PageResponse<BatchJobListResponse> page(
             @RequestParam(value = "jobType", required = false) String jobType,
             @RequestParam(value = "status", required = false) String status,
+            @Parameter(description = "创建日期起点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateFrom", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @Parameter(description = "创建日期终点 yyyy-MM-dd（必填）", required = true)
             @RequestParam(value = "dateTo", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @Parameter(description = "排序字段（enum 白名单，非法 400）：jobType/status/createdAt；"
+                    + "只传 sortField 默认升序，全空 = 默认批次号（id）倒序",
+                    schema = @Schema(allowableValues = {"jobType", "status", "createdAt"}))
+            @RequestParam(value = "sortField", required = false) String sortField,
+            @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(value = "sortOrder", required = false) String sortOrder,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, BATCH_JOB_SORT_FIELDS,
+                "JOB_SORT_FIELD_INVALID", "JOB_SORT_ORDER_INVALID");
         return batchJobQueryService.page(jobType, JobQuerySupport.parseStatus(status),
-                dateFrom, dateTo, page, pageSize);
+                dateFrom, dateTo, sort.sortField(), sort.sortOrder(), page, pageSize);
     }
 
     @Operation(summary = "批次详情",

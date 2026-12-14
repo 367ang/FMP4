@@ -1,9 +1,11 @@
 package com.fmp.accounting.reporting.api;
 
 import com.fmp.accounting.reporting.service.PeriodCloseCheckService;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -34,6 +36,9 @@ import java.util.List;
 @Validated
 public class PeriodCloseCheckController {
 
+    /** 关账检查历史运行列表可排序字段白名单（{@code GET /api/v1/period-close-checks}） */
+    static final List<String> CLOSE_CHECK_RUN_SORT_FIELDS = List.of("period", "status", "createdAt");
+
     private final PeriodCloseCheckService periodCloseCheckService;
 
     public PeriodCloseCheckController(PeriodCloseCheckService periodCloseCheckService) {
@@ -56,21 +61,33 @@ public class PeriodCloseCheckController {
     }
 
     @Operation(summary = "关账检查历史运行列表",
-            description = "期间范围（periodFrom/periodTo，yyyy-MM）+ 状态筛选 + 服务端分页："
-                    + "两端均缺省时默认当月（照任务中心当月口径）；只给一端与另一端同月；"
+            description = "期间范围（periodFrom/periodTo，yyyy-MM，期间必填：两端缺失 400 "
+                    + "REPORT_QUERY_PERIOD_REQUIRED）+ 状态筛选 + 服务端分页："
+                    + "排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认发起时间倒序；"
                     + "跨度最多 1 个自然月（≤31 天口径的自然月映射），超宽 400（REPORT_RANGE_TOO_WIDE）、"
                     + "颠倒 400（REPORT_RANGE_REVERSED）；按发起时间倒序。")
     @GetMapping
     public PageResponse<PeriodCloseCheckRow> list(
-            @Parameter(description = "检查期间起 yyyy-MM（缺省当月）", example = "2099-01")
+            @Parameter(description = "检查期间起 yyyy-MM（必填）", required = true, example = "2099-01")
             @RequestParam(required = false) String periodFrom,
-            @Parameter(description = "检查期间止 yyyy-MM（缺省当月）", example = "2099-01")
+            @Parameter(description = "检查期间止 yyyy-MM（必填）", required = true, example = "2099-01")
             @RequestParam(required = false) String periodTo,
             @Parameter(description = "运行状态过滤（可选）：PENDING/RUNNING/CHECK_PASSED/HAS_EXCEPTIONS/FAILED")
             @RequestParam(required = false) String status,
+            @Parameter(description = "排序字段（enum 白名单，非法 400）：period/status/createdAt；"
+                    + "只传 sortField 默认升序，全空 = 默认发起时间倒序",
+                    schema = @Schema(allowableValues = {"period", "status", "createdAt"}))
+            @RequestParam(required = false) String sortField,
+            @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(required = false) String sortOrder,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "20") Integer pageSize) {
-        return periodCloseCheckService.page(periodFrom, periodTo, status, page, pageSize);
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, CLOSE_CHECK_RUN_SORT_FIELDS,
+                "REPORT_SORT_FIELD_INVALID", "REPORT_SORT_ORDER_INVALID");
+        return periodCloseCheckService.page(periodFrom, periodTo, status,
+                sort.sortField(), sort.sortOrder(), page, pageSize);
     }
 
     @Operation(summary = "关账检查运行详情",

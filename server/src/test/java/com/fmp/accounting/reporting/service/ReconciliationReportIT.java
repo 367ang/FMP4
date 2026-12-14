@@ -125,9 +125,6 @@ class ReconciliationReportIT extends AbstractPostingIT {
      * <p>头 source_system 用 'it-core-hop-a'（与基类夹具 'it-core' 区分）：基类清理会给
      * 「PAY_ORDER + it-core 且无行」的头补夹具行（撞 uk_interface_line_source 唯一键），
      * 本夹具子类 @AfterEach 先于基类执行、先清自己的接口行链即可避免。
-     *
-     * <p>interface_line.header_id 必须取 interface_header 实际 id，不能复用 ingest_request.id：
-     * 两张表各有独立序列，仅当清理后序列恰好对齐时碰巧相等；CI 全量 IT 下 ID 漂移即 FK 违规。
      */
     private long seedSourceLineAndHistory(long targetId, String bizNo, String lineAmount,
                                           String lineCurrency, long dataRuleReleaseId) {
@@ -140,12 +137,13 @@ class ReconciliationReportIT extends AbstractPostingIT {
                 """, idemKey);
         long requestId = jdbc.queryForObject(
                 "SELECT id FROM ingest_request WHERE idempotency_key = ?", Long.class, idemKey);
-        jdbc.update("""
+        // 头 id 经 RETURNING 取真实主键：不能拿 ingest_request.id 当 header_id——
+        // 两表序列在共享库上会漂移，仅对齐时恰好可过（长期库上 FK 违约）
+        long headerId = jdbc.queryForObject("""
                 INSERT INTO interface_header (request_id, interface_code, source_system, header_values, status)
                 VALUES (?, 'PAY_ORDER', 'it-core-hop-a', '{}'::jsonb, 'SYNCED')
-                """, requestId);
-        long headerId = jdbc.queryForObject(
-                "SELECT id FROM interface_header WHERE request_id = ?", Long.class, requestId);
+                RETURNING id
+                """, Long.class, requestId);
         jdbc.update("""
                 INSERT INTO interface_line (header_id, interface_code, line_no, biz_no, source_record_key,
                                             line_payload, line_values, status)
@@ -763,8 +761,13 @@ class ReconciliationReportIT extends AbstractPostingIT {
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_RANGE_TOO_WIDE"));
         assertThatThrownBy(() -> service.page(eventId, "2099-01-31", "2099-01-01", null, null, null, null, null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_RANGE_REVERSED"));
-        assertThatThrownBy(() -> service.page(eventId, "2099/01/01", null, null, null, null, null, null, 1, 20))
+        assertThatThrownBy(() -> service.page(eventId, "2099/01/01", "2099-01-31", null, null, null, null, null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_DATE_INVALID"));
+        // 期间必填：任一端缺失 → 400 REPORT_QUERY_PERIOD_REQUIRED（B 端第五轮 Q14，删除缺省填当月分支）
+        assertThatThrownBy(() -> service.page(eventId, null, null, null, null, null, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_QUERY_PERIOD_REQUIRED"));
+        assertThatThrownBy(() -> service.page(eventId, "2099-01-01", null, null, null, null, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_QUERY_PERIOD_REQUIRED"));
         assertThatThrownBy(() -> service.page(eventId, "2099-01-01", "2099-01-31", null, null, null, "NO_SUCH", null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.getCode()).isEqualTo("REPORT_DIFF_TYPE_INVALID"));
         assertThatThrownBy(() -> service.page(eventId, "2099-01-01", "2099-01-31", null, null, null, null, null, 0, 20))

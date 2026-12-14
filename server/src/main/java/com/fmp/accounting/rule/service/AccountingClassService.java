@@ -125,10 +125,12 @@ public class AccountingClassService {
     // ===== 分类查询 =====
 
     @Transactional(readOnly = true)
-    public PageResponse<AccountingClassResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<AccountingClassResponse> page(String codeLike, String nameLike,
+                                                      String sortField, String sortOrder, PageRequest pageRequest) {
         long total = classMapper.count(codeLike, nameLike);
         var list = classMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(AccountingClassService::toResponse)
                 .toList();

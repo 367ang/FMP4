@@ -89,6 +89,7 @@ public class VoucherQueryService {
     public PageResponse<VoucherListResponse> page(String voucherNo, LocalDate dateFrom, LocalDate dateTo,
                                                   String sourceType, String entryKind,
                                                   String reviewStatus, String effectiveStatus,
+                                                  String sortField, String sortOrder,
                                                   int page, int pageSize) {
         requireSpan(dateFrom, dateTo);
         int safePage = Math.max(page, 1);
@@ -97,6 +98,7 @@ public class VoucherQueryService {
                 sourceType, entryKind, reviewStatus, effectiveStatus);
         List<VoucherListResponse> list = voucherQueryMapper.selectPage(voucherNo, dateFrom, dateTo,
                         sourceType, entryKind, reviewStatus, effectiveStatus,
+                        sortField, sortOrder,
                         (safePage - 1) * safeSize, safeSize)
                 .stream().map(VoucherQueryService::toListResponse).toList();
         return new PageResponse<>(total, safePage, safeSize, list);

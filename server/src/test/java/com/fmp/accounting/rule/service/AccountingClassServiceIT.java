@@ -269,6 +269,22 @@ class AccountingClassServiceIT {
         assertThat(single.get().errors()).isEmpty();
         assertThat(single.get().voucher().get("VALUE1")).isEqualTo("50.00");
 
+        // 列表排序契约（ADR-0010）：编码升/降序下三个分类相对次序错开（编码序 ≠ 创建序），
+        // 名称序（大额/小额/重叠）与编码序无耦合；updatedAt 升序整体有序
+        var sortPageRequest = new com.fmp.accounting.shared.api.PageRequest();
+        sortPageRequest.setPage(1);
+        sortPageRequest.setPageSize(200);
+        List<String> codeAsc = accountingClassService.page(null, null, "code", "asc", sortPageRequest)
+                .list().stream().map(AccountingClassResponse::code).toList();
+        assertThat(codeAsc.indexOf(classA.code())).isLessThan(codeAsc.indexOf(classB.code()));
+        assertThat(codeAsc.indexOf(classB.code())).isLessThan(codeAsc.indexOf(classC.code()));
+        List<String> codeDesc = accountingClassService.page(null, null, "code", "desc", sortPageRequest)
+                .list().stream().map(AccountingClassResponse::code).toList();
+        assertThat(codeDesc.indexOf(classC.code())).isLessThan(codeDesc.indexOf(classB.code()));
+        assertThat(codeDesc.indexOf(classB.code())).isLessThan(codeDesc.indexOf(classA.code()));
+        assertThat(accountingClassService.page(null, null, "updatedAt", "asc", sortPageRequest)
+                .list().stream().map(AccountingClassResponse::updatedAt).toList()).isSorted();
+
         // 事件级冻结：全链快照（分类/规则/取值行 + 映射/值集/凭证表结构内联）
         ReleaseResponse frozen = accountingEventService.freeze(eventId, "tester");
         JsonNode content = JSON.readTree(frozen.contentJson());

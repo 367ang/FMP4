@@ -84,6 +84,8 @@ public interface BatchJobMapper {
                               @Param("status") String status,
                               @Param("dateFrom") java.time.LocalDate dateFrom,
                               @Param("dateTo") java.time.LocalDate dateTo,
+                              @Param("sortField") String sortField,
+                              @Param("sortOrder") String sortOrder,
                               @Param("limit") int limit,
                               @Param("offset") int offset);
 }

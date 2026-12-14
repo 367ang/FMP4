@@ -101,10 +101,12 @@ public class EventSourceService {
     // ===== 查询 =====
 
     @Transactional(readOnly = true)
-    public PageResponse<EventSourceResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<EventSourceResponse> page(String codeLike, String nameLike,
+                                                  String sortField, String sortOrder, PageRequest pageRequest) {
         long total = eventSourceMapper.count(codeLike, nameLike);
         var list = eventSourceMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(EventSourceService::toResponse)
                 .toList();

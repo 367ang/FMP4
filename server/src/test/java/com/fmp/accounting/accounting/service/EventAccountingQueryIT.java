@@ -3,6 +3,7 @@ package com.fmp.accounting.accounting.service;
 import com.fmp.accounting.accounting.infra.AccountingAttemptMapper;
 import com.fmp.accounting.accounting.infra.ReleaseSnapshotMapper;
 import com.fmp.accounting.accounting.domain.AccountingAttempt;
+import com.fmp.accounting.accounting.api.EventRecordListResponse;
 import com.fmp.accounting.posting.service.AbstractPostingIT;
 import com.fmp.accounting.shared.api.BizException;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,12 +73,12 @@ class EventAccountingQueryIT extends AbstractPostingIT {
 
         // 全量（3 条）
         var all = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
-                LocalDate.of(2099, 1, 31), null, null, 1, 20);
+                LocalDate.of(2099, 1, 31), null, null, null, null, 1, 20);
         assertThat(all.total()).isEqualTo(3);
 
         // 状态过滤：仅 GENERATED_ERROR
         var onlyError = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
-                LocalDate.of(2099, 1, 31), "GENERATED_ERROR", null, 1, 20);
+                LocalDate.of(2099, 1, 31), "GENERATED_ERROR", null, null, null, 1, 20);
         assertThat(onlyError.total()).isEqualTo(1);
 
         // remark 完整随行（错误定位口径）
@@ -86,20 +87,55 @@ class EventAccountingQueryIT extends AbstractPostingIT {
 
         // bizNo 精确过滤
         var byBiz = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
-                LocalDate.of(2099, 1, 31), null, firstRow.bizNo(), 1, 20);
+                LocalDate.of(2099, 1, 31), null, firstRow.bizNo(), null, null, 1, 20);
         assertThat(byBiz.total()).isEqualTo(1);
 
         // 分页 pageSize=2 第二页剩 1 条
         var p2 = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
-                LocalDate.of(2099, 1, 31), null, null, 2, 2);
+                LocalDate.of(2099, 1, 31), null, null, null, null, 2, 2);
         assertThat(p2.list().size()).isEqualTo(1);
 
         // 跨度守卫（32 天）
         assertThatThrownBy(() -> queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
-                LocalDate.of(2099, 2, 1), null, null, 1, 20))
+                LocalDate.of(2099, 2, 1), null, null, null, null, 1, 20))
                 .isInstanceOf(BizException.class)
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.getCode()).isEqualTo("ACC_QUERY_SPAN_TOO_LARGE"));
+    }
+
+    @Test
+    void 事件账务列表_排序白名单升降序与默认序() {
+        String bizA = "ORD-SORT-A-" + uuid();
+        String bizB = "ORD-SORT-B-" + uuid();
+        String bizC = "ORD-SORT-C-" + uuid();
+        // 日期序与业务单号序刻意错开：A/C/B 为 5/10/15 日；bizNo 升序 A < B < C
+        createOrder("GENERATED", 5, bizA);
+        createOrder("GENERATED", 15, bizB);
+        createOrder("GENERATED", 10, bizC);
+
+        // 全空 = 默认会计日期倒序（15 日 B 在先）
+        List<String> defaultBizNos = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
+                LocalDate.of(2099, 1, 31), null, null, null, null, 1, 20)
+                .list().stream().map(EventRecordListResponse::bizNo).toList();
+        assertThat(defaultBizNos.indexOf(bizB)).isLessThan(defaultBizNos.indexOf(bizA));
+
+        // 业务单号升/降序（与日期序错开，证明排序确实生效）
+        var asc = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1), LocalDate.of(2099, 1, 31),
+                null, null, "bizNo", "asc", 1, 20).list().stream().map(EventRecordListResponse::bizNo).toList();
+        assertThat(asc).containsSubsequence(bizA, bizB, bizC);
+        var desc = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1), LocalDate.of(2099, 1, 31),
+                null, null, "bizNo", "desc", 1, 20).list().stream().map(EventRecordListResponse::bizNo).toList();
+        assertThat(desc).containsSubsequence(bizC, bizB, bizA);
+
+        // 会计日期升序（5 日 A 在先）
+        List<String> dateAscBizNos = queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1),
+                LocalDate.of(2099, 1, 31), null, null, "accountingDate", "asc", 1, 20)
+                .list().stream().map(EventRecordListResponse::bizNo).toList();
+        assertThat(dateAscBizNos.indexOf(bizA)).isLessThan(dateAscBizNos.indexOf(bizB));
+
+        // 账务状态升降序（全部 GENERATED 并列，只断言有序返回）
+        assertThat(queryService.page(EVENT_ID, LocalDate.of(2099, 1, 1), LocalDate.of(2099, 1, 31),
+                null, null, "status", "asc", 1, 20).list()).isNotEmpty();
     }
 
     // ------------------------------------------------------------- 穿透（§6.2/§8.3）

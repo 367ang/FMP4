@@ -18,9 +18,18 @@ export interface MonthRangePickerProps {
   onChange: (value: [string, string]) => void;
   /** 跨度上限（含两端，单位：月），默认 12 */
   maxMonths?: number;
+  /** 仅测试用：覆盖“今天”以稳定快捷项区间（与 useUrlQueryState.today 同口径） */
+  today?: Date;
 }
 
-function MonthRangePicker({ value, onChange, maxMonths = MAX_MONTH_RANGE_MONTHS }: MonthRangePickerProps) {
+function MonthRangePicker({ value, onChange, maxMonths = MAX_MONTH_RANGE_MONTHS, today }: MonthRangePickerProps) {
+  // 时间快捷项（§8.3）：本月 / 近 3 月，均 ≤12 连续自然月；value 惰性求值，点击时以“今天”计算
+  const now = dayjs(today ?? new Date());
+  const presets: RangePickerProps['presets'] = [
+    { label: '本月', value: () => [now, now] },
+    { label: '近 3 月', value: () => [now.subtract(2, 'month'), now] },
+  ];
+
   const handleRangeChange: RangePickerProps['onChange'] = (dates) => {
     if (dates && dates[0] && dates[1]) {
       onChange([dates[0].format(MONTH_FORMAT), dates[1].format(MONTH_FORMAT)]);
@@ -35,6 +44,7 @@ function MonthRangePicker({ value, onChange, maxMonths = MAX_MONTH_RANGE_MONTHS 
         picker="month"
         format={MONTH_FORMAT}
         allowClear={false}
+        presets={presets}
         value={[dayjs(value[0], MONTH_FORMAT), dayjs(value[1], MONTH_FORMAT)] as [Dayjs, Dayjs]}
         onChange={handleRangeChange}
       />

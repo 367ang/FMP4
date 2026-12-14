@@ -2,9 +2,12 @@ package com.fmp.accounting.posting.api;
 
 import com.fmp.accounting.posting.service.VoucherQueryService;
 import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.PageResponse;
 import com.fmp.accounting.shared.support.XlsxExportSupport;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +30,10 @@ import java.util.List;
 @RequestMapping("/api/v1/vouchers")
 public class VoucherQueryController {
 
+    /** 凭证列表可排序字段白名单（{@code GET /api/v1/vouchers}） */
+    static final List<String> VOUCHER_SORT_FIELDS = List.of(
+            "voucherNo", "accountingDate", "sourceType", "reviewStatus", "effectiveStatus", "entryKind");
+
     private final VoucherQueryService voucherQueryService;
     private final XlsxExportSupport exportSupport;
 
@@ -38,7 +45,9 @@ public class VoucherQueryController {
 
     @Operation(summary = "凭证列表",
             description = "服务端分页（page 从 1 起）；筛选：凭证号/日期范围（跨度最多 31 天）/来源类型/"
-                    + "凭证种类/三态；系统与手工凭证以 sourceType 区分；红冲/回滚状态为查询层展示口径。")
+                    + "凭证种类/三态；系统与手工凭证以 sourceType 区分；红冲/回滚状态为查询层展示口径。"
+                    + "排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认会计日期倒序。")
     @GetMapping
     public PageResponse<VoucherListResponse> page(
             @RequestParam(value = "voucherNo", required = false) String voucherNo,
@@ -48,10 +57,20 @@ public class VoucherQueryController {
             @RequestParam(value = "entryKind", required = false) String entryKind,
             @RequestParam(value = "reviewStatus", required = false) String reviewStatus,
             @RequestParam(value = "effectiveStatus", required = false) String effectiveStatus,
+            @Parameter(description = "排序字段（enum 白名单，非法 400）：voucherNo/accountingDate/sourceType/"
+                    + "reviewStatus/effectiveStatus/entryKind；只传 sortField 默认升序，全空 = 默认会计日期倒序",
+                    schema = @Schema(allowableValues = {"voucherNo", "accountingDate", "sourceType",
+                            "reviewStatus", "effectiveStatus", "entryKind"}))
+            @RequestParam(value = "sortField", required = false) String sortField,
+            @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(value = "sortOrder", required = false) String sortOrder,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, VOUCHER_SORT_FIELDS,
+                "POST_SORT_FIELD_INVALID", "POST_SORT_ORDER_INVALID");
         return voucherQueryService.page(voucherNo, dateFrom, dateTo, sourceType, entryKind,
-                reviewStatus, effectiveStatus, page, pageSize);
+                reviewStatus, effectiveStatus, sort.sortField(), sort.sortOrder(), page, pageSize);
     }
 
     @Operation(summary = "凭证明细",

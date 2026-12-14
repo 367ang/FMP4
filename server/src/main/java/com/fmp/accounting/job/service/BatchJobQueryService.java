@@ -41,16 +41,18 @@ public class BatchJobQueryService {
         this.runMapper = runMapper;
     }
 
-    /** 批次列表（服务端分页 + 本页批次 item 四态统计）。dateFrom/dateTo 缺省默认当月（created_at）。 */
+    /** 批次列表（服务端分页 + 本页批次 item 四态统计）。期间必填：dateFrom/dateTo 缺失 400（created_at）。 */
     @Transactional(readOnly = true)
     public PageResponse<BatchJobListResponse> page(String jobType, BatchStatus status,
                                                    LocalDate dateFrom, LocalDate dateTo,
+                                                   String sortField, String sortOrder,
                                                    int page, int pageSize) {
         LocalDate[] range = JobQuerySupport.requireRange(dateFrom, dateTo);
         PageRequest pageRequest = JobQuerySupport.clampPage(page, pageSize);
         String statusName = status == null ? null : status.name();
         long total = batchMapper.countPage(jobType, statusName, range[0], range[1]);
         List<BatchJob> list = batchMapper.selectPage(jobType, statusName, range[0], range[1],
+                sortField, sortOrder,
                 pageRequest.getPageSize(), pageRequest.offset());
         // 本页批次的 item 统计一次聚合查出（GROUP BY batch_id, status），不逐批读明细
         Map<Long, Map<BatchItemStatus, Integer>> counts =

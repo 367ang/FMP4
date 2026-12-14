@@ -49,6 +49,8 @@ public interface IngestRequestMapper {
                                    @Param("status") String status,
                                    @Param("receivedFrom") java.time.LocalDate receivedFrom,
                                    @Param("receivedTo") java.time.LocalDate receivedTo,
+                                   @Param("sortField") String sortField,
+                                   @Param("sortOrder") String sortOrder,
                                    @Param("limit") int limit,
                                    @Param("offset") int offset);
 

@@ -51,4 +51,29 @@ describe('MonthRangePicker', () => {
     render(<MonthRangePicker value={['2026-06', '2026-01']} onChange={() => {}} />);
     expect(screen.getByText('开始月份不能晚于结束月份')).toBeInTheDocument();
   });
+
+  it('时间快捷项：本月 / 近 3 月 写入对应区间（§8.3）', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <MonthRangePicker
+        value={['2026-10', '2026-11']}
+        onChange={onChange}
+        today={new Date('2026-11-14T10:00:00')}
+      />,
+    );
+    const openInput = async () => {
+      await user.click(document.querySelectorAll<HTMLInputElement>('.ant-picker-input input')[0]);
+    };
+
+    // 本月：单月区间
+    await openInput();
+    await user.click(screen.getByText('本月'));
+    expect(onChange).toHaveBeenLastCalledWith(['2026-11', '2026-11']);
+
+    // 近 3 月：含本月共 3 个连续月
+    await openInput();
+    await user.click(screen.getByText('近 3 月'));
+    expect(onChange).toHaveBeenLastCalledWith(['2026-09', '2026-11']);
+  });
 });

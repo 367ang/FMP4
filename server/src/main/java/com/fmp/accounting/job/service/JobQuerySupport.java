@@ -6,11 +6,11 @@ import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageRequest;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 
 /**
- * 任务中心查询公共口径（工单 09，job 模块内共用）：列表默认当月、日期跨度 ≤31 天（§4.2）、
- * 分页参数钳制、status 文本转枚举（非法 400 统一错误体）。
+ * 任务中心查询公共口径（工单 09，job 模块内共用）：期间必填（缺失 400，B 端第五轮 Q14 收紧，
+ * 删除「两端均空默认当月」分支）、日期跨度 ≤31 天（§4.2）、分页参数钳制、
+ * status 文本转枚举（非法 400 统一错误体）。
  */
 public final class JobQuerySupport {
 
@@ -20,23 +20,20 @@ public final class JobQuerySupport {
     private JobQuerySupport() {
     }
 
-    /** 日期范围校验（跨度 ≤31 天）+ 缺省默认当月（两端均空时）。返回 [dateFrom, dateTo]。 */
+    /**
+     * 期间必填校验（dateFrom/dateTo 均必填，缺失 400 {@code JOB_QUERY_PERIOD_REQUIRED}）
+     * + 跨度校验（≤31 天，§4.2，保留）。返回 [dateFrom, dateTo]。
+     */
     public static LocalDate[] requireRange(LocalDate dateFrom, LocalDate dateTo) {
-        LocalDate[] range = new LocalDate[2];
-        if (dateFrom == null && dateTo == null) {
-            YearMonth month = YearMonth.now();
-            range[0] = month.atDay(1);
-            range[1] = month.atEndOfMonth();
-            return range;
+        if (dateFrom == null || dateTo == null) {
+            throw BizException.badRequest("JOB_QUERY_PERIOD_REQUIRED",
+                    "查询期间必填：dateFrom 与 dateTo 均须提供（yyyy-MM-dd）");
         }
-        if (dateFrom != null && dateTo != null
-                && dateTo.toEpochDay() - dateFrom.toEpochDay() >= MAX_SPAN_DAYS) {
+        if (dateTo.toEpochDay() - dateFrom.toEpochDay() >= MAX_SPAN_DAYS) {
             throw BizException.badRequest("JOB_QUERY_SPAN_TOO_LARGE",
                     "查询日期跨度最多 31 天（§4.2）：" + dateFrom + " ~ " + dateTo);
         }
-        range[0] = dateFrom;
-        range[1] = dateTo;
-        return range;
+        return new LocalDate[] {dateFrom, dateTo};
     }
 
     /** 分页参数钳制：page ≥ 1，pageSize 1..200。 */

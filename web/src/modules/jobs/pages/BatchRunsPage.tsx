@@ -1,36 +1,110 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Input, Select, Space, Table, Tabs, Tooltip, Typography, message } from 'antd';
+import { Button, Input, Select, Table, Tabs, Tooltip, Typography, message } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
-import { toApiError } from '@/api/client';
+import { httpClient, toApiError } from '@/api/client';
 import {
   fetchBatchStatus,
-  pageBatchJobs,
-  pageJobRuns,
   rerunBatchJob,
+  type BatchJobListPage,
   type BatchJobListRow,
+  type JobRunPage,
   type JobRunRow,
 } from '@/api/jobs';
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
 import { STATUS_DICTIONARY } from '@/components/StatusTag/statusDictionary';
-import DayRangePicker from '@/components/server-list/DayRangePicker';
-import ListToolbar from '@/components/server-list/ListToolbar';
-import ServerPagination from '@/components/server-list/ServerPagination';
-import { useUrlQueryState } from '@/components/server-list/useUrlQueryState';
+import {
+  DayRangePicker,
+  ListEmptyState,
+  ListToolbar,
+  ServerPagination,
+  TableColumnSettings,
+  useColumnSettings,
+  useUrlQueryState,
+} from '@/components/server-list';
 import BatchDetailDrawer from '../components/BatchDetailDrawer';
 import { JOB_TYPE_OPTIONS, formatDateTime } from '../jobCenterUtils';
 
 /**
- * 运行日志与批次页（P5-10，BR-A5）：「批次」Tab——批次列表（jobType/状态/四态统计/开始·完成
- * 时间，可按 jobType/status 筛选）+ 详情抽屉（params、item 统计、最近一次运行、错误信息）+
- * 「重跑」仅 INTERRUPTED/FAILED 可用（ConfirmDangerModal 二次确认展示影响范围，成功后轮询）；
- * 「运行日志」Tab——运行记录列表（worker/状态/时间/错误信息）。筛选条件进 URL search params、
- * 服务端分页、默认当月。
+ * 运行日志与批次页（P5-10，BR-A5；B3b-2 B 端列表模式接线）：「批次」Tab——批次列表
+ * （jobType/状态/四态统计/开始·完成时间，可按 jobType/status 筛选）+ 详情抽屉（params、item 统计、
+ * 最近一次运行、错误信息）+「重跑」仅 INTERRUPTED/FAILED 可用（ConfirmDangerModal 二次确认展示
+ * 影响范围，成功后轮询）；「运行日志」Tab——运行记录列表（worker/状态/时间/错误信息）。
+ * 筛选/排序进 URL search params、服务端分页、默认当月；排序三态走 ADR-0010 白名单
+ * （批次 jobType/status/createdAt、运行 batchId/status/createdAt，默认 id 倒序）；两表各自维护
+ * 列设置（fmp4-cols.batch-jobs / fmp4-cols.job-runs）与空态两态；页级 Tabs 布局打断 fill flex 链，
+ * 不接入固定可视区（scroll.y 仅触发固定表头）。
  */
+
+/** 批次表排序白名单（契约 GET /api/v1/batch-jobs，ADR-0010） */
+const BATCH_SORT_FIELDS = new Set<string>(['jobType', 'status', 'createdAt']);
+/** 运行日志表排序白名单（契约 GET /api/v1/job-runs，ADR-0010） */
+const RUN_SORT_FIELDS = new Set<string>(['batchId', 'status', 'createdAt']);
+
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 批次表列设置元数据（§8.4）：主标识列（批次 ID）与操作列不可隐藏；pageKey = batch-jobs */
+const BATCH_COLUMN_META = [
+  { key: 'id', title: '批次 ID', alwaysVisible: true },
+  { key: 'jobType', title: '任务类型' },
+  { key: 'status', title: '状态' },
+  { key: 'itemStatistics', title: 'item 统计' },
+  { key: 'retryCount', title: '重跑次数' },
+  { key: 'errorMessage', title: '错误信息' },
+  { key: 'startedAt', title: '开始时间' },
+  { key: 'finishedAt', title: '完成时间' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
+/** 运行日志表列设置元数据（§8.4）：主标识列（运行 ID）不可隐藏；pageKey = job-runs；表无操作列，齿轮置于末列表头 */
+const RUN_COLUMN_META = [
+  { key: 'id', title: '运行 ID', alwaysVisible: true },
+  { key: 'batchId', title: '批次 ID' },
+  { key: 'workerId', title: 'worker' },
+  { key: 'status', title: '状态' },
+  { key: 'startedAt', title: '开始时间' },
+  { key: 'finishedAt', title: '结束时间' },
+  { key: 'errorMessage', title: '错误信息' },
+] as const;
+
+/**
+ * 批次列表（GET /api/v1/batch-jobs）：api/jobs 的 pageBatchJobs 包装未扩展排序参数（api 层只读边界），
+ * 页面改经 httpClient 直连携带 sortField/sortOrder；类型仍取自契约生成。
+ */
+function fetchBatchJobs(params: {
+  jobType?: string;
+  status?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+  sortField?: string;
+  sortOrder?: 'asc' | 'desc';
+}): Promise<BatchJobListPage> {
+  return httpClient.get<BatchJobListPage>('/api/v1/batch-jobs', { query: params });
+}
+
+/** 运行日志列表（GET /api/v1/job-runs）：同上，页面直连携带排序参数 */
+function fetchJobRuns(params: {
+  batchId?: number;
+  status?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+  sortField?: string;
+  sortOrder?: 'asc' | 'desc';
+}): Promise<JobRunPage> {
+  return httpClient.get<JobRunPage>('/api/v1/job-runs', { query: params });
+}
 
 /** 批次状态筛选候选（编码走 StatusTag 字典文案） */
 const BATCH_STATUS_OPTIONS = ['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'INTERRUPTED'].map((code) => ({
@@ -50,7 +124,7 @@ function statusOptionLabel(code: string): string {
 
 function BatchRunsPage() {
   // tab 与两套业务筛选共用一个 URL 状态（tab 切换回第 1 页）
-  const { state, setConditions, setPagination, reset } = useUrlQueryState({
+  const { state, setConditions, setPagination, setSort, reset } = useUrlQueryState({
     extraKeys: ['tab', 'jobType', 'status', 'batchId', 'runStatus'],
   });
   const activeTab = state.extras.tab ?? 'batches';
@@ -59,6 +133,22 @@ function BatchRunsPage() {
   const runBatchIdRaw = state.extras.batchId;
   const runBatchId = runBatchIdRaw && /^\d+$/.test(runBatchIdRaw) ? Number(runBatchIdRaw) : undefined;
   const runStatus = state.extras.runStatus;
+  // 排序状态进 URL（§8.3 / ADR-0010）：两 Tab 白名单不同，仅当前 Tab 白名单内的排序键生效
+  //（另一 Tab 的残留键在请求侧忽略，避免跨端点非法字段 400）
+  const activeSortFields = activeTab === 'batches' ? BATCH_SORT_FIELDS : RUN_SORT_FIELDS;
+  const sortField = state.sortField && activeSortFields.has(state.sortField) ? state.sortField : undefined;
+  const sortOrder = sortField ? state.sortOrder ?? 'asc' : undefined;
+  // 列设置偏好（§8.4）：两表各自持久化 fmp4-cols.batch-jobs / fmp4-cols.job-runs
+  const {
+    hiddenKeys: batchHiddenKeys,
+    toggleColumn: toggleBatchColumn,
+    resetToDefault: resetBatchColumns,
+  } = useColumnSettings('batch-jobs', BATCH_COLUMN_META);
+  const {
+    hiddenKeys: runHiddenKeys,
+    toggleColumn: toggleRunColumn,
+    resetToDefault: resetRunColumns,
+  } = useColumnSettings('job-runs', RUN_COLUMN_META);
 
   const [detailBatchId, setDetailBatchId] = useState<number | null>(null);
   const [rerunFor, setRerunFor] = useState<BatchJobListRow | null>(null);
@@ -71,13 +161,15 @@ function BatchRunsPage() {
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const batchesQuery = useQuery({
-    queryKey: ['batchJobs', jobType, batchStatus, state.dateFrom, state.dateTo, state.page, state.pageSize],
+    queryKey: ['batchJobs', jobType, batchStatus, state.dateFrom, state.dateTo, state.page, state.pageSize, sortField, sortOrder],
     queryFn: () =>
-      pageBatchJobs({
+      fetchBatchJobs({
         jobType: jobType || undefined,
         status: batchStatus || undefined,
         dateFrom: state.dateFrom,
         dateTo: state.dateTo,
+        sortField,
+        sortOrder,
         page: state.page,
         pageSize: state.pageSize,
       }),
@@ -86,13 +178,15 @@ function BatchRunsPage() {
   });
 
   const runsQuery = useQuery({
-    queryKey: ['jobRuns', runBatchId, runStatus, state.dateFrom, state.dateTo, state.page, state.pageSize],
+    queryKey: ['jobRuns', runBatchId, runStatus, state.dateFrom, state.dateTo, state.page, state.pageSize, sortField, sortOrder],
     queryFn: () =>
-      pageJobRuns({
+      fetchJobRuns({
         batchId: runBatchId,
         status: runStatus || undefined,
         dateFrom: state.dateFrom,
         dateTo: state.dateTo,
+        sortField,
+        sortOrder,
         page: state.page,
         pageSize: state.pageSize,
       }),
@@ -125,19 +219,32 @@ function BatchRunsPage() {
     setConditions({ extras: { batchId: trimmed || null } });
   };
 
+  /** 白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推，刷新后排序态完整恢复 */
+  const sortProps = (field: string) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (sortField === field ? (sortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
   const batchColumns: TableProps<BatchJobListRow>['columns'] = [
     {
       title: '批次 ID',
       dataIndex: 'id',
       key: 'id',
       width: 100,
-      render: (v: number | undefined) => <Typography.Text code>#{v}</Typography.Text>,
+      // 主标识列（§8.4）：可跳批次详情 → 渲染为链接
+      render: (v: number | undefined) => (
+        <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setDetailBatchId(v ?? null)}>
+          #{v}
+        </Button>
+      ),
     },
     {
       title: '任务类型',
       dataIndex: 'jobType',
       key: 'jobType',
       width: 200,
+      ...sortProps('jobType'),
       render: (v: string | undefined) => <Typography.Text code>{v ?? '—'}</Typography.Text>,
     },
     {
@@ -145,6 +252,8 @@ function BatchRunsPage() {
       dataIndex: 'status',
       key: 'status',
       width: 100,
+      align: 'center',
+      ...sortProps('status'),
       render: (v: string | undefined) => <StatusTag status={v ?? ''} />,
     },
     {
@@ -182,20 +291,30 @@ function BatchRunsPage() {
       render: (v: string | null | undefined) => formatDateTime(v),
     },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4）：偏好持久化 fmp4-cols.batch-jobs
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={BATCH_COLUMN_META}
+            hiddenKeys={batchHiddenKeys}
+            onToggle={toggleBatchColumn}
+            onResetToDefault={resetBatchColumns}
+          />
+        </span>
+      ),
       key: 'actions',
       width: 130,
+      // 操作列固定右侧（§8.4），配合 scroll.x；常规桌面宽度无横向滚动，主标识列不做 fixed:left
+      fixed: 'right',
       render: (_, row) => (
-        <Space size={0}>
-          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setDetailBatchId(row.id ?? null)}>
+        <RowActions>
+          <RowAction onClick={() => setDetailBatchId(row.id ?? null)}>
             详情
-          </Button>
+          </RowAction>
           {row.status === 'INTERRUPTED' || row.status === 'FAILED' ? (
-            <Button
-              type="link"
-              size="small"
-              style={{ paddingInline: 0 }}
-              danger
+            <RowAction
+              tone="edit"
               disabled={rerunMutation.isPending}
               onClick={() => {
                 setActionError(null);
@@ -203,9 +322,9 @@ function BatchRunsPage() {
               }}
             >
               重跑
-            </Button>
+            </RowAction>
           ) : null}
-        </Space>
+        </RowActions>
       ),
     },
   ];
@@ -223,7 +342,9 @@ function BatchRunsPage() {
       dataIndex: 'batchId',
       key: 'batchId',
       width: 100,
-      render: (v: number | undefined) => <Typography.Text code>#{v}</Typography.Text>,
+      ...sortProps('batchId'),
+      // 编码类一键复制（§8.4）：copyable 只复制数字 ID 本身
+      render: (v: number | undefined) => <Typography.Text copyable={{ text: v != null ? String(v) : '' }}>#{v}</Typography.Text>,
     },
     {
       title: 'worker',
@@ -238,6 +359,8 @@ function BatchRunsPage() {
       dataIndex: 'status',
       key: 'status',
       width: 100,
+      align: 'center',
+      ...sortProps('status'),
       render: (v: string | undefined) => <StatusTag status={v ?? ''} />,
     },
     {
@@ -255,7 +378,18 @@ function BatchRunsPage() {
       render: (v: string | null | undefined) => formatDateTime(v),
     },
     {
-      title: '错误信息',
+      // 运行日志表无操作列：列设置齿轮置于末列表头内居右（§8.4 骨架变体），偏好持久化 fmp4-cols.job-runs
+      title: (
+        <span className="fmp4-col-head-actions">
+          错误信息
+          <TableColumnSettings
+            options={RUN_COLUMN_META}
+            hiddenKeys={runHiddenKeys}
+            onToggle={toggleRunColumn}
+            onResetToDefault={resetRunColumns}
+          />
+        </span>
+      ),
       dataIndex: 'errorMessage',
       key: 'errorMessage',
       ellipsis: true,
@@ -267,12 +401,35 @@ function BatchRunsPage() {
   const activeListError = activeTab === 'batches' ? batchesQuery.error : runsQuery.error;
   const activeListApiError = activeListError ? toApiError(activeListError) : null;
 
+  /**
+   * 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→传 null 清两参；
+   * 页码归 1 由 setSort 内建（§8.7）。工厂形式按表注入白名单（两 Tab 白名单不同）。
+   */
+  const makeSortChangeHandler = <T extends object>(whitelist: ReadonlySet<string>): TableProps<T>['onChange'] =>
+    (pagination, filters, sorter) => {
+      void pagination;
+      void filters;
+      const active = Array.isArray(sorter) ? sorter[0] : sorter;
+      const field =
+        typeof active?.field === 'string' && whitelist.has(active.field) ? active.field : undefined;
+      const order = active?.order === 'ascend' ? 'asc' : active?.order === 'descend' ? 'desc' : null;
+      setSort(field ?? '', field && order ? order : null);
+    };
+
+  // 空态两态判定（§8.6）：批次 Tab 看 jobType/status，运行日志 Tab 看 batchId/runStatus（page/pageSize/sortField 不算）
+  const batchesHasFilter = Boolean(jobType || batchStatus);
+  const runsHasFilter = Boolean(runBatchIdRaw || runStatus);
+
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const batchTableColumns = batchColumns.filter((c) => !batchHiddenKeys.has(String(c.key)));
+  const runTableColumns = runColumns.filter((c) => !runHiddenKeys.has(String(c.key)));
+
   return (
-    <Card>
+    <PageShell
+      title="运行日志与批次"
+      description="批次列表与运行日志；批次详情查看逐条结果，失败批次可重跑（已成功明细按 item_key 幂等跳过）。"
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        运行日志与批次
-      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -297,7 +454,7 @@ function BatchRunsPage() {
       )}
       {/* 重跑后轮询批次状态至终态，完成后失效批次列表与运行日志缓存 */}
       {polledBatchId ? (
-        <div style={{ marginBottom: 16 }}>
+        <Panel>
           <BatchStatusPoller
             batchId={polledBatchId}
             fetchStatus={fetchBatchStatus}
@@ -314,7 +471,7 @@ function BatchRunsPage() {
               }
             }}
           />
-        </div>
+        </Panel>
       ) : null}
       <Tabs
         activeKey={activeTab}
@@ -332,6 +489,7 @@ function BatchRunsPage() {
                   onSearch={() => queryClient.invalidateQueries({ queryKey: ['batchJobs'] })}
                   onReset={() => {
                     setActionError(null);
+                    // 重置口径（§8.3 D-R1）：useUrlQueryState.reset = 清空条件 + 期间恢复默认当月 + 页码归 1 + 自动查询
                     reset();
                   }}
                   loading={batchesQuery.isFetching}
@@ -357,21 +515,34 @@ function BatchRunsPage() {
                     onChange={(value) => setConditions({ extras: { status: value ?? null } })}
                   />
                 </ListToolbar>
-                <Table<BatchJobListRow>
-                  size="small"
-                  rowKey={(row) => String(row.id)}
-                  columns={batchColumns}
-                  dataSource={batchesQuery.data?.list ?? []}
-                  loading={batchesQuery.isFetching}
-                  pagination={false}
-                  locale={{ emptyText: '暂无批次' }}
-                />
-                <ServerPagination
-                  page={state.page}
-                  pageSize={state.pageSize}
-                  total={batchesQuery.data?.total ?? 0}
-                  onChange={(page, pageSize) => setPagination({ page, pageSize })}
-                />
+                <Panel>
+                  <Table<BatchJobListRow>
+                    size="small"
+                    rowKey={(row) => String(row.id)}
+                    columns={batchTableColumns}
+                    dataSource={batchesQuery.data?.list ?? []}
+                    loading={batchesQuery.isFetching}
+                    pagination={false}
+                    scroll={
+                      // 页级 Tabs 布局不接入 fill（flex 链被打断），scroll.y 触发固定表头、表体在 240px 内滚动
+                      { x: 1300, y: 240 }
+                    }
+                    onChange={makeSortChangeHandler<BatchJobListRow>(activeSortFields)}
+                    locale={{
+                      emptyText: batchesHasFilter ? (
+                        <ListEmptyState type="no-result" onReset={reset} />
+                      ) : (
+                        <ListEmptyState type="no-data" />
+                      ),
+                    }}
+                  />
+                  <ServerPagination
+                    page={state.page}
+                    pageSize={state.pageSize}
+                    total={batchesQuery.data?.total ?? 0}
+                    onChange={(page, pageSize) => setPagination({ page, pageSize })}
+                  />
+                </Panel>
               </>
             ),
           },
@@ -385,6 +556,7 @@ function BatchRunsPage() {
                   onReset={() => {
                     setActionError(null);
                     setBatchIdDraft('');
+                    // 重置口径（§8.3 D-R1）：同上，清空条件 + 恢复默认期间 + 页码归 1 + 自动查询
                     reset();
                   }}
                   loading={runsQuery.isFetching}
@@ -411,21 +583,34 @@ function BatchRunsPage() {
                     onChange={(value) => setConditions({ extras: { runStatus: value ?? null } })}
                   />
                 </ListToolbar>
-                <Table<JobRunRow>
-                  size="small"
-                  rowKey={(row) => String(row.id)}
-                  columns={runColumns}
-                  dataSource={runsQuery.data?.list ?? []}
-                  loading={runsQuery.isFetching}
-                  pagination={false}
-                  locale={{ emptyText: '暂无运行记录' }}
-                />
-                <ServerPagination
-                  page={state.page}
-                  pageSize={state.pageSize}
-                  total={runsQuery.data?.total ?? 0}
-                  onChange={(page, pageSize) => setPagination({ page, pageSize })}
-                />
+                <Panel>
+                  <Table<JobRunRow>
+                    size="small"
+                    rowKey={(row) => String(row.id)}
+                    columns={runTableColumns}
+                    dataSource={runsQuery.data?.list ?? []}
+                    loading={runsQuery.isFetching}
+                    pagination={false}
+                    scroll={
+                      // 同批次表：不接入 fill，scroll.y 触发固定表头、表体在 240px 内滚动
+                      { x: 1050, y: 240 }
+                    }
+                    onChange={makeSortChangeHandler<JobRunRow>(activeSortFields)}
+                    locale={{
+                      emptyText: runsHasFilter ? (
+                        <ListEmptyState type="no-result" onReset={reset} />
+                      ) : (
+                        <ListEmptyState type="no-data" />
+                      ),
+                    }}
+                  />
+                  <ServerPagination
+                    page={state.page}
+                    pageSize={state.pageSize}
+                    total={runsQuery.data?.total ?? 0}
+                    onChange={(page, pageSize) => setPagination({ page, pageSize })}
+                  />
+                </Panel>
               </>
             ),
           },
@@ -476,7 +661,7 @@ function BatchRunsPage() {
           setRerunFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

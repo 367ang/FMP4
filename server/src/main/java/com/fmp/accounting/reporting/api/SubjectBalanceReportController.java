@@ -39,14 +39,15 @@ public class SubjectBalanceReportController {
             description = "行 = 科目 × 期间 × 币种；一/二级行 = 末级后代科目之和；期初 = 期间开始前净额累计、"
                     + "期末 = 期初 + 本期净额（净额>0 借、<0 贷、=0 平，余额以方向 + 绝对金额展示）；"
                     + "日/月同一科目日发生来源；按币种分行、一期不折算。"
-                    + "日维度范围 ≤31 天、月维度 ≤12 个连续月，缺省默认当月/当月整月；越界或颠倒返回 400。")
+                    + "期间必填（from/to 缺失 400 REPORT_QUERY_PERIOD_REQUIRED）、日维度范围 ≤31 天、"
+                    + "月维度 ≤12 个连续月；越界或颠倒返回 400。")
     @GetMapping("/subject-balances")
     public PageResponse<SubjectBalanceRow> subjectBalances(
             @Parameter(description = "维度：DAY 日 / MONTH 月，缺省 MONTH", example = "MONTH")
             @RequestParam(required = false) String dimension,
-            @Parameter(description = "期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月", example = "2026-01")
+            @Parameter(description = "期间起点：日 yyyy-MM-dd、月 yyyy-MM（必填）", required = true, example = "2026-01")
             @RequestParam(required = false) String from,
-            @Parameter(description = "期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月", example = "2026-01")
+            @Parameter(description = "期间终点：日 yyyy-MM-dd、月 yyyy-MM（必填）", required = true, example = "2026-01")
             @RequestParam(required = false) String to,
             @Parameter(description = "报表科目级别 1/2/3，缺省 3", example = "3")
             @RequestParam(required = false) Integer level,
@@ -68,9 +69,9 @@ public class SubjectBalanceReportController {
     public ResponseEntity<StreamingResponseBody> exportSubjectBalances(
             @Parameter(description = "维度：DAY 日 / MONTH 月，缺省 MONTH", example = "MONTH")
             @RequestParam(required = false) String dimension,
-            @Parameter(description = "期间起点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月", example = "2026-01")
+            @Parameter(description = "期间起点：日 yyyy-MM-dd、月 yyyy-MM（必填）", required = true, example = "2026-01")
             @RequestParam(required = false) String from,
-            @Parameter(description = "期间终点：日 yyyy-MM-dd、月 yyyy-MM，缺省当月/当月整月", example = "2026-01")
+            @Parameter(description = "期间终点：日 yyyy-MM-dd、月 yyyy-MM（必填）", required = true, example = "2026-01")
             @RequestParam(required = false) String to,
             @Parameter(description = "报表科目级别 1/2/3，缺省 3", example = "3")
             @RequestParam(required = false) Integer level,

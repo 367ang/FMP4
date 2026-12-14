@@ -1,35 +1,46 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Typography, message } from 'antd';
+import { Button, Form, Input, Modal, Select, Space, Switch, Table, Typography, message } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
-import { ApiError, toApiError } from '@/api/client';
+import { ApiError, httpClient, toApiError } from '@/api/client';
 import { pageAccountingEvents, type AccountingEventRow } from '@/api/accountingBatches';
 import {
   createScheduledJob,
   fetchBatchStatus,
-  pageScheduledJobs,
   runScheduledJobNow,
   setScheduledJobEnabled,
   updateScheduledJob,
+  type ScheduledJobPage,
   type ScheduledJob,
 } from '@/api/jobs';
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
-import DayRangePicker from '@/components/server-list/DayRangePicker';
-import ListToolbar from '@/components/server-list/ListToolbar';
-import ServerPagination from '@/components/server-list/ServerPagination';
-import { useUrlQueryState } from '@/components/server-list/useUrlQueryState';
+import {
+  DayRangePicker,
+  ListEmptyState,
+  ListToolbar,
+  ServerPagination,
+  TableColumnSettings,
+  useColumnSettings,
+  useUrlQueryState,
+} from '@/components/server-list';
 import { JOB_TYPE_OPTIONS, formatDateTime, validateCronFormat, validateParamsJson } from '../jobCenterUtils';
 
 /**
- * 计划任务页（P5-10，BR-A5）：列表（编码/任务类型/Cron/启停/参数摘要/下次·最近运行/更新时间）
- * + 日期范围筛选（默认当月、条件进 URL search params、服务端分页）；新建/编辑（Cron 校验提示、
- * 任务类型下拉、参数 JSON 文本）；启停开关走 CAS（409 提示刷新）；「立即执行」二次确认展示影响
- * 范围后 run-now，返回 batchId 轮询至终态并失效列表与运行日志缓存（后端未做 requestId 幂等，
- * 提交期间禁用按钮防重）。
+ * 计划任务页（P5-10，BR-A5；B3b-2 B 端列表模式接线）：列表（编码/任务类型/Cron/启停/参数摘要/
+ * 下次·最近运行/更新时间）+ 日期范围筛选（默认当月、条件与排序进 URL search params、服务端分页）；
+ * 主操作「新建计划任务」置于页头右侧（§8.3 全页唯一）；新建/编辑（Cron 校验提示、任务类型下拉、
+ * 参数 JSON 文本）；启停开关走 CAS（409 提示刷新）；「立即执行」二次确认展示影响范围后 run-now，
+ * 返回 batchId 轮询至终态并失效列表与运行日志缓存（后端未做 requestId 幂等，提交期间禁用按钮防重）。
+ * 排序三态走 ADR-0010 白名单（jobCode/jobType/enabled/updatedAt，默认 id 倒序）；列设置齿轮嵌
+ * 操作列表头（fmp4-cols.scheduled-jobs）；空态两态（无数据引导新建）；固定可视区（fill +
+ * scroll.y 仅触发固定表头）。
  *
  * 账务日生成结构化表单（P5-11 / ADR-0009）：jobType 为 ACCOUNTING_GENERATION 时改用结构化
  * 字段——会计事件（下拉，仅已冻结）+ 日期窗口（TODAY/YESTERDAY）——提交时生成 params JSON
@@ -38,6 +49,43 @@ import { JOB_TYPE_OPTIONS, formatDateTime, validateCronFormat, validateParamsJso
 
 /** 账务生成任务类型（结构化表单开关） */
 const ACCOUNTING_JOB_TYPE = 'ACCOUNTING_GENERATION';
+
+/** 排序白名单（契约 GET /api/v1/scheduled-jobs，ADR-0010）：页面仅发送白名单键 */
+const SCHEDULED_SORT_FIELDS = new Set<string>(['jobCode', 'jobType', 'enabled', 'updatedAt']);
+
+/** 排序字段（契约白名单子集） */
+type ScheduledJobSortField = 'jobCode' | 'jobType' | 'enabled' | 'updatedAt';
+
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 列设置元数据（《规范》§8.4）：主标识列（任务编码）与操作列不可隐藏；pageKey = scheduled-jobs */
+const SCHEDULED_JOB_COLUMN_META = [
+  { key: 'jobCode', title: '任务编码', alwaysVisible: true },
+  { key: 'jobType', title: '任务类型' },
+  { key: 'cron', title: 'Cron' },
+  { key: 'enabled', title: '启停' },
+  { key: 'params', title: '参数摘要' },
+  { key: 'nextRunAt', title: '下次运行' },
+  { key: 'lastRunAt', title: '最近运行' },
+  { key: 'updatedAt', title: '更新时间' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
+/**
+ * 计划任务列表（GET /api/v1/scheduled-jobs）：api/jobs 的 pageScheduledJobs 包装未扩展排序参数
+ * （api 层只读边界），页面改经 httpClient 直连携带 sortField/sortOrder；类型仍取自契约生成。
+ */
+function fetchScheduledJobs(params: {
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+  sortField?: string;
+  sortOrder?: 'asc' | 'desc';
+}): Promise<ScheduledJobPage> {
+  return httpClient.get<ScheduledJobPage>('/api/v1/scheduled-jobs', { query: params });
+}
 /** 日期窗口候选（ADR-0009：仅 TODAY/YESTERDAY 两个窗口，其余不做） */
 const DATE_WINDOW_OPTIONS = [
   { value: 'TODAY', label: '当天（TODAY）' },
@@ -55,7 +103,13 @@ interface ScheduledJobFormValues {
 }
 
 function ScheduledJobsPage() {
-  const { state, setConditions, setPagination, reset } = useUrlQueryState({ extraKeys: [] });
+  const { state, setConditions, setPagination, setSort, reset } = useUrlQueryState({ extraKeys: [] });
+  // 排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const sortField =
+    state.sortField && SCHEDULED_SORT_FIELDS.has(state.sortField) ? (state.sortField as ScheduledJobSortField) : undefined;
+  const sortOrder = sortField ? state.sortOrder ?? 'asc' : undefined;
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.scheduled-jobs，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings('scheduled-jobs', SCHEDULED_JOB_COLUMN_META);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ScheduledJob | null>(null);
   const [runNowFor, setRunNowFor] = useState<ScheduledJob | null>(null);
@@ -93,9 +147,16 @@ function ScheduledJobsPage() {
     .map((event) => ({ value: event.id as number, label: `${event.code ?? ''} ${event.name ?? ''}`.trim() }));
 
   const listQuery = useQuery({
-    queryKey: ['scheduledJobs', state.dateFrom, state.dateTo, state.page, state.pageSize],
+    queryKey: ['scheduledJobs', state.dateFrom, state.dateTo, state.page, state.pageSize, sortField, sortOrder],
     queryFn: () =>
-      pageScheduledJobs({ dateFrom: state.dateFrom, dateTo: state.dateTo, page: state.page, pageSize: state.pageSize }),
+      fetchScheduledJobs({
+        dateFrom: state.dateFrom,
+        dateTo: state.dateTo,
+        sortField,
+        sortOrder,
+        page: state.page,
+        pageSize: state.pageSize,
+      }),
     placeholderData: keepPreviousData,
   });
 
@@ -200,9 +261,38 @@ function ScheduledJobsPage() {
     else createMutation.mutate(next);
   };
 
+  /** 白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推，刷新后排序态完整恢复 */
+  const sortProps = (field: ScheduledJobSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (sortField === field ? (sortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleTableChange: TableProps<ScheduledJob>['onChange'] = (pagination, filters, sorter) => {
+    void pagination;
+    void filters;
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→传 null 清两参；
+    // 页码归 1 由 useUrlQueryState.setSort 内建（§8.7）
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && SCHEDULED_SORT_FIELDS.has(active.field)
+        ? (active.field as ScheduledJobSortField)
+        : undefined;
+    const order = active?.order === 'ascend' ? 'asc' : active?.order === 'descend' ? 'desc' : null;
+    setSort(field ?? '', field && order ? order : null);
+  };
+
   const columns: TableProps<ScheduledJob>['columns'] = [
-    { title: '任务编码', dataIndex: 'jobCode', key: 'jobCode', width: 200 },
-    { title: '任务类型', dataIndex: 'jobType', key: 'jobType', width: 200 },
+    {
+      title: '任务编码',
+      dataIndex: 'jobCode',
+      key: 'jobCode',
+      width: 200,
+      ...sortProps('jobCode'),
+      // 主标识列（§8.4）：编码类一键复制（§8.4）
+      render: (v: string | undefined) => <Typography.Text copyable>{v ?? '—'}</Typography.Text>,
+    },
+    { title: '任务类型', dataIndex: 'jobType', key: 'jobType', width: 200, ...sortProps('jobType') },
     {
       title: 'Cron',
       dataIndex: 'cron',
@@ -215,6 +305,8 @@ function ScheduledJobsPage() {
       dataIndex: 'enabled',
       key: 'enabled',
       width: 90,
+      align: 'center',
+      ...sortProps('enabled'),
       render: (v: boolean | undefined, row) => (
         <Space size={6}>
           <Switch
@@ -236,8 +328,15 @@ function ScheduledJobsPage() {
       title: '参数摘要',
       dataIndex: 'params',
       key: 'params',
-      ellipsis: true,
-      render: (v: string | null | undefined) => v || '—',
+      // 长文本单行截断 + 悬浮 Tooltip（§8.4）
+      render: (v: string | null | undefined) =>
+        v ? (
+          <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {v}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
     },
     {
       title: '下次运行',
@@ -258,22 +357,33 @@ function ScheduledJobsPage() {
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       width: 140,
+      ...sortProps('updatedAt'),
       render: (v: string | null | undefined) => formatDateTime(v),
     },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4）：偏好持久化 fmp4-cols.scheduled-jobs
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={SCHEDULED_JOB_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
       width: 150,
+      // 操作列固定右侧（§8.4），配合 scroll.x；常规桌面宽度无横向滚动，主标识列不做 fixed:left
+      fixed: 'right',
       render: (_, row) => (
-        <Space size={0}>
-          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => openEdit(row)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => openEdit(row)}>
             编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            style={{ paddingInline: 0 }}
-            danger
+          </RowAction>
+          <RowAction
+            tone="edit"
             disabled={runNowMutation.isPending}
             onClick={() => {
               setActionError(null);
@@ -281,21 +391,37 @@ function ScheduledJobsPage() {
             }}
           >
             立即执行
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
+
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
 
   /** 当前 Tab 的列表查询错误（工单 09b：归一化一次取变量，不重复调用） */
   const listError = listQuery.error ? toApiError(listQuery.error) : null;
 
   return (
-    <Card>
+    <PageShell
+      title="计划任务"
+      description="Cron 配置、启停与立即执行；立即执行返回批次号后轮询状态，终态自动刷新列表与运行日志。"
+      fill
+      extra={
+        // 主操作（§8.3）：新建/导入类主按钮全页唯一，置于页头右侧
+        <Button
+          type="primary"
+          onClick={() => {
+            setActionError(null);
+            openCreate();
+          }}
+        >
+          新建计划任务
+        </Button>
+      }
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        计划任务
-      </Typography.Title>
       {actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -310,7 +436,7 @@ function ScheduledJobsPage() {
       )}
       {/* 立即执行返回 batchId 后轮询批次状态（§4.2 第 5 条），终态后失效列表与运行日志缓存 */}
       {polledBatchId ? (
-        <div style={{ marginBottom: 16 }}>
+        <Panel>
           <BatchStatusPoller
             batchId={polledBatchId}
             fetchStatus={fetchBatchStatus}
@@ -329,7 +455,7 @@ function ScheduledJobsPage() {
               }
             }}
           />
-        </div>
+        </Panel>
       ) : null}
       {/* 列表查询错误统一走 ErrorAlert（统一错误体含 traceId） */}
       {listError && (
@@ -345,6 +471,7 @@ function ScheduledJobsPage() {
         onSearch={() => queryClient.invalidateQueries({ queryKey: ['scheduledJobs'] })}
         onReset={() => {
           setActionError(null);
+          // 重置口径（§8.3 D-R1）：useUrlQueryState.reset = 清空条件 + 期间恢复默认当月 + 页码归 1 + 自动查询
           reset();
         }}
         loading={listQuery.isFetching}
@@ -353,32 +480,33 @@ function ScheduledJobsPage() {
           value={[state.dateFrom, state.dateTo]}
           onChange={([from, to]) => setConditions({ dateFrom: from, dateTo: to })}
         />
-        <Button
-          type="primary"
-          ghost
-          onClick={() => {
-            setActionError(null);
-            openCreate();
-          }}
-        >
-          新建计划任务
-        </Button>
       </ListToolbar>
-      <Table<ScheduledJob>
-        size="small"
-        rowKey={(row) => String(row.id)}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: '暂无计划任务' }}
-      />
-      <ServerPagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(page, pageSize) => setPagination({ page, pageSize })}
-      />
+      <Panel>
+        <Table<ScheduledJob>
+          size="small"
+          rowKey={(row) => String(row.id)}
+          columns={tableColumns}
+          dataSource={listQuery.data?.list ?? []}
+          loading={listQuery.isFetching}
+          pagination={false}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1250, y: 240 }
+          }
+          onChange={handleTableChange}
+          locale={{
+            // 空态两态（§8.6）：无业务筛选条件（仅期间维度）→ 无条件空即 no-data，引导新建
+            emptyText: <ListEmptyState type="no-data" actionLabel="新建计划任务" onAction={openCreate} />,
+          }}
+        />
+        <ServerPagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(page, pageSize) => setPagination({ page, pageSize })}
+        />
+      </Panel>
 
       <Modal
         title={editing ? '编辑计划任务' : '新建计划任务'}
@@ -549,7 +677,7 @@ function ScheduledJobsPage() {
           setRunNowFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

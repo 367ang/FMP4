@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { SessionContext } from '@/app/session/session-context';
@@ -207,6 +207,8 @@ describe('ReconciliationPage 业财对账页', () => {
 
         await screen.findByPlaceholderText('精确匹配');
         await user.type(screen.getByLabelText('业务单号'), 'PAY20261101001');
+        // 筛选折叠（§8.3）：批次 ID/币种为低频条件，先展开筛选再填写
+        await user.click(screen.getByRole('button', { name: '展开筛选' }));
         await user.type(screen.getByLabelText('批次 ID'), '1001');
         // 状态下拉（工具栏第 2 个 Select）：选择「未生成」
         await user.click(document.querySelectorAll('.ant-select-selector')[1] as HTMLElement);
@@ -332,7 +334,7 @@ describe('ReconciliationPage 业财对账页', () => {
         renderPage();
 
         expect(await screen.findByText('REPORT_RESULT_TOO_LARGE', {}, { timeout: 10000 })).toBeInTheDocument();
-        expect(screen.getByText(/trace-12/)).toBeInTheDocument();
+        expect(screen.getByText('trace-12')).toBeInTheDocument();
     }, 60000);
 
     it('工单13：业务值/差额列渲染与同期红冲对 Tag（中性灰）', async () => {
@@ -443,4 +445,122 @@ describe('ReconciliationPage 业财对账页', () => {
             expect(exportUrl).toContain('dateTo=2099-01-31');
         });
     }, 60000);
+});
+
+describe('ReconciliationPage B 端列表模式（B3b-2）', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('红线（B4 遗留）：已回滚标识走 StatusTag 字典（ROLLED_BACK 中性灰），不再页内直写 Tag', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                return jsonResponse(pageBody([anchorRow({ rolledBack: true })]));
+            }),
+        );
+
+        renderPage();
+
+        const rolledTag = await screen.findByText('已回滚');
+        expect(rolledTag.className).toContain('fmp4-badge--muted');
+        expect(rolledTag.className).not.toContain('ant-tag');
+        // 页面无「已回滚」ant Tag 直写残留
+        expect(document.querySelectorAll('.ant-tag').length).toBeGreaterThan(0); // 差异类型/财务自录 Tag 仍在
+    });
+
+    it('筛选折叠（§8.3）：批次 ID/币种收进「展开筛选」，展开后随查询提交', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                return jsonResponse(pageBody([]));
+            }),
+        );
+        const user = userEvent.setup();
+
+        renderPage('/reports/reconciliation?eventId=101');
+        await screen.findByPlaceholderText('精确匹配');
+
+        // 默认折叠：批次 ID/币种不渲染
+        expect(screen.queryByLabelText('批次 ID')).toBeNull();
+        expect(screen.queryByLabelText('币种')).toBeNull();
+        await user.click(screen.getByRole('button', { name: '展开筛选' }));
+        expect(screen.getByLabelText('批次 ID')).toBeInTheDocument();
+        expect(screen.getByLabelText('币种')).toBeInTheDocument();
+
+        await user.type(screen.getByLabelText('批次 ID'), '1001');
+        await user.type(screen.getByLabelText('币种'), 'CNY');
+        await user.click(screen.getByRole('button', { name: '查 询' }));
+
+        await vi.waitFor(() => {
+            const search = screen.getByTestId('location-search').textContent ?? '';
+            expect(search).toContain('batchId=1001');
+            expect(search).toContain('currency=CNY');
+        });
+    });
+
+    it('列设置：隐藏冲销状态列并持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                return jsonResponse(pageBody([anchorRow()]));
+            }),
+        );
+
+        renderPage();
+        await screen.findAllByText('PAY20261101001', {}, { timeout: 10000 });
+
+        fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+        expect(screen.getByRole('checkbox', { name: '业务单号' })).toBeDisabled();
+        expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+
+        fireEvent.click(screen.getByRole('checkbox', { name: '冲销状态' }));
+        await vi.waitFor(() => {
+            expect(screen.queryAllByRole('columnheader', { name: '冲销状态' })).toHaveLength(0);
+        });
+        expect(window.localStorage.getItem('fmp4-cols.reconciliation')).toContain('reversalStatus');
+    });
+
+    it('空态两态之 no-result：有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                return jsonResponse(pageBody([]));
+            }),
+        );
+
+        renderPage('/reports/reconciliation?eventId=101&bizNo=ZZZ');
+        expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+        await vi.waitFor(() => {
+            const search = screen.getByTestId('location-search').textContent ?? '';
+            expect(search).not.toContain('bizNo=ZZZ');
+        });
+        // 重置清空全部可清条件（含作为查询前提的 eventId）→ 回到「请先选择会计事件」引导态
+        expect(await screen.findByText('请先选择会计事件')).toBeInTheDocument();
+    });
+
+    it('空态两态之 no-data：无条件空展示「暂无数据」（只读报表无引导动作）', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+                const url = String(input);
+                if (url.includes('/api/v1/accounting-events?')) return jsonResponse(eventOptions);
+                return jsonResponse(pageBody([]));
+            }),
+        );
+
+        renderPage('/reports/reconciliation?eventId=101');
+        expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '清空筛选条件' })).toBeNull();
+    });
 });

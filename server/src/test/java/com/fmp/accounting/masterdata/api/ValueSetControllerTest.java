@@ -1,5 +1,6 @@
 package com.fmp.accounting.masterdata.api;
 
+import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.masterdata.service.ValueSetService;
 import com.fmp.accounting.shared.api.BizException;
 import com.fmp.accounting.shared.api.PageResponse;
@@ -13,13 +14,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,7 +51,7 @@ class ValueSetControllerTest {
     void 分页响应包裹totalPagePageSizeList() throws Exception {
         var item = new ValueSetResponse(1L, "PAY_DIRECTION", "收付方向", null, "FREE",
                 null, null, 0, OffsetDateTime.now(), OffsetDateTime.now());
-        when(valueSetService.page(isNull(), any()))
+        when(valueSetService.page(isNull(), isNull(), isNull(), any()))
                 .thenReturn(new PageResponse<>(57, 1, 20, List.of(item)));
 
         mockMvc.perform(get("/api/v1/value-sets"))
@@ -57,6 +61,66 @@ class ValueSetControllerTest {
                 .andExpect(jsonPath("$.pageSize").value(20))
                 .andExpect(jsonPath("$.list[0].code").value("PAY_DIRECTION"))
                 .andExpect(jsonPath("$.list[0].version").value(0));
+    }
+
+    // ===== 列表排序契约（ADR-0010）=====
+
+    @Test
+    void 排序参数命中白名单透传service_仅sortField默认升序() throws Exception {
+        when(valueSetService.page(any(), any(), any(), any()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/value-sets")
+                        .param("sortField", "name").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(valueSetService).page(isNull(), eq("name"), eq("desc"), any());
+
+        mockMvc.perform(get("/api/v1/value-sets").param("sortField", "code"))
+                .andExpect(status().isOk());
+        verify(valueSetService).page(isNull(), eq("code"), eq("asc"), any());
+    }
+
+    @Test
+    void 非法sortField返回400统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/value-sets").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MD_SORT_FIELD_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 仅sortOrder缺失sortField返回400() throws Exception {
+        mockMvc.perform(get("/api/v1/value-sets").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MD_SORT_FIELD_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 非法sortOrder返回400统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/value-sets")
+                        .param("sortField", "code").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MD_SORT_ORDER_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 排序白名单与OpenAPI枚举一致() throws Exception {
+        // 契约兜底：@Schema(allowableValues) 枚举与运行时白名单（ListSortSupport）一致
+        var method = ValueSetController.class.getMethod("page",
+                String.class, String.class, String.class, PageRequest.class);
+        var allowableValues = new ArrayList<List<String>>();
+        for (var p : method.getParameters()) {
+            var param = p.getAnnotation(io.swagger.v3.oas.annotations.Parameter.class);
+            if (param != null && param.schema() != null
+                    && param.schema().allowableValues() != null && param.schema().allowableValues().length > 0) {
+                allowableValues.add(List.of(param.schema().allowableValues()));
+            }
+        }
+        assertThat(allowableValues).contains(
+                ValueSetController.VALUE_SET_SORT_FIELDS,
+                List.of("asc", "desc"));
     }
 
     @Test

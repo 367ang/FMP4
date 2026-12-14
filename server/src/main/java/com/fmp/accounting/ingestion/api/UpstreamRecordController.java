@@ -1,6 +1,7 @@
 package com.fmp.accounting.ingestion.api;
 
 import com.fmp.accounting.ingestion.service.IngestionQueryService;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.ingestion.service.TargetCorrectionService;
 import com.fmp.accounting.ingestion.service.TargetSyncService;
 import com.fmp.accounting.ingestion.service.UpstreamRecordService;
@@ -9,6 +10,7 @@ import com.fmp.accounting.shared.api.PageRequest;
 import com.fmp.accounting.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -60,6 +62,9 @@ import java.util.Map;
 @RequestMapping("/api/v1/ingestion")
 @Validated
 public class UpstreamRecordController {
+
+    /** 接收批次列表可排序字段白名单（{@code GET /api/v1/ingestion/batches}） */
+    static final List<String> INGEST_BATCH_SORT_FIELDS = List.of("interfaceCode", "status", "receivedAt");
 
     private final UpstreamRecordService upstreamRecordService;
     private final TargetSyncService targetSyncService;
@@ -133,7 +138,9 @@ public class UpstreamRecordController {
     @Operation(summary = "分页查询接收批次",
             description = "批次概要列表（ingest_request）：interfaceCode/status（VALIDATED/REJECTED/SYNCED/SYNC_FAILED）"
                     + "可选过滤、receivedFrom/receivedTo 为接收日期范围（yyyy-MM-dd，含两端）；"
-                    + "按接收时间倒序分页。行级状态、结构化 errorDetails 与 traceId 经单批次详情查询。")
+                    + "排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认接收时间倒序。"
+                    + "行级状态、结构化 errorDetails 与 traceId 经单批次详情查询。")
     @GetMapping("/batches")
     public PageResponse<IngestBatchSummaryResponse> listBatches(
             @Parameter(description = "接口编码过滤", example = "PAY_ORDER")
@@ -148,8 +155,18 @@ public class UpstreamRecordController {
             @Parameter(description = "接收日期止（含）", example = "2026-11-30")
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             @RequestParam(required = false) LocalDate receivedTo,
+            @Parameter(description = "排序字段（enum 白名单，非法 400）：interfaceCode/status/receivedAt；"
+                    + "只传 sortField 默认升序，全空 = 默认接收时间倒序",
+                    schema = @Schema(allowableValues = {"interfaceCode", "status", "receivedAt"}))
+            @RequestParam(required = false) String sortField,
+            @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(required = false) String sortOrder,
             @ParameterObject @Valid PageRequest pageRequest) {
-        return ingestionQueryService.listBatches(interfaceCode, status, receivedFrom, receivedTo, pageRequest);
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, INGEST_BATCH_SORT_FIELDS,
+                "ING_SORT_FIELD_INVALID", "ING_SORT_ORDER_INVALID");
+        return ingestionQueryService.listBatches(interfaceCode, status, receivedFrom, receivedTo,
+                sort.sortField(), sort.sortOrder(), pageRequest);
     }
 
     /**

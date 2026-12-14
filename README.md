@@ -29,6 +29,15 @@ cp deploy/docker/env.example deploy/docker/.env    # 首次：填写数据库与
 docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env up -d
 ```
 
+macOS 可选：把前后端注册为登录常驻服务（launchd LaunchAgent，登录自启、崩溃自动拉起，不随终端/会话退出）——
+后端 :8080（`com.fmp4.backend`）、前端 dev server :5174（`com.fmp4.web`，`/api` 代理到后端）：
+
+```bash
+scripts/dev-server.sh server install [server-dir]   # 默认 <当前仓库>/server；日志 ~/Library/Logs/fmp4-backend.log
+scripts/dev-server.sh web install [web-dir]         # 默认 <当前仓库>/web；日志 ~/Library/Logs/fmp4-web.log
+scripts/dev-server.sh server|web status | start | stop | restart | logs | uninstall
+```
+
 验证命令：`cd server && mvn verify`；`cd web && pnpm lint && pnpm typecheck && pnpm test`（其余脚本见 `web/package.json`）。
 
 ## 依赖安全审计

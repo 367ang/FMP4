@@ -366,6 +366,54 @@ class InterfaceDefServiceIT {
                 .isEqualTo("ING_INTERFACE_CODE_DUPLICATED");
     }
 
+    // ===== 列表排序契约（ADR-0010，真实 PG 排序结果断言）=====
+
+    @Test
+    void 列表排序白名单升降序与默认序() {
+        String prefix = "ITS_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        String codeA = prefix + "_A";
+        String codeB = prefix + "_B";
+        String codeC = prefix + "_C";
+        // 编码序与名称序刻意错开：编码升序 A,B,C；名称（CC,BB,AA）对应 A,B,C
+        interfaceDefService.create(new InterfaceDefCreateRequest(codeA, "CC", null, requestId()));
+        interfaceDefService.create(new InterfaceDefCreateRequest(codeB, "BB", null, requestId()));
+        interfaceDefService.create(new InterfaceDefCreateRequest(codeC, "AA", null, requestId()));
+
+        var pageRequest = new com.fmp.accounting.shared.api.PageRequest();
+        pageRequest.setPage(1);
+        pageRequest.setPageSize(50);
+
+        // 全空 = 默认编码序（与未引入排序参数前一致）
+        assertThat(interfaceDefService.page(prefix, null, null, null, pageRequest).list())
+                .extracting(InterfaceDefResponse::code).containsExactly(codeA, codeB, codeC);
+
+        // 编码升降序
+        assertThat(interfaceDefService.page(prefix, null, "code", "asc", pageRequest).list())
+                .extracting(InterfaceDefResponse::code).containsExactly(codeA, codeB, codeC);
+        assertThat(interfaceDefService.page(prefix, null, "code", "desc", pageRequest).list())
+                .extracting(InterfaceDefResponse::code).containsExactly(codeC, codeB, codeA);
+
+        // 名称升降序（与编码序错开，证明排序确实生效）
+        assertThat(interfaceDefService.page(prefix, null, "name", "asc", pageRequest).list())
+                .extracting(InterfaceDefResponse::code).containsExactly(codeC, codeB, codeA);
+        assertThat(interfaceDefService.page(prefix, null, "name", "desc", pageRequest).list())
+                .extracting(InterfaceDefResponse::code).containsExactly(codeA, codeB, codeC);
+
+        // 行版本：全部 0 并列，只断言有序返回
+        assertThat(interfaceDefService.page(prefix, null, "rowVersion", "asc", pageRequest).list()).hasSize(3);
+
+        // 更新时间升/降序（并列时间次序不保证，断言整体有序）
+        assertThat(interfaceDefService.page(prefix, null, "updatedAt", "asc", pageRequest).list())
+                .extracting(InterfaceDefResponse::updatedAt).isSorted();
+        assertThat(interfaceDefService.page(prefix, null, "updatedAt", "desc", pageRequest).list())
+                .extracting(InterfaceDefResponse::updatedAt)
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+
+        // 白名单外值（service 直调绕过 Controller 校验）失败安全：落入默认编码序
+        assertThat(interfaceDefService.page(prefix, null, "bogus", "desc", pageRequest).list())
+                .extracting(InterfaceDefResponse::code).containsExactly(codeA, codeB, codeC);
+    }
+
     @Test
     void 接口不存在时字段行操作返回404() {
         assertThatThrownBy(() -> interfaceDefService.listFields(-1L))

@@ -2,9 +2,12 @@ package com.fmp.accounting.accounting.api;
 
 import com.fmp.accounting.accounting.service.EventAccountingQueryService;
 import com.fmp.accounting.shared.api.BizException;
+import com.fmp.accounting.shared.api.ListSortSupport;
 import com.fmp.accounting.shared.api.PageResponse;
 import com.fmp.accounting.shared.support.XlsxExportSupport;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +31,10 @@ import java.util.List;
 @RequestMapping("/api/v1/accounting-events/{eventId}/records")
 public class EventAccountingQueryController {
 
+    /** 事件账务列表可排序字段白名单（{@code GET /api/v1/accounting-events/{eventId}/records}） */
+    static final List<String> EVENT_RECORD_SORT_FIELDS =
+            List.of("accountingDate", "bizNo", "status", "batchId");
+
     private final EventAccountingQueryService queryService;
     private final XlsxExportSupport exportSupport;
 
@@ -39,16 +46,30 @@ public class EventAccountingQueryController {
 
     @Operation(summary = "事件账务列表",
             description = "按事件 + 日期范围（跨度最多 31 天）+ 可选状态/bizNo 过滤；remark 完整展示；"
-                    + "服务端分页。批次统计经 batch_id 组合 GET /api/v1/batch-jobs/{id}。")
+                    + "服务端分页。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认会计日期倒序。"
+                    + "批次统计经 batch_id 组合 GET /api/v1/batch-jobs/{id}。")
     @GetMapping
     public PageResponse<EventRecordListResponse> page(@PathVariable("eventId") Long eventId,
                                                       @RequestParam(value = "dateFrom", required = false) LocalDate dateFrom,
                                                       @RequestParam(value = "dateTo", required = false) LocalDate dateTo,
                                                       @RequestParam(value = "status", required = false) String status,
                                                       @RequestParam(value = "bizNo", required = false) String bizNo,
+                                                      @Parameter(description = "排序字段（enum 白名单，非法 400）："
+                                                              + "accountingDate/bizNo/status/batchId；只传 sortField 默认升序，"
+                                                              + "全空 = 默认会计日期倒序",
+                                                              schema = @Schema(allowableValues =
+                                                                      {"accountingDate", "bizNo", "status", "batchId"}))
+                                                      @RequestParam(value = "sortField", required = false) String sortField,
+                                                      @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                                                              schema = @Schema(allowableValues = {"asc", "desc"}))
+                                                      @RequestParam(value = "sortOrder", required = false) String sortOrder,
                                                       @RequestParam(value = "page", defaultValue = "1") int page,
                                                       @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
-        return queryService.page(eventId, dateFrom, dateTo, status, bizNo, page, pageSize);
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, EVENT_RECORD_SORT_FIELDS,
+                "ACC_SORT_FIELD_INVALID", "ACC_SORT_ORDER_INVALID");
+        return queryService.page(eventId, dateFrom, dateTo, status, bizNo,
+                sort.sortField(), sort.sortOrder(), page, pageSize);
     }
 
     @Operation(summary = "记录详情",

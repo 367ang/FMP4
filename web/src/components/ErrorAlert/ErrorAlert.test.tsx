@@ -50,10 +50,10 @@ describe('ErrorAlert', () => {
 
   it('传入 onClose 时渲染关闭按钮且点击触发回调', () => {
     const onClose = vi.fn();
-    const { container } = render(<ErrorAlert message="保存失败" onClose={onClose} />);
-    const closeButton = container.querySelector('.ant-alert-close-icon');
-    expect(closeButton).not.toBeNull();
-    fireEvent.click(closeButton as Element);
+    render(<ErrorAlert message="保存失败" onClose={onClose} />);
+    const closeButton = screen.getByRole('button', { name: '关闭错误提示' });
+    expect(closeButton).toBeInTheDocument();
+    fireEvent.click(closeButton);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

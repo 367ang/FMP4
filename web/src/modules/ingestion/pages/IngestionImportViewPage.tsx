@@ -1,5 +1,5 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Button, Card, Input, Select, Table, Typography } from 'antd';
+import { Input, Select, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -7,8 +7,19 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
-import { DayRangePicker, ListToolbar, ServerPagination, useDraftFilters } from '@/components/server-list';
+import {
+  DayRangePicker,
+  ListEmptyState,
+  ListToolbar,
+  ServerPagination,
+  TableColumnSettings,
+  useColumnSettings,
+  useDraftFilters,
+} from '@/components/server-list';
 import { currentMonthRange, validateDateRange } from '@/components/server-list/queryParams';
 import BatchDetailDrawer from '../components/BatchDetailDrawer';
 import TargetTraceDrawer from '../components/TargetTraceDrawer';
@@ -55,6 +66,41 @@ const KEY_T_PAGE = 'tPage';
 const KEY_T_PAGE_SIZE = 'tPageSize';
 const KEY_ACCOUNTING_FROM = 'accountingDateFrom';
 const KEY_ACCOUNTING_TO = 'accountingDateTo';
+const KEY_B_SORT_FIELD = 'bSortField';
+const KEY_B_SORT_ORDER = 'bSortOrder';
+
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 批次列表排序白名单（契约 GET /api/v1/ingestion/batches，ADR-0010；默认序 received_at desc 由后端兜底） */
+type BatchSortField = 'interfaceCode' | 'status' | 'receivedAt';
+
+const BATCH_SORT_FIELDS = new Set<string>(['interfaceCode', 'status', 'receivedAt']);
+
+/** 批次列设置元数据（《规范》§8.4）：主标识列（批次 ID）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
+const BATCH_COLUMN_META = [
+  { key: 'batchId', title: '批次 ID', alwaysVisible: true },
+  { key: 'interfaceCode', title: '接口' },
+  { key: 'sourceSystem', title: '来源系统' },
+  { key: 'status', title: '状态' },
+  { key: 'lineCount', title: '落库行数' },
+  { key: 'errorMessage', title: '错误摘要' },
+  { key: 'receivedAt', title: '接收时间' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
+/** 目标记录列设置元数据（《规范》§8.4）：主标识列（目标 ID）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
+const TARGET_COLUMN_META = [
+  { key: 'id', title: '目标 ID', alwaysVisible: true },
+  { key: 'targetType', title: '目标类型' },
+  { key: 'bizNo', title: '业务单号' },
+  { key: 'accountingDate', title: '会计日期' },
+  { key: 'accountingStatus', title: '入账状态' },
+  { key: 'sourceVersion', title: '来源版本' },
+  { key: 'sourceRecordKey', title: '业务唯一键' },
+  { key: 'updatedAt', title: '更新时间' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
 
 function fetchBatches(params: {
   interfaceCode?: string;
@@ -63,6 +109,8 @@ function fetchBatches(params: {
   receivedTo?: string;
   page?: number;
   pageSize?: number;
+  sortField?: BatchSortField;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<BatchSummaryPage> {
   return httpClient.get<BatchSummaryPage>('/api/v1/ingestion/batches', { query: params });
 }
@@ -133,9 +181,20 @@ function IngestionImportViewPage() {
   const bStatus = searchParams.get(KEY_B_STATUS) ?? '';
   const bPage = parsePageParam(searchParams, KEY_B_PAGE, 1);
   const bPageSize = parsePageParam(searchParams, KEY_B_PAGE_SIZE, 20);
+  // 批次区排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const bSortFieldParam = searchParams.get(KEY_B_SORT_FIELD);
+  const bSortField =
+    bSortFieldParam && BATCH_SORT_FIELDS.has(bSortFieldParam) ? (bSortFieldParam as BatchSortField) : undefined;
+  const bSortOrderParam = searchParams.get(KEY_B_SORT_ORDER);
+  const bSortOrder = bSortOrderParam === 'asc' || bSortOrderParam === 'desc' ? bSortOrderParam : undefined;
+  // 列设置偏好（§8.4）：双区各自 pageKey，localStorage 键 fmp4-cols.ingestion-batches / fmp4-cols.ingestion-target-records
+  const batchColumnsSettings = useColumnSettings('ingestion-batches', BATCH_COLUMN_META);
+  const targetColumnsSettings = useColumnSettings('ingestion-target-records', TARGET_COLUMN_META);
+  // 空态两态判定（§8.6）：期间为维度必填项（恢复默认当月）不算筛选条件，仅业务条件计入
+  const hasBatchFilter = bIface !== '' || bStatus !== '';
 
   const batchesQuery = useQuery({
-    queryKey: ['ingestBatches', bIface, bStatus, receivedFrom, receivedTo, bPage, bPageSize],
+    queryKey: ['ingestBatches', bIface, bStatus, receivedFrom, receivedTo, bPage, bPageSize, bSortField, bSortOrder],
     queryFn: () =>
       fetchBatches({
         interfaceCode: bIface || undefined,
@@ -144,6 +203,8 @@ function IngestionImportViewPage() {
         receivedTo,
         page: bPage,
         pageSize: bPageSize,
+        sortField: bSortField,
+        sortOrder: bSortOrder,
       }),
     placeholderData: keepPreviousData,
     throwOnError: () => false,
@@ -162,6 +223,7 @@ function IngestionImportViewPage() {
   const tStatus = searchParams.get(KEY_T_STATUS) ?? '';
   const tBizNo = searchParams.get(KEY_T_BIZ_NO) ?? '';
   const tKey = searchParams.get(KEY_T_KEY) ?? '';
+  const hasTargetFilter = tType !== '' || tStatus !== '' || tBizNo !== '' || tKey !== '';
   const tPage = parsePageParam(searchParams, KEY_T_PAGE, 1);
   const tPageSize = parsePageParam(searchParams, KEY_T_PAGE_SIZE, 20);
 
@@ -212,6 +274,7 @@ function IngestionImportViewPage() {
   const applyTargetParams = applyBatchParams;
 
   // 草稿态筛选（双区各一实例，共用草稿同步口径；URL 键保持双区独立）
+  // 批次区重置口径（§8.3 D-R1，带期间页面口径 A）：清空业务条件 + 期间恢复默认当月 + 页码归 1 + 自动查询
   const handleBatchReset = () => {
     applyBatchParams({
       [KEY_B_IFACE]: null,
@@ -229,6 +292,7 @@ function IngestionImportViewPage() {
     handleBatchReset,
   );
 
+  // 目标区重置口径（§8.3 D-R1，带期间页面口径 A）：清空业务条件 + 期间恢复默认当月 + 页码归 1 + 自动查询
   const handleTargetReset = () => {
     applyTargetParams({
       [KEY_T_TYPE]: null,
@@ -248,15 +312,69 @@ function IngestionImportViewPage() {
     handleTargetReset,
   );
 
+  /** 批次白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推；全空 = 后端默认序 received_at desc */
+  const batchSortProps = (field: BatchSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (bSortField === field ? (bSortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleBatchTableChange: TableProps<BatchSummaryRow>['onChange'] = (pagination, filters, sorter) => {
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→清两参；排序变更页码归 1（§8.7）
+    void pagination;
+    void filters;
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && BATCH_SORT_FIELDS.has(active.field) ? active.field : undefined;
+    if (field && active?.order === 'ascend') {
+      applyBatchParams({ [KEY_B_SORT_FIELD]: field, [KEY_B_SORT_ORDER]: 'asc', [KEY_B_PAGE]: null });
+    } else if (field && active?.order === 'descend') {
+      applyBatchParams({ [KEY_B_SORT_FIELD]: field, [KEY_B_SORT_ORDER]: 'desc', [KEY_B_PAGE]: null });
+    } else {
+      applyBatchParams({ [KEY_B_SORT_FIELD]: null, [KEY_B_SORT_ORDER]: null, [KEY_B_PAGE]: null });
+    }
+  };
+
   const batchColumns: TableProps<BatchSummaryRow>['columns'] = [
     { title: '批次 ID', dataIndex: 'batchId', key: 'batchId', width: 90 },
-    { title: '接口', dataIndex: 'interfaceCode', key: 'interfaceCode', width: 160, ellipsis: true },
-    { title: '来源系统', dataIndex: 'sourceSystem', key: 'sourceSystem', width: 120, ellipsis: true },
+    {
+      title: '接口',
+      dataIndex: 'interfaceCode',
+      key: 'interfaceCode',
+      width: 160,
+      ...batchSortProps('interfaceCode'),
+      // 编码类一键复制 + 长文本截断（§8.4）：Typography.Text 取代裸 column.ellipsis
+      render: (value: string | undefined) =>
+        value ? (
+          <Typography.Text copyable ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {value}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      title: '来源系统',
+      dataIndex: 'sourceSystem',
+      key: 'sourceSystem',
+      width: 120,
+      render: (value: string | undefined) =>
+        value ? (
+          <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {value}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
       width: 110,
+      // 状态列居中对齐（§8.4）
+      align: 'center',
+      ...batchSortProps('status'),
       render: (value: string | undefined) => (value ? <StatusTag status={value} /> : '—'),
     },
     { title: '落库行数', dataIndex: 'lineCount', key: 'lineCount', width: 90 },
@@ -264,54 +382,133 @@ function IngestionImportViewPage() {
       title: '错误摘要',
       dataIndex: 'errorMessage',
       key: 'errorMessage',
-      ellipsis: true,
-      render: (value: string | undefined) => value ?? '—',
+      // 长文本单行截断 + 悬浮 Tooltip（§8.4）：Typography.Text ellipsis 取代裸 column.ellipsis
+      render: (value: string | undefined) =>
+        value ? (
+          <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {value}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
     },
-    { title: '接收时间', dataIndex: 'receivedAt', key: 'receivedAt', width: 170, ellipsis: true },
+    { title: '接收时间', dataIndex: 'receivedAt', key: 'receivedAt', width: 170, ...batchSortProps('receivedAt') },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4，2026-12-13 用户验收修订）：偏好持久化 fmp4-cols.ingestion-batches
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={BATCH_COLUMN_META}
+            hiddenKeys={batchColumnsSettings.hiddenKeys}
+            onToggle={batchColumnsSettings.toggleColumn}
+            onResetToDefault={batchColumnsSettings.resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
+      // 操作列固定右侧（§8.4），配合 scroll.x
+      fixed: 'right',
       width: 100,
       render: (_, row) => (
-        <Button type="link" size="small" onClick={() => setDetailBatchId(row.batchId ?? null)}>
-          查看详情
-        </Button>
+        <RowActions>
+          <RowAction onClick={() => setDetailBatchId(row.batchId ?? null)}>
+            查看详情
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
 
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const batchTableColumns = batchColumns.filter((c) => !batchColumnsSettings.hiddenKeys.has(String(c.key)));
+
   const targetColumns: TableProps<TargetRecordRow>['columns'] = [
     { title: '目标 ID', dataIndex: 'id', key: 'id', width: 90 },
     { title: '目标类型', dataIndex: 'targetType', key: 'targetType', width: 120 },
-    { title: '业务单号', dataIndex: 'bizNo', key: 'bizNo', width: 180, ellipsis: true },
+    {
+      title: '业务单号',
+      dataIndex: 'bizNo',
+      key: 'bizNo',
+      width: 180,
+      // 编码类一键复制 + 长文本截断（§8.4）
+      render: (value: string | undefined) =>
+        value ? (
+          <Typography.Text copyable ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {value}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
     { title: '会计日期', dataIndex: 'accountingDate', key: 'accountingDate', width: 110 },
     {
       title: '入账状态',
       dataIndex: 'accountingStatus',
       key: 'accountingStatus',
       width: 110,
+      // 状态列居中对齐（§8.4）
+      align: 'center',
       render: (value: string | undefined) => (value ? <StatusTag status={value} /> : '—'),
     },
     { title: '来源版本', dataIndex: 'sourceVersion', key: 'sourceVersion', width: 90 },
-    { title: '业务唯一键', dataIndex: 'sourceRecordKey', key: 'sourceRecordKey', ellipsis: true },
-    { title: '更新时间', dataIndex: 'updatedAt', key: 'updatedAt', width: 170, ellipsis: true },
     {
-      title: '操作',
+      title: '业务唯一键',
+      dataIndex: 'sourceRecordKey',
+      key: 'sourceRecordKey',
+      // 编码类一键复制 + 长文本截断（§8.4）
+      render: (value: string | undefined) =>
+        value ? (
+          <Typography.Text copyable ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+            {value}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      title: '更新时间',
+      dataIndex: 'updatedAt',
+      key: 'updatedAt',
+      width: 170,
+      render: (value: string | undefined) => value ?? '—',
+    },
+    {
+      // 列设置齿轮置于操作列表头内居右（§8.4，2026-12-13 用户验收修订）：偏好持久化 fmp4-cols.ingestion-target-records
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={TARGET_COLUMN_META}
+            hiddenKeys={targetColumnsSettings.hiddenKeys}
+            onToggle={targetColumnsSettings.toggleColumn}
+            onResetToDefault={targetColumnsSettings.resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
+      // 操作列固定右侧（§8.4），配合 scroll.x
+      fixed: 'right',
       width: 100,
       render: (_, row) => (
-        <Button type="link" size="small" onClick={() => setTraceTargetId(row.id ?? null)}>
-          目标穿透
-        </Button>
+        <RowActions>
+          <RowAction onClick={() => setTraceTargetId(row.id ?? null)}>
+            目标穿透
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
+  // 目标记录表不接表头排序：端点 GET /api/v1/ingestion/target-records 无排序契约（ADR-0010 未覆盖），不得发明契约
+  const targetTableColumns = targetColumns.filter((c) => !targetColumnsSettings.hiddenKeys.has(String(c.key)));
 
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        导入数据
-      </Typography.Title>
+    <PageShell
+      title="导入数据"
+      description="接收批次与目标记录双区查看；批次/目标记录可穿透到原始报文、哈希、规则版本与处理历史。"
+      // 固定可视区（§8.4 增补）：页面占满视口剩余高度，表格体在面板内滚动
+      fill
+    >
       {(batchesQuery.isError || targetRecordsQuery.isError) && (
         <div style={{ marginBottom: 16 }}>
           {batchesQuery.isError && (
@@ -324,8 +521,9 @@ function IngestionImportViewPage() {
       )}
 
       {/* 上半区：批次列表（接收侧） */}
-      <Typography.Title level={5}>接收批次</Typography.Title>
-      <ListToolbar
+      <div className="fmp4-section">
+        <h2 className="fmp4-section-title">接收批次</h2>
+        <ListToolbar
         onSearch={() => batchFilters.search()}
         onReset={batchFilters.reset}
         loading={batchesQuery.isFetching}
@@ -364,32 +562,49 @@ function IngestionImportViewPage() {
             })
           }
         />
-      </ListToolbar>
-      <Table<BatchSummaryRow>
-        size="small"
-        rowKey={(row) => row.batchId ?? ''}
-        columns={batchColumns}
-        dataSource={batchesQuery.data?.list ?? []}
-        loading={batchesQuery.isFetching}
-        pagination={false}
-      />
-      <ServerPagination
-        page={bPage}
-        pageSize={bPageSize}
-        total={batchesQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          applyBatchParams({
-            [KEY_B_PAGE]: nextPage > 1 ? String(nextPage) : null,
-            [KEY_B_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
-          });
-        }}
-      />
+        </ListToolbar>
+        <Panel>
+          <Table<BatchSummaryRow>
+            size="small"
+            rowKey={(row) => row.batchId ?? ''}
+            columns={batchTableColumns}
+            dataSource={batchesQuery.data?.list ?? []}
+            loading={batchesQuery.isFetching}
+            scroll={
+              // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+              // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+              { x: 1200, y: 240 }
+            }
+            onChange={handleBatchTableChange}
+            locale={{
+              // 空态两态（§8.6）：URL 存在任一业务筛选条件且结果空 → no-result；无条件且空 → no-data
+              // （批次来自上游推送，本页无新建入口，no-data 不加引导动作）
+              emptyText: hasBatchFilter ? (
+                <ListEmptyState type="no-result" onReset={batchFilters.reset} />
+              ) : (
+                <ListEmptyState type="no-data" />
+              ),
+            }}
+            pagination={false}
+          />
+          <ServerPagination
+            page={bPage}
+            pageSize={bPageSize}
+            total={batchesQuery.data?.total ?? 0}
+            onChange={(nextPage, nextPageSize) => {
+              applyBatchParams({
+                [KEY_B_PAGE]: nextPage > 1 ? String(nextPage) : null,
+                [KEY_B_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
+              });
+            }}
+          />
+        </Panel>
+      </div>
 
       {/* 下半区：目标记录列表（目标侧） */}
-      <Typography.Title level={5} style={{ marginTop: 32 }}>
-        目标记录
-      </Typography.Title>
-      <ListToolbar
+      <div className="fmp4-section">
+        <h2 className="fmp4-section-title">目标记录</h2>
+        <ListToolbar
         onSearch={() =>
           targetFilters.search({
             [KEY_T_BIZ_NO]: (targetFilters.drafts[KEY_T_BIZ_NO] ?? '').trim() || null,
@@ -443,26 +658,43 @@ function IngestionImportViewPage() {
             })
           }
         />
-      </ListToolbar>
-      <Table<TargetRecordRow>
-        size="small"
-        rowKey={(row) => row.id ?? ''}
-        columns={targetColumns}
-        dataSource={targetRecordsQuery.data?.list ?? []}
-        loading={targetRecordsQuery.isFetching}
-        pagination={false}
-      />
-      <ServerPagination
-        page={tPage}
-        pageSize={tPageSize}
-        total={targetRecordsQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          applyTargetParams({
-            [KEY_T_PAGE]: nextPage > 1 ? String(nextPage) : null,
-            [KEY_T_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
-          });
-        }}
-      />
+        </ListToolbar>
+        <Panel>
+          <Table<TargetRecordRow>
+            size="small"
+            rowKey={(row) => row.id ?? ''}
+            columns={targetTableColumns}
+            dataSource={targetRecordsQuery.data?.list ?? []}
+            loading={targetRecordsQuery.isFetching}
+            scroll={
+              // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+              // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+              { x: 1250, y: 240 }
+            }
+            locale={{
+              // 空态两态（§8.6）：URL 存在任一业务筛选条件且结果空 → no-result；无条件且空 → no-data
+              // （目标记录由数据引擎同步生成，本页无新建入口，no-data 不加引导动作）
+              emptyText: hasTargetFilter ? (
+                <ListEmptyState type="no-result" onReset={targetFilters.reset} />
+              ) : (
+                <ListEmptyState type="no-data" />
+              ),
+            }}
+            pagination={false}
+          />
+          <ServerPagination
+            page={tPage}
+            pageSize={tPageSize}
+            total={targetRecordsQuery.data?.total ?? 0}
+            onChange={(nextPage, nextPageSize) => {
+              applyTargetParams({
+                [KEY_T_PAGE]: nextPage > 1 ? String(nextPage) : null,
+                [KEY_T_PAGE_SIZE]: nextPageSize !== 20 ? String(nextPageSize) : null,
+              });
+            }}
+          />
+        </Panel>
+      </div>
 
       {/* 批次详情抽屉：行级状态 + 结构化 errorDetails + traceId */}
       <BatchDetailDrawer
@@ -477,7 +709,7 @@ function IngestionImportViewPage() {
         open={traceTargetId !== null}
         onClose={() => setTraceTargetId(null)}
       />
-    </Card>
+    </PageShell>
   );
 }
 

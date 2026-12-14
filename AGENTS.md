@@ -31,7 +31,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 - 修改核心数据模型或事务语义时，同步更新概要设计对应章节——文档是共同基线，不是事后补写的说明。
 - 需求、错误码、页面清单、追踪矩阵随代码变更同步更新（DoD 第 4 条）。
 - 当工作任务、项目状态、构建命令、模块边界等工程事实发生变化时，须同步更新本文件（AGENTS.md）与 README.md 的对应描述，保持文档基线不过期。
-- 术语定义以 [GLOSSARY.md](GLOSSARY.md) 为准；架构决策见 [docs/adr/](docs/adr/)（0001 目标表强类型、0002 Kafka 上游接入、0003 批处理分层、0004 前端视觉语言、0005 统一冲销凭证模型、0006 双表双事件逆向设计、0007 关账检查批次项与不可变快照、0008 业财对账沿配置映射链、0009 计划任务批次创建时刻固定版本）；文档分类索引见 [docs/README.md](docs/README.md)。
+- 术语定义以 [GLOSSARY.md](GLOSSARY.md) 为准；架构决策见 [docs/adr/](docs/adr/)（0001 目标表强类型、0002 Kafka 上游接入、0003 批处理分层、0004 前端视觉语言、0005 统一冲销凭证模型、0006 双表双事件逆向设计、0007 关账检查批次项与不可变快照、0008 业财对账沿配置映射链、0009 计划任务批次创建时刻固定版本、0010 列表排序白名单契约）；文档分类索引见 [docs/README.md](docs/README.md)。
 
 ## 技术栈与边界
 
@@ -112,8 +112,13 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 
 - 目录与状态约定：服务端筛选条件进 URL search params；仅会话、默认组织等真正全局状态进应用上下文；按路由懒加载。
 - 组件放置：优先提升至全局 `src/components/`（金额、状态、条件树、动态字段、穿透抽屉）；确属模块私有者在本模块下新增 `components/`，**不预建空壳**。
-- 交互统一约定（概要设计 §4.2）：列表默认当月、日期跨度最多 31 天；服务端分页；金额右对齐且仅做格式化展示（不用 `number` 运算）；危险动作（回滚、红冲、删除、冻结）二次确认并展示影响范围；异步动作返回批次号后轮询状态；错误展示完整 `remark`、规则路径和 `traceId`。
+- 交互统一约定（概要设计 §4.2）：带期间页面首次进入默认当月、期间必填（缺失 400）、日期跨度最多 31 天；重置清空可清条件并自动查询（带期间页面期间恢复默认当月）；筛选/页码/排序状态进 URL search params；服务端分页；金额右对齐且仅做格式化展示（不用 `number` 运算）；危险动作（回滚、红冲、删除、冻结）二次确认并展示影响范围；异步动作返回批次号后轮询状态；错误展示完整 `remark`、规则路径和 `traceId`。
 - 视觉与主题遵守《[会计中台前端设计规范](docs/design/会计中台前端设计规范.md)》：Geist 亮 / Linear 暗双主题（三态切换、默认跟随系统、`localStorage` 键 `fmp4-theme`）；密度两档（财务列表紧凑/配置器默认）；状态统一走 `StatusTag` 字典且**红冲/回滚用中性灰、负数金额用红**；危险确认统一 `ConfirmDangerModal`（不用 Popconfirm 承载影响范围）。
+- 页面骨架统一 `PageShell` + `Panel`（`web/src/components/PageShell`、`Panel`）：`src/modules/**/pages` 禁止用 `Card` 当页面容器、禁止 `Typography.Title level={4}` 当页标题；表格页用 `ListToolbar` + `ServerPagination`，弹层用全局 `ConfirmDangerModal` / `ErrorAlert`，状态色只走 `StatusTag`。
+- 主按钮色以 reference `--btn-bg` 为准（亮 `#171717` / 暗 `#5e6ad2`）；`--accent` 只用于链接、焦点、选中、进行中/进度；组件形态与页面骨架以 [reference.html](docs/design/style-explorations/reference.html) 为视觉基准。
+- 列表操作列统一 `RowAction`（`web/src/components/RowAction`，容器 `RowActions`）三档语义色：查看=view 次要灰（hover 正文）、编辑/写=edit accent、危险=danger 红（《规范》§8.2，2026-12-13 修订 view 档）；危险动作仍走 `ConfirmDangerModal`，禁止页面内另写操作色。
+- 列表页模式遵守《[会计中台前端B端模式规范化方案](docs/design/会计中台前端B端模式规范化方案.md)》与《规范》§8.3～§8.9：列设置统一 `TableColumnSettings`（主标识列与操作列不可隐藏，`localStorage` 键 `fmp4-cols.<pageKey>`）、空态两态 `ListEmptyState`（no-data/no-result）、筛选折叠 `ListToolbar advanced`（控件 ≥6 启用）、时间快捷项、长文本 `Typography.Text ellipsis/copyable`、操作列固定右侧。
+- 新页面视觉验收按《规范》§8/§13，亮/暗两主题截图比对 reference.html；纯 token 改动不算完成对齐。
 - 导出由后端按当前查询条件和权限生成 `.xlsx`，前端不拼接全量数据。
 - API 类型由 `openapi-typescript` 从 OpenAPI 契约生成（`src/api/`），先契约后页面，不手写字段类型。
 
@@ -127,7 +132,7 @@ FMP4 · 会计中台：以配置化方式完成「业务数据 → 目标数据 
 ## API 契约
 
 - 内部前缀 `/api/v1`；上游通用接口 `POST /api/v1/ingestion/{interfaceCode}/records`（`Idempotency-Key` + HMAC-SHA256 签名）。
-- 通用约定：分页 `page/pageSize`；更新携带 `version`，冲突返回 `409`；命令携带 `requestId` 幂等；异步批次返回 `202 + batchId`；金额十进制字符串；会计日期 `yyyy-MM-dd`、时间戳 ISO 8601；错误体统一 `code`/`message`/`details`/`traceId`。
+- 通用约定：分页 `page/pageSize`；列表排序 `sortField`（逐端点 enum 白名单，非法 400）+ `sortOrder`（`asc|desc`，ADR-0010）；带期间端点期间必填（缺失 400）；更新携带 `version`，冲突返回 `409`；命令携带 `requestId` 幂等；异步批次返回 `202 + batchId`；金额十进制字符串；会计日期 `yyyy-MM-dd`、时间戳 ISO 8601；错误体统一 `code`/`message`/`details`/`traceId`。
 - 破坏性契约变更必须协调前后端和测试，先改 OpenAPI 再改实现。
 
 ## 构建与测试

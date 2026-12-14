@@ -13,8 +13,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -108,7 +110,7 @@ class PeriodCloseCheckControllerTest {
 
     @Test
     void 列表返回分页包裹与响应schema() throws Exception {
-        when(periodCloseCheckService.page(eq("2099-01"), isNull(), isNull(), eq(1), eq(20)))
+        when(periodCloseCheckService.page(eq("2099-01"), isNull(), isNull(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(1, 1, 20, List.of(
                         new PeriodCloseCheckRow(101L, "2099-01", "cc-001", 201L, "HAS_EXCEPTIONS",
                                 OffsetDateTime.parse("2099-01-31T10:00+08:00"),
@@ -133,7 +135,7 @@ class PeriodCloseCheckControllerTest {
 
     @Test
     void 列表参数透传服务层() throws Exception {
-        when(periodCloseCheckService.page(any(), any(), any(), anyInt(), anyInt()))
+        when(periodCloseCheckService.page(any(), any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new PageResponse<>(0, 2, 50, List.of()));
 
         mockMvc.perform(get("/api/v1/period-close-checks")
@@ -144,18 +146,86 @@ class PeriodCloseCheckControllerTest {
                         .param("pageSize", "50"))
                 .andExpect(status().isOk());
 
-        verify(periodCloseCheckService).page("2099-01", "2099-01", "CHECK_PASSED", 2, 50);
+        verify(periodCloseCheckService).page("2099-01", "2099-01", "CHECK_PASSED", null, null, 2, 50);
     }
 
     @Test
     void 列表范围超宽返回400统一错误体() throws Exception {
-        when(periodCloseCheckService.page(any(), any(), any(), anyInt(), anyInt())).thenThrow(
+        when(periodCloseCheckService.page(any(), any(), any(), any(), any(), anyInt(), anyInt())).thenThrow(
                 BizException.badRequest("REPORT_RANGE_TOO_WIDE", "查询期间跨度最多 1 个自然月（≤31 天口径）"));
 
         mockMvc.perform(get("/api/v1/period-close-checks")
                         .param("periodFrom", "2098-11").param("periodTo", "2099-01"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("REPORT_RANGE_TOO_WIDE"));
+    }
+
+    // ===== 列表排序契约（ADR-0010）=====
+
+    @Test
+    void 列表排序参数命中白名单透传service_仅sortField默认升序() throws Exception {
+        when(periodCloseCheckService.page(any(), any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/period-close-checks")
+                        .param("periodFrom", "2099-01").param("periodTo", "2099-01")
+                        .param("sortField", "period").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(periodCloseCheckService).page("2099-01", "2099-01", null, "period", "desc", 1, 20);
+
+        mockMvc.perform(get("/api/v1/period-close-checks")
+                        .param("periodFrom", "2099-01").param("periodTo", "2099-01")
+                        .param("sortField", "status"))
+                .andExpect(status().isOk());
+        verify(periodCloseCheckService).page("2099-01", "2099-01", null, "status", "asc", 1, 20);
+    }
+
+    @Test
+    void 列表非法sortField返回400统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/period-close-checks")
+                        .param("periodFrom", "2099-01").param("periodTo", "2099-01")
+                        .param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REPORT_SORT_FIELD_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 列表仅sortOrder缺失sortField返回400() throws Exception {
+        mockMvc.perform(get("/api/v1/period-close-checks")
+                        .param("periodFrom", "2099-01").param("periodTo", "2099-01")
+                        .param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REPORT_SORT_FIELD_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 列表非法sortOrder返回400统一错误体() throws Exception {
+        mockMvc.perform(get("/api/v1/period-close-checks")
+                        .param("periodFrom", "2099-01").param("periodTo", "2099-01")
+                        .param("sortField", "period").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REPORT_SORT_ORDER_INVALID"))
+                .andExpect(jsonPath("$.message").isString());
+    }
+
+    @Test
+    void 列表排序白名单与OpenAPI枚举一致() throws Exception {
+        // 契约兜底：@Schema(allowableValues) 枚举与运行时白名单（Controller 常量）一致
+        var method = PeriodCloseCheckController.class.getMethod("list",
+                String.class, String.class, String.class, String.class, String.class, Integer.class, Integer.class);
+        var allowableValues = new ArrayList<List<String>>();
+        for (var p : method.getParameters()) {
+            var param = p.getAnnotation(io.swagger.v3.oas.annotations.Parameter.class);
+            if (param != null && param.schema() != null
+                    && param.schema().allowableValues() != null && param.schema().allowableValues().length > 0) {
+                allowableValues.add(List.of(param.schema().allowableValues()));
+            }
+        }
+        assertThat(allowableValues).contains(
+                PeriodCloseCheckController.CLOSE_CHECK_RUN_SORT_FIELDS,
+                List.of("asc", "desc"));
     }
 
     // ------------------------------------------------------------- 详情与逐项

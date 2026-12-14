@@ -174,16 +174,21 @@ class JobCenterIT {
         assertThat(detail.latestRun()).isNotNull();
         assertThat(detail.latestRun().status()).isEqualTo("SUCCEEDED");
 
-        // 运行日志列表：默认当月可查到本次运行
+        // 期间必填后查询需显式提供期间（缺失 400 见下方用例）：当月区间覆盖本次运行
+        LocalDate monthStart = LocalDate.now().withDayOfMonth(1);
+        LocalDate monthEnd = LocalDate.now().withDayOfMonth(1).plusMonths(1).minusDays(1);
+
+        // 运行日志列表：当月期间可查到本次运行
         PageResponse<com.fmp.accounting.job.domain.JobRun> runs =
-                jobRunQueryService.page(batchId, null, null, null, 1, 20);
+                jobRunQueryService.page(batchId, null, monthStart, monthEnd, null, null, 1, 20);
         assertThat(runs.total()).isEqualTo(1);
         assertThat(runs.list().get(0).getStatus()).isEqualTo("SUCCEEDED");
         assertThat(runs.list().get(0).getBatchId()).isEqualTo(batchId);
 
-        // 批次列表（默认当月 + 类型筛选）：统计来自 SQL 聚合
+        // 批次列表（当月期间 + 类型筛选）：统计来自 SQL 聚合
         PageResponse<com.fmp.accounting.job.api.BatchJobListResponse> batches =
-                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.SUCCEEDED, null, null, 1, 20);
+                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.SUCCEEDED, monthStart, monthEnd,
+                        null, null, 1, 20);
         assertThat(batches.total()).isEqualTo(1);
         var row = batches.list().get(0);
         assertThat(row.id()).isEqualTo(batchId);
@@ -194,9 +199,51 @@ class JobCenterIT {
         var view = batchRuntime.status(batchId);
         assertThat(view.itemStatistics().succeeded()).isEqualTo(2);
 
-        // 计划任务列表（默认当月）可查到本计划
-        PageResponse<ScheduledJobResponse> jobs = scheduledJobService.page(null, null, 1, 20);
+        // 计划任务列表（当月期间）可查到本计划
+        PageResponse<ScheduledJobResponse> jobs = scheduledJobService.page(monthStart, monthEnd, null, null, 1, 20);
         assertThat(jobs.list()).anyMatch(j -> jobCode.equals(j.jobCode()));
+    }
+
+    // ===== 列表排序契约（ADR-0010，真实 PG 排序结果断言）=====
+
+    /** 创建计划任务并立即执行完成（返回批次 id），jobCode 后缀保证编码唯一 */
+    private long createScheduledAndRun(String suffix) {
+        String jobCode = "jc-sort-" + suffix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        ScheduledJobResponse created = scheduledJobService.create(new ScheduledJobCreateRequest(
+                jobCode, TestJobHandler.TYPE, "0 0 1 * * *", "{\"k\":1}", true));
+        long batchId = scheduledJobService.runNow(created.id());
+        batchWorker.tick();
+        return batchId;
+    }
+
+    @Test
+    void 批次与计划任务列表排序白名单升降序与默认序() {
+        // batch-jobs：status 升序 PENDING < SUCCEEDED（首建批次在前）；降序相反
+        long first = createScheduledAndRun("first");
+        long second = createScheduledAndRun("second");
+
+        LocalDate monthStart = LocalDate.now().withDayOfMonth(1);
+        LocalDate monthEnd = LocalDate.now().withDayOfMonth(1).plusMonths(1).minusDays(1);
+
+        var statusAsc = batchJobQueryService.page(TestJobHandler.TYPE, null, monthStart, monthEnd,
+                "status", "asc", 1, 200).list().stream().map(com.fmp.accounting.job.api.BatchJobListResponse::id).toList();
+        var statusDesc = batchJobQueryService.page(TestJobHandler.TYPE, null, monthStart, monthEnd,
+                "status", "desc", 1, 200).list().stream().map(com.fmp.accounting.job.api.BatchJobListResponse::id).toList();
+        assertThat(statusAsc).containsSubsequence(first, second);
+        assertThat(statusDesc).containsSubsequence(second, first);
+
+        // scheduled-jobs：jobCode 升/降序
+        assertThat(scheduledJobService.page(monthStart, monthEnd, "jobCode", "asc", 1, 200)
+                .list().stream().map(ScheduledJobResponse::jobCode).toList())
+                .isSorted();
+        assertThat(scheduledJobService.page(monthStart, monthEnd, "jobCode", "desc", 1, 200)
+                .list().stream().map(ScheduledJobResponse::jobCode).toList())
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+
+        // job-runs：默认序 = 记录号倒序（后运行的在前）
+        assertThat(jobRunQueryService.page(null, null, monthStart, monthEnd, null, null, 1, 200)
+                .list().stream().map(com.fmp.accounting.job.domain.JobRun::getId).toList())
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder());
     }
 
     // ===== FAILED 批次重跑只补做仍需处理项 =====
@@ -370,7 +417,9 @@ class JobCenterIT {
 
         // 列表行携带 errorMessage，与批次详情错误信息一致（工单 09b）
         PageResponse<com.fmp.accounting.job.api.BatchJobListResponse> batches =
-                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.FAILED, null, null, 1, 20);
+                batchJobQueryService.page(TestJobHandler.TYPE, BatchStatus.FAILED,
+                        LocalDate.now().withDayOfMonth(1),
+                        LocalDate.now().withDayOfMonth(1).plusMonths(1).minusDays(1), null, null, 1, 20);
         var row = batches.list().stream().filter(r -> batchId == r.id()).findFirst().orElseThrow();
         assertThat(row.errorMessage()).isEqualTo(batchError);
     }
@@ -381,14 +430,48 @@ class JobCenterIT {
     void 查询跨度超限拒绝() {
         LocalDate from = LocalDate.of(2026, 1, 1);
         LocalDate to = LocalDate.of(2026, 3, 1);
-        assertThatThrownBy(() -> batchJobQueryService.page(null, null, from, to, 1, 20))
+        assertThatThrownBy(() -> batchJobQueryService.page(null, null, from, to, null, null, 1, 20))
                 .isInstanceOfSatisfying(BizException.class, e -> {
                     assertThat(e.getStatus().value()).isEqualTo(400);
                     assertThat(e.getCode()).isEqualTo("JOB_QUERY_SPAN_TOO_LARGE");
                 });
-        assertThatThrownBy(() -> jobRunQueryService.page(null, null, from, to, 1, 20))
+        assertThatThrownBy(() -> jobRunQueryService.page(null, null, from, to, null, null, 1, 20))
                 .isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> scheduledJobService.page(from, to, 1, 20))
+        assertThatThrownBy(() -> scheduledJobService.page(from, to, null, null, 1, 20))
                 .isInstanceOf(BizException.class);
+    }
+
+    // ===== 期间必填（B 端第五轮 Q14 收紧：删除「两端均空默认当月」分支）=====
+
+    @Test
+    void 期间缺失返回400统一错误体() throws Exception {
+        LocalDate from = LocalDate.of(2026, 1, 1);
+
+        // service 层：两端均空 / 仅一端 → 400 JOB_QUERY_PERIOD_REQUIRED
+        assertThatThrownBy(() -> batchJobQueryService.page(null, null, null, null, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e -> {
+                    assertThat(e.getStatus().value()).isEqualTo(400);
+                    assertThat(e.getCode()).isEqualTo("JOB_QUERY_PERIOD_REQUIRED");
+                });
+        assertThatThrownBy(() -> jobRunQueryService.page(null, null, from, null, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e ->
+                        assertThat(e.getCode()).isEqualTo("JOB_QUERY_PERIOD_REQUIRED"));
+        assertThatThrownBy(() -> scheduledJobService.page(null, from, null, null, 1, 20))
+                .isInstanceOfSatisfying(BizException.class, e ->
+                        assertThat(e.getCode()).isEqualTo("JOB_QUERY_PERIOD_REQUIRED"));
+
+        // HTTP 层：三个查询入口缺失期间均返回 400 统一错误体
+        mockMvc.perform(get("/api/v1/batch-jobs"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_QUERY_PERIOD_REQUIRED"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+        mockMvc.perform(get("/api/v1/job-runs"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_QUERY_PERIOD_REQUIRED"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+        mockMvc.perform(get("/api/v1/scheduled-jobs"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_QUERY_PERIOD_REQUIRED"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 }

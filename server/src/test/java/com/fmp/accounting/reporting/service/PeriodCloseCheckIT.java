@@ -374,29 +374,65 @@ class PeriodCloseCheckIT extends AbstractPostingIT {
         long decRun = createAndRun(PERIOD_DEC, "close-check-list-2");
 
         PageResponse<com.fmp.accounting.reporting.api.PeriodCloseCheckRow> page =
-                closeCheckService.page("2098-12", "2099-01", null, 1, 20);
+                closeCheckService.page("2098-12", "2099-01", null, null, null, 1, 20);
         assertThat(page.total()).isEqualTo(2);
         // 发起时间倒序：后发起的在先
         assertThat(page.list().get(0).id()).isEqualTo(decRun);
 
-        assertThat(closeCheckService.page(PERIOD_JAN, null, "CHECK_PASSED", 1, 20).total()).isEqualTo(1);
-        assertThat(closeCheckService.page(PERIOD_JAN, null, "HAS_EXCEPTIONS", 1, 20).total()).isZero();
+        assertThat(closeCheckService.page(PERIOD_JAN, PERIOD_JAN, "CHECK_PASSED", null, null, 1, 20).total()).isEqualTo(1);
+        assertThat(closeCheckService.page(PERIOD_JAN, PERIOD_JAN, "HAS_EXCEPTIONS", null, null, 1, 20).total()).isZero();
 
         // 跨度 > 1 个自然月（31 天口径的自然月映射）→ 400
-        assertThatThrownBy(() -> closeCheckService.page("2098-11", "2099-01", null, 1, 20))
+        assertThatThrownBy(() -> closeCheckService.page("2098-11", "2099-01", null, null, null, 1, 20))
                 .isInstanceOf(com.fmp.accounting.shared.api.BizException.class)
                 .hasMessageContaining("31 天");
         // 颠倒 → 400
-        assertThatThrownBy(() -> closeCheckService.page("2099-01", "2098-12", null, 1, 20))
+        assertThatThrownBy(() -> closeCheckService.page("2099-01", "2098-12", null, null, null, 1, 20))
                 .isInstanceOf(com.fmp.accounting.shared.api.BizException.class)
                 .hasMessageContaining("颠倒");
         // period 非法 → 400（REPORT_PERIOD_INVALID）
-        assertThatThrownBy(() -> closeCheckService.page("2099-13", null, null, 1, 20))
+        assertThatThrownBy(() -> closeCheckService.page("2099-13", "2099-13", null, null, null, 1, 20))
+                .isInstanceOf(com.fmp.accounting.shared.api.BizException.class);
+        // 期间必填：任一端缺失 → 400（与 JobQuerySupport 两端必填口径一致）
+        assertThatThrownBy(() -> closeCheckService.page(PERIOD_JAN, null, null, null, null, 1, 20))
                 .isInstanceOf(com.fmp.accounting.shared.api.BizException.class);
         assertThatThrownBy(() -> closeCheckService.create(createRequest("2099-1", null)))
                 .isInstanceOf(com.fmp.accounting.shared.api.BizException.class)
                 .hasMessageContaining("yyyy-MM");
         assertThat(runId).isPositive();
+    }
+
+    @Test
+    void 列表期间缺失返回400与排序白名单升降序() {
+        // 期间必填（B 端第五轮 Q14）：两端缺失 → 400 REPORT_QUERY_PERIOD_REQUIRED（删除缺省当月分支）
+        assertThatThrownBy(() -> closeCheckService.page(null, null, null, null, null, 1, 20))
+                .isInstanceOf(com.fmp.accounting.shared.api.BizException.class)
+                .extracting(e -> ((com.fmp.accounting.shared.api.BizException) e).getCode())
+                .isEqualTo("REPORT_QUERY_PERIOD_REQUIRED");
+
+        long runA = createAndRun(PERIOD_DEC, "close-check-sort-1");
+        long runB = createAndRun(PERIOD_JAN, "close-check-sort-2");
+
+        // period 升序：DEC 在前；降序：JAN 在前（period 编码序与发起时间序刻意错开）
+        assertThat(closeCheckService.page(PERIOD_DEC, PERIOD_JAN, null, "period", "asc", 1, 20)
+                .list().stream().map(com.fmp.accounting.reporting.api.PeriodCloseCheckRow::period).toList())
+                .containsExactly(PERIOD_DEC, PERIOD_JAN);
+        assertThat(closeCheckService.page(PERIOD_DEC, PERIOD_JAN, null, "period", "desc", 1, 20)
+                .list().stream().map(com.fmp.accounting.reporting.api.PeriodCloseCheckRow::period).toList())
+                .containsExactly(PERIOD_JAN, PERIOD_DEC);
+
+        // createdAt 升/降序（runB 后发起：升序在末尾、降序在最前）
+        assertThat(closeCheckService.page(PERIOD_DEC, PERIOD_JAN, null, "createdAt", "asc", 1, 20)
+                .list().stream().map(com.fmp.accounting.reporting.api.PeriodCloseCheckRow::id).toList())
+                .endsWith(runB);
+        assertThat(closeCheckService.page(PERIOD_DEC, PERIOD_JAN, null, "createdAt", "desc", 1, 20)
+                .list().stream().map(com.fmp.accounting.reporting.api.PeriodCloseCheckRow::id).toList())
+                .startsWith(runB);
+
+        // 全空 = 默认发起时间倒序（后发起的在先）
+        assertThat(closeCheckService.page(PERIOD_DEC, PERIOD_JAN, null, null, null, 1, 20)
+                .list().stream().map(com.fmp.accounting.reporting.api.PeriodCloseCheckRow::id).toList())
+                .startsWith(runB);
     }
 
     // ------------------------------------------------------------- 夹具

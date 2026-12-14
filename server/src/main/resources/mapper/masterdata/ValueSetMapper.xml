@@ -25,6 +25,9 @@
         request_id, version, created_at, updated_at
     </sql>
 
+    <!-- 列表排序（ADR-0010）：sortField 白名单 × 方向展开为固定 ORDER BY 子句，禁止 ${} 拼接（红线 9）；
+         status 为停用态派生（与前端停用口径一致：effective_to 已到当日视为停用）；
+         白名单外或全空 = 默认编码序（方向参数被忽略）；COUNT 查询不受排序影响 -->
     <select id="selectPage" resultMap="valueSetMap">
         SELECT <include refid="baseColumns"/>
         FROM value_set
@@ -33,7 +36,21 @@
                 POSITION(#{codeLike} IN code) > 0
             </if>
         </where>
-        ORDER BY code
+        <choose>
+            <when test="sortField == 'code' and sortOrder == 'desc'">ORDER BY code DESC</when>
+            <when test="sortField == 'code'">ORDER BY code</when>
+            <when test="sortField == 'name' and sortOrder == 'desc'">ORDER BY name DESC</when>
+            <when test="sortField == 'name'">ORDER BY name</when>
+            <when test="sortField == 'definitionType' and sortOrder == 'desc'">ORDER BY definition_type DESC</when>
+            <when test="sortField == 'definitionType'">ORDER BY definition_type</when>
+            <when test="sortField == 'status' and sortOrder == 'desc'">ORDER BY CASE WHEN effective_to IS NOT NULL AND effective_to &lt;= CURRENT_DATE THEN 1 ELSE 0 END DESC</when>
+            <when test="sortField == 'status'">ORDER BY CASE WHEN effective_to IS NOT NULL AND effective_to &lt;= CURRENT_DATE THEN 1 ELSE 0 END</when>
+            <when test="sortField == 'version' and sortOrder == 'desc'">ORDER BY version DESC</when>
+            <when test="sortField == 'version'">ORDER BY version</when>
+            <when test="sortField == 'updatedAt' and sortOrder == 'desc'">ORDER BY updated_at DESC</when>
+            <when test="sortField == 'updatedAt'">ORDER BY updated_at</when>
+            <otherwise>ORDER BY code</otherwise>
+        </choose>
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

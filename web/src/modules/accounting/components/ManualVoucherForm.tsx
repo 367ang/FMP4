@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, DatePicker, Form, Input, Select, Space, Spin, Tag, Typography, Upload, message } from 'antd';
+import { Button, DatePicker, Form, Input, Select, Space, Spin, Tag, Typography, Upload, message } from 'antd';
 import type { UploadProps } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import AmountText from '@/components/AmountText';
+import Panel from '@/components/Panel';
 
 import { amountDifference, isValidPositiveAmount, sumAmounts } from './manualVoucherAmount';
 
@@ -343,7 +344,7 @@ function ManualVoucherForm({
     <Form<ManualVoucherFormValues> form={form} layout="vertical" initialValues={{ accountingDate: dayjs().format('YYYY-MM-DD') }}>
       {messageContextHolder}
       {notice}
-      <Card size="small" title="凭证头" style={{ marginBottom: 16 }}>
+      <Panel title="凭证头" padded className="fmp4-form-section">
         <Space wrap size={16}>
           <Form.Item
             label="凭证表"
@@ -382,11 +383,12 @@ function ManualVoucherForm({
             <Input placeholder="如 手工补录摊销" maxLength={200} />
           </Form.Item>
         </Space>
-      </Card>
+      </Panel>
 
-      <Card
-        size="small"
+      <Panel
         title="分录行"
+        padded
+        className="fmp4-form-section"
         extra={
           <Button
             size="small"
@@ -397,7 +399,6 @@ function ManualVoucherForm({
             添加分录行
           </Button>
         }
-        style={{ marginBottom: 16 }}
       >
         <Spin spinning={fieldsQuery.isFetching}>
           {templateId == null && <Typography.Text type="secondary">请先选择凭证表——分录行字段按凭证表定义动态渲染。</Typography.Text>}
@@ -471,9 +472,9 @@ function ManualVoucherForm({
             </Tag>
           )}
         </div>
-      </Card>
+      </Panel>
 
-      <Card size="small" title="附件" style={{ marginBottom: 16 }}>
+      <Panel title="附件" padded className="fmp4-form-section">
         <Upload customRequest={uploadRequest} showUploadList={false} multiple={false}>
           <Button size="small">上传附件（临时对象，保存时确认绑定）</Button>
         </Upload>
@@ -497,20 +498,35 @@ function ManualVoucherForm({
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 8 }}>
           扩展名/MIME/大小由后端校验（不符返回 422 完整明细）；已上传未确认的临时附件 24h 后由系统清理。
         </Typography.Paragraph>
-      </Card>
+      </Panel>
 
-      <Space>
-        <Button type="primary" loading={submitting} onClick={handleSubmit} disabled={!editable}>
-          {mode === 'create' ? '保存' : '重提保存'}
-        </Button>
-        <Typography.Text type="secondary">
-          {mode === 'create'
-            ? '保存后凭证为待复核（PENDING），不进入汇总；复核通过后生效。'
-            : editable
-              ? '重提后凭证复位为待复核（PENDING）并清驳回原因。'
-              : '已生效凭证不可直接编辑（只能红冲/回滚）。'}
-        </Typography.Text>
-      </Space>
+      {/* §8.8 表单页：提交按钮吸底（sticky 贴 .fmp4-content-wrap 滚动容器底缘，
+          长表单滚动全程可见；负 margin 覆盖 .fmp4-content 左右 28px/底部 40px 内边距，
+          背景用 --bg 遮住滚动内容；提交中防重复点击由 loading 承载） */}
+      <div
+        style={{
+          position: 'sticky',
+          bottom: 0,
+          zIndex: 10,
+          margin: '0 -28px -40px',
+          padding: '12px 28px',
+          background: 'var(--bg)',
+          borderTop: '1px solid var(--border)',
+        }}
+      >
+        <Space>
+          <Button type="primary" loading={submitting} onClick={handleSubmit} disabled={!editable}>
+            {mode === 'create' ? '保存' : '重提保存'}
+          </Button>
+          <Typography.Text type="secondary">
+            {mode === 'create'
+              ? '保存后凭证为待复核（PENDING），不进入汇总；复核通过后生效。'
+              : editable
+                ? '重提后凭证复位为待复核（PENDING）并清驳回原因。'
+                : '已生效凭证不可直接编辑（只能红冲/回滚）。'}
+          </Typography.Text>
+        </Space>
+      </div>
     </Form>
   );
 }

@@ -22,6 +22,19 @@ export const PAGE_SIZE_PARAM = 'pageSize';
 export const DATE_FROM_PARAM = 'dateFrom';
 export const DATE_TO_PARAM = 'dateTo';
 
+/** 列表排序参数（ADR-0010）：sortField 逐端点 enum 白名单，sortOrder = asc | desc */
+export const SORT_FIELD_PARAM = 'sortField';
+export const SORT_ORDER_PARAM = 'sortOrder';
+
+/** 排序方向（ADR-0010）：三态交互为 升 → 降 → 取消 */
+export type SortOrder = 'asc' | 'desc';
+
+/** 排序参数（ADR-0010）：sortField 与 sortOrder 同现；null/缺省 = 默认序 */
+export interface SortParams {
+  sortField: string;
+  sortOrder: SortOrder;
+}
+
 /** 查询条件值：字符串或 null（null 表示未设置） */
 export type QueryParams = Record<string, string | null>;
 
@@ -33,6 +46,21 @@ export interface PaginationParams {
 
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 20;
+
+/**
+ * 从 URLSearchParams 解析排序参数（ADR-0010）：
+ * - sortField 缺省 → 无排序（默认序）；
+ * - sortOrder 缺省 → 契约默认升序（允许只传 sortField）；
+ * - sortOrder 非法 → 整体回退无排序（防止把非法值带到后端触发 400）。
+ */
+export function parseSortParams(search: URLSearchParams): { sortField: string | null; sortOrder: SortOrder | null } {
+  const sortField = search.get(SORT_FIELD_PARAM);
+  if (!sortField) return { sortField: null, sortOrder: null };
+  const sortOrder = search.get(SORT_ORDER_PARAM);
+  if (sortOrder === null) return { sortField, sortOrder: 'asc' };
+  if (sortOrder !== 'asc' && sortOrder !== 'desc') return { sortField: null, sortOrder: null };
+  return { sortField, sortOrder };
+}
 
 /** 计算当月 1 号至月末（yyyy-MM-dd 字符串元组） */
 export function currentMonthRange(today: Date = new Date()): [string, string] {
@@ -157,7 +185,9 @@ function parseExtras(search: URLSearchParams, extraKeys: readonly string[]): Que
       key === DATE_FROM_PARAM ||
       key === DATE_TO_PARAM ||
       key === MONTH_FROM_PARAM ||
-      key === MONTH_TO_PARAM
+      key === MONTH_TO_PARAM ||
+      key === SORT_FIELD_PARAM ||
+      key === SORT_ORDER_PARAM
     ) {
       continue;
     }
@@ -193,6 +223,7 @@ export function parseMonthQueryParams(
  * - page === 1 时省略 page 参数，保持 URL 简洁；
  * - 其他参数值为 null/空字符串时移除；
  * - mode='month' 时 from/to 为 yyyy-MM，写入 monthFrom/monthTo（报表页月模式）。
+ * - sort 非空时写入 sortField/sortOrder（ADR-0010）；不传 = 无排序参数。
  */
 export function buildSearchParams(
   pagination: PaginationParams,
@@ -200,6 +231,7 @@ export function buildSearchParams(
   to: string,
   extras: QueryParams,
   mode: 'day' | 'month' = 'day',
+  sort?: SortParams | null,
 ): URLSearchParams {
   const sp = new URLSearchParams();
   if (pagination.page > DEFAULT_PAGE) sp.set(PAGE_PARAM, String(pagination.page));
@@ -210,6 +242,10 @@ export function buildSearchParams(
   } else {
     sp.set(DATE_FROM_PARAM, from);
     sp.set(DATE_TO_PARAM, to);
+  }
+  if (sort) {
+    sp.set(SORT_FIELD_PARAM, sort.sortField);
+    sp.set(SORT_ORDER_PARAM, sort.sortOrder);
   }
   for (const [k, v] of Object.entries(extras)) {
     if (v === null || v === '') sp.delete(k);

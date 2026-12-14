@@ -19,7 +19,7 @@ import java.time.YearMonth;
 /**
  * 计划任务用例（工单 09 任务中心）：列表 / 详情 / 创建 / 更新（乐观锁） / 启停（CAS） / 立即执行。
  *
- * <p>服务端强制口径：列表默认当月按 {@code updated_at} 过滤，日期跨度最多 31 天（§4.2）；
+ * <p>服务端强制口径：期间必填（缺失 400）按 {@code updated_at} 过滤，日期跨度最多 31 天（§4.2）；
  * Cron 非法 400；job_code 重复 409；版本冲突 409；立即执行复用 {@link JobScheduler} 的建批逻辑，
  * 只创建 PENDING 批次（202 由 API 层承载），不推进 cron 调度指针。
  */
@@ -42,14 +42,17 @@ public class ScheduledJobService {
     }
 
     /**
-     * 计划任务列表（服务端分页）。dateFrom/dateTo 缺省时默认当月（按 updated_at 过滤）。
+     * 计划任务列表（服务端分页）。期间必填：dateFrom/dateTo 缺失 400（按 updated_at 过滤）。
      */
     @Transactional(readOnly = true)
-    public PageResponse<ScheduledJobResponse> page(LocalDate dateFrom, LocalDate dateTo, int page, int pageSize) {
+    public PageResponse<ScheduledJobResponse> page(LocalDate dateFrom, LocalDate dateTo,
+                                                   String sortField, String sortOrder,
+                                                   int page, int pageSize) {
         LocalDate[] range = JobQuerySupport.requireRange(dateFrom, dateTo);
         PageRequest pageRequest = JobQuerySupport.clampPage(page, pageSize);
         long total = scheduledJobMapper.countPage(range[0], range[1]);
         var list = scheduledJobMapper.selectPage(range[0], range[1],
+                sortField, sortOrder,
                 pageRequest.getPageSize(), pageRequest.offset());
         return PageResponse.of(total, pageRequest, list.stream()
                 .map(ScheduledJobResponse::from)

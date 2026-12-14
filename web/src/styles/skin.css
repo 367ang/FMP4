@@ -1,0 +1,1234 @@
+/* ============================================================
+   FMP4 组件皮肤层（设计规范 §8/§12）
+   作用域：body.fmp4-skin —— antd 的 Modal/Drawer/Select 等 portal 也挂在 body 下，
+   因此用 body 作用域而不是 #root。
+   原则：能用 antd component token 表达的，优先放 antdTheme.ts；这里只放
+   token 表达不了的“形态”（主按钮底色、表格底栏、弹层分栏、徽章三色等）。
+   ============================================================ */
+
+body.fmp4-skin {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* ---------- 壳层 ---------- */
+.fmp4-app {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.fmp4-sider {
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--border);
+}
+
+.fmp4-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.fmp4-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 14px;
+  flex: none;
+}
+
+.fmp4-brand-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+[data-theme='dark'] .fmp4-brand-mark {
+  background: var(--accent);
+  color: #fff;
+}
+
+.fmp4-brand-name {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fmp4-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+}
+
+.fmp4-nav .ant-menu {
+  background: transparent;
+  border-inline-end: none;
+}
+
+.fmp4-nav .ant-menu-item-group-title {
+  padding: 14px 8px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-3);
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+}
+
+.fmp4-nav .ant-menu-item {
+  border-radius: var(--radius);
+}
+
+.fmp4-nav .ant-menu-item-selected {
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-weight: 500;
+}
+
+.fmp4-nav .ant-menu-item-selected::after {
+  display: none;
+}
+
+[data-theme='dark'] .fmp4-nav .ant-menu-item-selected {
+  background: var(--accent-weak);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.fmp4-sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  flex: none;
+}
+
+.fmp4-avatar {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted-bg);
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.fmp4-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.fmp4-user-name {
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fmp4-user-role {
+  font-size: 11px;
+  color: var(--fg-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fmp4-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.fmp4-topbar {
+  height: 48px;
+  line-height: normal;
+  padding: 0 24px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: none;
+}
+
+.fmp4-content-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fmp4-content {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px 28px 40px;
+  box-sizing: border-box;
+}
+
+/* ---------- 页头 / 面板 ---------- */
+.fmp4-page-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ---------- 表格固定可视区（设计规范 §8.4 增补，B2 修订轮） ----------
+   fill 模式：页面占满内容区剩余高度、页面级不出现纵向滚动；Panel 撑满剩余高度，
+   表格体在固定高度内滚动、分页底栏钉在面板底部；内容上限 1440 居中不变。
+   仅试点三页接入（PageShell fill），B3 铺开时评估推广。 */
+.fmp4-content:has(> .fmp4-page-shell--fill) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-bottom: 24px;
+}
+
+.fmp4-page-shell--fill {
+  flex: 1;
+  min-height: 0;
+}
+
+.fmp4-page-shell--fill .fmp4-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fmp4-page-shell--fill .fmp4-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* flush 表格面板：Table 各层纵向传导撑满，表格体滚动区由 flex 决定实际高度
+   （scroll.y 仅用于触发 rc-table 固定表头模式，inline maxHeight 由下方覆盖） */
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush {
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 注意 antd v5 真实层级：.ant-table-wrapper > .ant-spin-nested-loading > .ant-spin-container
+   > .ant-table > .ant-table-container（wrapper 在 spin 外层），故 spin 层用后代选择器匹配 */
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-wrapper,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-spin-nested-loading,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-spin-container,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table,
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-header {
+  flex: none;
+}
+
+.fmp4-page-shell--fill .fmp4-panel-body.is-flush .ant-table-body {
+  flex: 1;
+  min-height: 0;
+  /* rc-table 以 inline maxHeight 承载 scroll.y，这里由 flex 接管实际高度 */
+  max-height: none !important;
+}
+
+.fmp4-page-shell--fill .fmp4-table-footer {
+  flex: none;
+}
+
+.fmp4-page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fmp4-page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--fg);
+}
+
+.fmp4-page-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-3);
+  line-height: 1.5;
+  max-width: 900px;
+}
+
+.fmp4-page-extra {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fmp4-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fmp4-section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.fmp4-form-section {
+  margin-bottom: 16px;
+}
+
+.fmp4-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.fmp4-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+}
+
+.fmp4-panel-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.fmp4-panel-extra {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.fmp4-panel-body {
+  padding: 16px;
+}
+
+.fmp4-panel-body.is-flush {
+  padding: 0;
+}
+
+/* ---------- 工具条 / 表格底栏 ---------- */
+.fmp4-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fmp4-table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.fmp4-table-total {
+  font-size: 12px;
+  color: var(--fg-2);
+  /* 「共 N 条」等宽数字（§8.7 增补） */
+  font-variant-numeric: tabular-nums;
+}
+
+.fmp4-mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+}
+
+.fmp4-muted-text {
+  color: var(--fg-3);
+}
+
+.fmp4-pct {
+  font-size: 12px;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 徽章（§7 状态字典） ---------- */
+.fmp4-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.fmp4-badge--success {
+  color: var(--success);
+  background: var(--success-bg);
+  border-color: var(--success-bd);
+}
+
+.fmp4-badge--warning {
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-color: var(--warning-bd);
+}
+
+.fmp4-badge--danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger-bd);
+}
+
+.fmp4-badge--info {
+  color: var(--info);
+  background: var(--info-bg);
+  border-color: var(--info-bd);
+}
+
+.fmp4-badge--muted {
+  color: var(--muted-fg);
+  background: var(--muted-bg);
+  border-color: var(--muted-bd);
+}
+
+/* ---------- 错误块 ---------- */
+.fmp4-error-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--danger-bd);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+.fmp4-error-block.is-warning {
+  border-color: var(--warning-bd);
+  background: var(--warning-bg);
+}
+
+.fmp4-error-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.fmp4-error-block.is-warning .fmp4-error-title {
+  color: var(--warning);
+}
+
+.fmp4-error-detail {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+
+.fmp4-error-trace {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  color: var(--fg-3);
+  word-break: break-all;
+}
+
+.fmp4-error-close {
+  align-self: flex-end;
+  border: none;
+  background: none;
+  color: var(--fg-3);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+}
+
+.fmp4-error-close:hover {
+  background: var(--bg-subtle);
+  color: var(--fg);
+}
+
+/* ---------- 影响范围列表 ---------- */
+.fmp4-impact {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.fmp4-impact li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.fmp4-impact .dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fg-3);
+  position: relative;
+  top: -2px;
+}
+
+/* ---------- 异步批次条 ---------- */
+.fmp4-batch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.fmp4-progress {
+  flex: 1;
+  min-width: 160px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted-bg);
+  overflow: hidden;
+}
+
+.fmp4-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.fmp4-progress.is-indeterminate .fmp4-progress-fill {
+  width: 40%;
+  animation: fmp4-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes fmp4-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+/* ---------- 登录页 ---------- */
+.fmp4-login {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-subtle);
+}
+
+.fmp4-login-panel {
+  width: 380px;
+  max-width: 100%;
+  padding: 28px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-sizing: border-box;
+}
+
+.fmp4-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.fmp4-login-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.fmp4-login-sub {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* ============================================================
+   antd 组件形态覆盖
+   ============================================================ */
+
+/* ---------- Button ---------- */
+body.fmp4-skin .ant-btn {
+  height: 28px;
+  padding-block: 0;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+body.fmp4-skin .ant-btn-sm {
+  height: 24px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+body.fmp4-skin .ant-btn-lg {
+  height: 32px;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+
+body.fmp4-skin .ant-btn-primary {
+  background: var(--btn-bg);
+  border-color: var(--btn-bg);
+  color: var(--btn-fg);
+}
+
+body.fmp4-skin .ant-btn-primary:not(:disabled):hover,
+body.fmp4-skin .ant-btn-primary:not(:disabled):active {
+  background: var(--btn-bg-h);
+  border-color: var(--btn-bg-h);
+  color: var(--btn-fg);
+}
+
+/* primary + ghost：reference 的次按钮（.btn-ghost），不是实心主按钮 */
+body.fmp4-skin .ant-btn-primary.ant-btn-background-ghost {
+  background: transparent;
+  border-color: var(--border-2);
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn-primary.ant-btn-background-ghost:not(:disabled):hover,
+body.fmp4-skin .ant-btn-primary.ant-btn-background-ghost:not(:disabled):active {
+  background: var(--bg-subtle);
+  border-color: var(--border-2);
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn-primary:disabled {
+  background: var(--btn-bg);
+  border-color: var(--btn-bg);
+  color: var(--btn-fg);
+  opacity: 0.45;
+}
+
+body.fmp4-skin .ant-btn-default {
+  background: var(--panel);
+  border-color: var(--border-2);
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn-default:not(:disabled):hover,
+body.fmp4-skin .ant-btn-default:not(:disabled):active {
+  background: var(--bg-subtle);
+  border-color: var(--border-2);
+  color: var(--fg);
+}
+
+/* dashed 次按钮统一成 reference 的 ghost 形态（实线边框） */
+body.fmp4-skin .ant-btn-dashed {
+  background: var(--panel);
+  border-style: solid;
+  border-color: var(--border-2);
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn-dashed:not(:disabled):hover,
+body.fmp4-skin .ant-btn-dashed:not(:disabled):active {
+  background: var(--bg-subtle);
+  border-color: var(--border-2);
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn-dangerous {
+  background: var(--panel);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+body.fmp4-skin .ant-btn-dangerous:not(:disabled):hover,
+body.fmp4-skin .ant-btn-dangerous:not(:disabled):active {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* 主按钮 + danger：reference .btn-danger 是描边，不是实心红 */
+body.fmp4-skin .ant-btn-primary.ant-btn-dangerous {
+  background: var(--panel);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+body.fmp4-skin .ant-btn-primary.ant-btn-dangerous:not(:disabled):hover,
+body.fmp4-skin .ant-btn-primary.ant-btn-dangerous:not(:disabled):active {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+body.fmp4-skin .ant-btn-link {
+  height: auto;
+  padding: 0;
+  color: var(--fg);
+  background: transparent;
+  border-color: transparent;
+}
+
+body.fmp4-skin .ant-btn-link:not(:disabled):hover,
+body.fmp4-skin .ant-btn-link:not(:disabled):active {
+  color: var(--fg);
+  background: transparent;
+  text-decoration: underline;
+}
+
+body.fmp4-skin .ant-btn-link.ant-btn-dangerous {
+  color: var(--danger);
+  background: transparent;
+  border-color: transparent;
+}
+
+body.fmp4-skin .ant-btn:focus-visible {
+  outline: 2px solid var(--accent-weak);
+  outline-offset: 2px;
+}
+
+/* ---------- 输入类 ---------- */
+body.fmp4-skin .ant-input,
+body.fmp4-skin .ant-input-affix-wrapper,
+body.fmp4-skin .ant-select-selector,
+body.fmp4-skin .ant-picker,
+body.fmp4-skin .ant-input-number {
+  border-color: var(--border-2);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-input:focus,
+body.fmp4-skin .ant-input-focused,
+body.fmp4-skin .ant-input-affix-wrapper-focused,
+body.fmp4-skin .ant-select-focused .ant-select-selector,
+body.fmp4-skin .ant-picker-focused,
+body.fmp4-skin .ant-input-number-focused {
+  border-color: var(--accent-bright);
+  box-shadow: none;
+}
+
+body.fmp4-skin .ant-input::placeholder,
+body.fmp4-skin .ant-select-selection-placeholder {
+  color: var(--fg-3);
+}
+
+body.fmp4-skin .ant-form-item-label > label {
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+/* ---------- Table ---------- */
+body.fmp4-skin .ant-table {
+  font-size: 13px;
+}
+
+body.fmp4-skin .ant-table-thead > tr > th {
+  /* 表头加重（§8.4 增补）：底色由 antdTheme Table.headerBg（--bg-subtle 对应值）承担 */
+  font-weight: 600;
+  color: var(--fg-2);
+  border-bottom: 1px solid var(--border);
+}
+
+/* 排序激活列：文字升为正文色加重（§8.4 增补），底色由 headerSortActiveBg token 承担 */
+body.fmp4-skin .ant-table-thead > tr > th.ant-table-column-sort {
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-table-thead > tr > th::before {
+  display: none;
+}
+
+body.fmp4-skin .ant-table-tbody > tr > td {
+  border-bottom: 1px solid var(--border);
+}
+
+body.fmp4-skin .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: var(--bg-subtle);
+}
+
+body.fmp4-skin .ant-table-tbody > tr.ant-table-placeholder > td {
+  border-bottom: none;
+}
+
+body.fmp4-skin .ant-table-cell-scrollbar {
+  box-shadow: none;
+}
+
+/* ---------- 列设置弹层（§8.4，B2 修订轮）：popupRender 自定义容器自带面板形态 ----------
+   背景/边框/圆角/阴影/内边距齐备，Checkbox 行 hover 用 --bg-subtle；不做全屏遮罩。 */
+.fmp4-col-settings-pop {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  padding: 8px 12px;
+}
+
+.fmp4-col-settings-pop .ant-checkbox-wrapper {
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+}
+
+.fmp4-col-settings-pop .ant-checkbox-wrapper:not(.ant-checkbox-wrapper-disabled):hover {
+  background: var(--bg-subtle);
+}
+
+/* ---------- 列设置齿轮（§8.4，2026-12-13 修订：置于操作列表头内居右） ---------- */
+.fmp4-col-head-actions {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+
+body.fmp4-skin .fmp4-col-head-actions .fmp4-col-settings-trigger {
+  color: var(--fg-3);
+}
+
+body.fmp4-skin .fmp4-col-head-actions .fmp4-col-settings-trigger:hover {
+  color: var(--fg);
+}
+
+/* ---------- 空态彩蛋占位（§10：空状态允许、一句、不戏谑账务） ---------- */
+.fmp4-empty-egg {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* ---------- Pagination ---------- */
+body.fmp4-skin .ant-pagination {
+  font-size: 12px;
+}
+
+body.fmp4-skin .ant-pagination .ant-pagination-item {
+  min-width: 24px;
+  height: 24px;
+  line-height: 22px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+body.fmp4-skin .ant-pagination .ant-pagination-item a {
+  color: var(--fg-2);
+}
+
+body.fmp4-skin .ant-pagination .ant-pagination-item-active {
+  border-color: var(--fg);
+  font-weight: 500;
+}
+
+body.fmp4-skin .ant-pagination .ant-pagination-item-active a {
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-pagination .ant-pagination-prev .ant-pagination-item-link,
+body.fmp4-skin .ant-pagination .ant-pagination-next .ant-pagination-item-link {
+  height: 24px;
+  width: 24px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--fg-2);
+}
+
+body.fmp4-skin .ant-pagination .ant-pagination-options {
+  margin-inline-start: 8px;
+}
+
+/* ---------- Menu ---------- */
+body.fmp4-skin .ant-menu-inline,
+body.fmp4-skin .ant-menu-vertical {
+  border-inline-end: none;
+}
+
+body.fmp4-skin .ant-menu-item {
+  border-radius: var(--radius);
+}
+
+/* ---------- Tabs ---------- */
+body.fmp4-skin .ant-tabs-top > .ant-tabs-nav::before {
+  border-bottom: 1px solid var(--border);
+}
+
+body.fmp4-skin .ant-tabs-tab {
+  padding: 8px 12px;
+}
+
+body.fmp4-skin .ant-tabs-tab + .ant-tabs-tab {
+  margin: 0 0 0 4px;
+}
+
+body.fmp4-skin .ant-tabs-tab .ant-tabs-tab-btn {
+  font-size: 13px;
+}
+
+body.fmp4-skin .ant-tabs-ink-bar {
+  height: 2px;
+}
+
+/* ---------- Modal ---------- */
+body.fmp4-skin .ant-modal .ant-modal-content {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+body.fmp4-skin .ant-modal .ant-modal-header {
+  margin: 0;
+  padding: 14px 44px 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+body.fmp4-skin .ant-modal .ant-modal-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.fmp4-skin .ant-modal .ant-modal-body {
+  padding: 16px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+body.fmp4-skin .ant-modal .ant-modal-footer {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+body.fmp4-skin .ant-modal .ant-modal-close {
+  top: 12px;
+  inset-inline-end: 12px;
+}
+
+/* ---------- Drawer ---------- */
+body.fmp4-skin .ant-drawer .ant-drawer-content {
+  background: var(--panel);
+}
+
+body.fmp4-skin .ant-drawer .ant-drawer-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+body.fmp4-skin .ant-drawer .ant-drawer-header-title {
+  flex-direction: row-reverse;
+}
+
+body.fmp4-skin .ant-drawer .ant-drawer-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.fmp4-skin .ant-drawer .ant-drawer-close {
+  margin-inline: 8px 0;
+}
+
+body.fmp4-skin .ant-drawer .ant-drawer-body {
+  padding: 16px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+
+body.fmp4-skin .ant-drawer .ant-drawer-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+body.fmp4-skin .ant-drawer .ant-drawer-footer .ant-btn {
+  height: 32px;
+}
+
+/* ---------- Card（仅残留场景） ---------- */
+body.fmp4-skin .ant-card {
+  border-color: var(--border);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+body.fmp4-skin .ant-card .ant-card-head {
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+body.fmp4-skin .ant-card .ant-card-head-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.fmp4-skin .ant-card .ant-card-body {
+  padding: 16px;
+}
+
+/* ---------- Descriptions ---------- */
+body.fmp4-skin .ant-descriptions .ant-descriptions-item-label {
+  font-size: 11px;
+  color: var(--fg-3);
+}
+
+body.fmp4-skin .ant-descriptions .ant-descriptions-item-content {
+  font-size: 13px;
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-descriptions .ant-descriptions-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body.fmp4-skin .ant-descriptions-bordered .ant-descriptions-item-label {
+  background: var(--bg-subtle);
+  border-color: var(--border);
+}
+
+body.fmp4-skin .ant-descriptions-bordered .ant-descriptions-item-content {
+  border-color: var(--border);
+}
+
+/* ---------- Alert ---------- */
+body.fmp4-skin .ant-alert {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+body.fmp4-skin .ant-alert .ant-alert-message {
+  font-weight: 500;
+}
+
+body.fmp4-skin .ant-alert .ant-alert-description {
+  font-size: 12px;
+}
+
+body.fmp4-skin .ant-alert-error {
+  background: var(--danger-bg);
+  border-color: var(--danger-bd);
+}
+
+body.fmp4-skin .ant-alert-warning {
+  background: var(--warning-bg);
+  border-color: var(--warning-bd);
+}
+
+body.fmp4-skin .ant-alert-info {
+  background: var(--info-bg);
+  border-color: var(--info-bd);
+}
+
+body.fmp4-skin .ant-alert-success {
+  background: var(--success-bg);
+  border-color: var(--success-bd);
+}
+
+/* ---------- Empty ---------- */
+body.fmp4-skin .ant-empty .ant-empty-description {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+body.fmp4-skin .ant-empty .ant-empty-image {
+  opacity: 0.55;
+}
+
+/* ---------- Message ---------- */
+body.fmp4-skin .ant-message .ant-message-notice-content {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  font-size: 13px;
+  color: var(--fg);
+}
+
+/* ---------- Dropdown / Select ---------- */
+body.fmp4-skin .ant-dropdown .ant-dropdown-menu,
+body.fmp4-skin .ant-select-dropdown {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+
+body.fmp4-skin .ant-dropdown-menu-item {
+  font-size: 13px;
+}
+
+body.fmp4-skin .ant-select-item {
+  font-size: 13px;
+}
+
+body.fmp4-skin .ant-select-item-option-selected {
+  background: var(--accent-weak);
+  color: var(--fg);
+  font-weight: 500;
+}
+
+/* ---------- Tag（非状态字典的元数据标签） ---------- */
+body.fmp4-skin .ant-tag {
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  padding-inline: 8px;
+  margin-inline-end: 0;
+}
+
+/* ---------- Segmented / Breadcrumb ---------- */
+body.fmp4-skin .ant-segmented {
+  border-radius: var(--radius);
+  font-size: 13px;
+  background: var(--bg-subtle);
+}
+
+body.fmp4-skin .ant-breadcrumb {
+  font-size: 13px;
+}
+
+body.fmp4-skin .ant-breadcrumb a,
+body.fmp4-skin .ant-breadcrumb-link {
+  color: var(--fg-2);
+}
+
+body.fmp4-skin .ant-breadcrumb-separator {
+  color: var(--border-2);
+}
+
+/* ---------- Typography / Spin ---------- */
+body.fmp4-skin .ant-typography {
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-typography-secondary {
+  color: var(--fg-3);
+}
+
+body.fmp4-skin .ant-spin-dot-item {
+  background-color: var(--accent);
+}
+
+/* ---------- 行操作语义色（设计规范 §8.2，2026-12-08 决策采纳；view 档 2026-12-13 修订为次要灰） ----------
+   三档：view=次要灰 --fg-2（hover 升正文）· edit=accent（暗用 accent-bright）· danger=danger；
+   置于文件末尾以覆盖上方 .ant-btn-link 系列（含 :hover/:active 变体）。 */
+.fmp4-ops {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  row-gap: 2px;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+
+/* 树节点行内操作（科目管理 Tree）：隔离 stopPropagation 并与节点名留距 */
+.fmp4-tree-node-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.fmp4-ops .ant-btn {
+  flex: none;
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--view {
+  color: var(--fg-2);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit {
+  color: var(--accent);
+}
+
+[data-theme='dark'] body.fmp4-skin .ant-btn.fmp4-rowaction--edit,
+[data-theme='dark'] body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):hover,
+[data-theme='dark'] body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):active {
+  color: var(--accent-bright);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger {
+  color: var(--danger);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):active,
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):active,
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):active {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--view:not(:disabled):active {
+  color: var(--fg);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--edit:not(:disabled):active {
+  color: var(--accent);
+}
+
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):hover,
+body.fmp4-skin .ant-btn.fmp4-rowaction--danger:not(:disabled):active {
+  color: var(--danger);
+}

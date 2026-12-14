@@ -1,11 +1,15 @@
-import { Card, Empty, Typography } from 'antd';
+import { Empty } from 'antd';
+
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 
 function AccountingPage() {
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>账务处理</Typography.Title>
-      <Empty description="建设中" />
-    </Card>
+    <PageShell title="账务处理" description="事件账务、手工凭证、凭证查询。">
+      <Panel padded>
+        <Empty description="建设中" />
+      </Panel>
+    </PageShell>
   );
 }
 

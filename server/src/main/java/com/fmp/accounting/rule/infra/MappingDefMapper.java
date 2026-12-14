@@ -24,6 +24,8 @@ public interface MappingDefMapper {
      */
     List<MappingDef> selectPage(@Param("codeLike") String codeLike,
                                 @Param("nameLike") String nameLike,
+                                @Param("sortField") String sortField,
+                                @Param("sortOrder") String sortOrder,
                                 @Param("limit") int limit,
                                 @Param("offset") int offset);
 

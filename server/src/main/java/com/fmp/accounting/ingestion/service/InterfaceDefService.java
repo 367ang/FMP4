@@ -66,10 +66,12 @@ public class InterfaceDefService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<InterfaceDefResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<InterfaceDefResponse> page(String codeLike, String nameLike,
+                                                   String sortField, String sortOrder, PageRequest pageRequest) {
         long total = interfaceDefMapper.count(codeLike, nameLike);
         var list = interfaceDefMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(InterfaceDefService::toResponse)
                 .toList();

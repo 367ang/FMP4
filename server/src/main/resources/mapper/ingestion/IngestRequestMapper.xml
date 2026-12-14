@@ -81,7 +81,17 @@
                 WHERE h.request_id = r.id) AS line_count
         FROM ingest_request r
         <include refid="pageFilter"/>
-        ORDER BY r.received_at DESC, r.id DESC
+        <!-- 列表排序（ADR-0010）：sortField 白名单 × 方向展开为固定 ORDER BY 子句，禁止 ${} 拼接（红线 9）；
+             以 id 作稳定次序键（与默认序一致）；白名单外或全空 = 默认接收时间倒序；COUNT 查询不受排序影响 -->
+        <choose>
+            <when test="sortField == 'interfaceCode' and sortOrder == 'desc'">ORDER BY r.interface_code DESC, r.id DESC</when>
+            <when test="sortField == 'interfaceCode'">ORDER BY r.interface_code, r.id</when>
+            <when test="sortField == 'status' and sortOrder == 'desc'">ORDER BY r.status DESC, r.id DESC</when>
+            <when test="sortField == 'status'">ORDER BY r.status, r.id</when>
+            <when test="sortField == 'receivedAt' and sortOrder == 'desc'">ORDER BY r.received_at DESC, r.id DESC</when>
+            <when test="sortField == 'receivedAt'">ORDER BY r.received_at, r.id</when>
+            <otherwise>ORDER BY r.received_at DESC, r.id DESC</otherwise>
+        </choose>
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { SessionContext } from '@/app/session/session-context';
@@ -269,6 +269,54 @@ describe('SubjectLedgerPage 科目明细账页', () => {
 
         await user.click(screen.getByRole('button', { name: /导\s*出/ }));
         expect(await screen.findByText('REPORT_EXPORT_TOO_LARGE')).toBeInTheDocument();
-        expect(screen.getByText(/trace-9/)).toBeInTheDocument();
+        expect(screen.getByText('trace-9')).toBeInTheDocument();
     }, 60000);
+});
+
+describe('SubjectLedgerPage B 端列表模式（B3b-2）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('列设置：隐藏币种列并持久化；主标识列不可隐藏（§8.4，齿轮置于末列表头）', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => jsonResponse(pageBody([ledgerRow()]))),
+    );
+
+    renderPage();
+    await screen.findAllByText('1002.01', {}, { timeout: 10000 });
+
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    expect(screen.getByRole('checkbox', { name: '一级科目' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '币种' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '币种' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.subject-ledger')).toContain('currency');
+  });
+
+  it('空态两态之 no-result：有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => jsonResponse(pageBody([]))));
+    const user = userEvent.setup();
+
+    renderPage('/reports/subject-ledger?subjectCode=ZZZ');
+    expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).not.toContain('subjectCode=ZZZ');
+    });
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+  });
+
+  it('空态两态之 no-data：无条件空展示「暂无数据」（只读报表无引导动作）', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => jsonResponse(pageBody([]))));
+
+    renderPage();
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '清空筛选条件' })).toBeNull();
+  });
 });

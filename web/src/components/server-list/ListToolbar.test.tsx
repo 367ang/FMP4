@@ -59,4 +59,32 @@ describe('ListToolbar', () => {
     );
     expect(screen.getByLabelText('单据号')).toBeInTheDocument();
   });
+
+  it('未传 advanced：不渲染「展开筛选」切换（行为与现状完全一致）', () => {
+    render(<ListToolbar onSearch={() => {}} onReset={() => {}} />);
+    expect(screen.queryByRole('button', { name: /展\s*开\s*筛\s*选/ })).not.toBeInTheDocument();
+  });
+
+  it('传入 advanced：切换按钮控制低频区显隐，查询/重置/导出语义不变（§8.3 折叠槽）', async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    render(
+      <ListToolbar onSearch={onSearch} onReset={() => {}} advanced={<span>低频条件</span>}>
+        <input aria-label="关键词" />
+      </ListToolbar>,
+    );
+    // 默认收起
+    expect(screen.queryByText('低频条件')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /展\s*开\s*筛\s*选/ }));
+    expect(screen.getByText('低频条件')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /收\s*起\s*筛\s*选/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /收\s*起\s*筛\s*选/ }));
+    expect(screen.queryByText('低频条件')).not.toBeInTheDocument();
+
+    // 三按钮语义不变：查询仍可回调
+    await user.click(screen.getByRole('button', { name: /查\s*询/ }));
+    expect(onSearch).toHaveBeenCalledTimes(1);
+  });
 });

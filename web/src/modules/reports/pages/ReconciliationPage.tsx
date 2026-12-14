@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Card, Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Input, Select, Space, Table, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import { useEffect, useState } from 'react';
 
@@ -10,20 +10,33 @@ import type { ReconciliationDiffItem, ReconciliationQuery, ReconciliationRow } f
 import { ApiError } from '@/api/client';
 import AmountText from '@/components/AmountText';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import StatusTag from '@/components/StatusTag';
-import { DayRangePicker, ListToolbar, ServerPagination, useUrlQueryState } from '@/components/server-list';
+import {
+  DayRangePicker,
+  ListEmptyState,
+  ListToolbar,
+  ServerPagination,
+  TableColumnSettings,
+  useColumnSettings,
+  useUrlQueryState,
+} from '@/components/server-list';
 import { useExport } from '@/components/export/useExport';
 import ReconciliationRowDrawer from '../components/ReconciliationRowDrawer';
 
 /**
- * 业财对账页（工单 12 + 13，概要设计 §9.2 / ADR-0008）：ListToolbar + DayRangePicker（≤31 天、
- * 默认当月）+ 会计事件下拉（复用会计事件列表端点）+ bizNo/batchId/status/diffType/currency 筛选；
- * 条件进 URL search params、服务端分页；行 = 事件来源范围内目标记录（锚点）+ 手工凭证
- * 「财务自录」来源域行。列：业务单号/会计日期/状态（StatusTag 中文）/冲销状态/正向凭证号/
- * 业务值（跳 A）/锚点值/账务值/差额（业务值 − 账务值，负数红字）/净额/差异类型（多个 Tag，
- * 提示项按后端 advisory 标志渲染中性灰）/备注；差异行高亮；行点击打开对账行详情抽屉
- * （双向穿透：查看凭证 VoucherDetailDrawer、查看原始单据接口行）；导出按钮接 useExport
- * （参数 = 当前筛选，与列表同口径）。错误 ErrorAlert 含 traceId。
+ * 业财对账页（工单 12 + 13，概要设计 §9.2 / ADR-0008；B3b-2 B 端列表模式接线）：ListToolbar
+ * （低频条件折叠）+ DayRangePicker（≤31 天、默认当月）+ 会计事件下拉（复用会计事件列表端点）+
+ * bizNo/batchId/status/diffType/currency 筛选；条件进 URL search params、服务端分页；行 = 事件
+ * 来源范围内目标记录（锚点）+ 手工凭证「财务自录」来源域行。列：业务单号/会计日期/状态
+ * （StatusTag 中文）/冲销状态/正向凭证号/业务值（跳 A）/锚点值/账务值/差额（业务值 − 账务值，
+ * 负数红字）/净额/差异类型（多个 Tag，提示项按后端 advisory 标志渲染中性灰）/备注；差异行高亮；
+ * 行点击打开对账行详情抽屉（双向穿透：查看凭证 VoucherDetailDrawer、查看原始单据接口行）；
+ * 导出按钮接 useExport（参数 = 当前筛选，与列表同口径）。错误 ErrorAlert 含 traceId。
+ * 排序不适用（报表默认序即业务序，契约未扩展，见任务 B3b-2 口径）；列设置齿轮嵌操作列表头
+ * （fmp4-cols.reconciliation）；空态两态；固定可视区（fill + scroll.y 仅触发固定表头）。
  */
 
 /** 差异类型中文文案（颜色不在此映射——由后端 advisory 标志单源决定：提示项中性灰、阻断差异红色） */
@@ -55,6 +68,24 @@ const STATUS_OPTIONS = [
 
 const EXTRA_KEYS = ['eventId', 'bizNo', 'batchId', 'status', 'diffType', 'currency'] as const;
 
+/** 列设置元数据（《规范》§8.4）：主标识列（业务单号）与操作列不可隐藏；pageKey = reconciliation */
+const RECONCILIATION_COLUMN_META = [
+  { key: 'bizNo', title: '业务单号', alwaysVisible: true },
+  { key: 'accountingDate', title: '会计日期' },
+  { key: 'status', title: '状态' },
+  { key: 'reversalStatus', title: '冲销状态' },
+  { key: 'voucherNo', title: '正向凭证号' },
+  { key: 'businessValue', title: '业务值' },
+  { key: 'anchorValue', title: '锚点值' },
+  { key: 'voucherValue', title: '账务值' },
+  { key: 'varianceAmount', title: '差额' },
+  { key: 'netAmount', title: '净额' },
+  { key: 'diffTypes', title: '差异类型' },
+  { key: 'manualMeta', title: '录入人 / 复核状态' },
+  { key: 'remark', title: '备注' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
 function ReconciliationPage() {
   const { state, setConditions, setPagination, reset } = useUrlQueryState({ extraKeys: EXTRA_KEYS });
   const eventIdParam = state.extras.eventId ?? '';
@@ -73,6 +104,8 @@ function ReconciliationPage() {
     setDraftDiffType(state.extras.diffType ?? '');
     setDraftCurrency(state.extras.currency ?? '');
   }, [state.extras.bizNo, state.extras.batchId, state.extras.status, state.extras.diffType, state.extras.currency]);
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.reconciliation，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings('reconciliation', RECONCILIATION_COLUMN_META);
 
   // 会计事件下拉（复用会计事件列表端点）
   const eventsQuery = useQuery({
@@ -156,6 +189,11 @@ function ReconciliationPage() {
   const error = listQuery.error instanceof ApiError ? listQuery.error : undefined;
   const rows = listQuery.data?.list ?? [];
 
+  // 空态两态判定（§8.6）：bizNo/batchId/status/diffType/currency 属筛选条件（eventId 为查询前提，page/pageSize 不算）
+  const hasFilter = Boolean(
+    state.extras.bizNo || state.extras.batchId || state.extras.status || state.extras.diffType || state.extras.currency,
+  );
+
   const columns: TableProps<ReconciliationRow>['columns'] = [
     {
       title: '业务单号',
@@ -169,7 +207,12 @@ function ReconciliationPage() {
             <Typography.Text type="secondary">{row.voucherNo ?? '—'}</Typography.Text>
           </Space>
         ) : (
-          (row.bizNo ?? '—')
+          // 主标识列（§8.4）：编码类一键复制（§8.4）
+          row.bizNo ? (
+            <Typography.Text copyable={{ text: row.bizNo }}>{row.bizNo}</Typography.Text>
+          ) : (
+            '—'
+          )
         ),
     },
     {
@@ -183,12 +226,14 @@ function ReconciliationPage() {
       title: '状态',
       key: 'status',
       width: 110,
+      align: 'center',
       render: (_, row) => (
         <Space size={4} wrap>
           {/* 后端 accountingStatusLabel 与概要设计 §9.2-4 对账口径逐字一致（NEW→未生成、
               生成失败、已红冲；财务自录），未收录编码回显 StatusTag 字典 */}
           {row.accountingStatusLabel ?? <StatusTag status={row.accountingStatus ?? ''} />}
-          {row.rolledBack ? <Tag color="default" style={{ borderRadius: 999 }}>已回滚</Tag> : null}
+          {/* 回滚态走 StatusTag 字典（§7 唯一来源：ROLLED_BACK 中性灰），不再页内直写 Tag */}
+          {row.rolledBack ? <StatusTag status="ROLLED_BACK" /> : null}
         </Space>
       ),
     },
@@ -197,6 +242,7 @@ function ReconciliationPage() {
       dataIndex: 'reversalStatus',
       key: 'reversalStatus',
       width: 90,
+      align: 'center',
       render: (v: string | null) => <StatusTag status={v ?? ''} kind="reversal" />,
     },
     {
@@ -204,7 +250,8 @@ function ReconciliationPage() {
       dataIndex: 'voucherNo',
       key: 'voucherNo',
       width: 180,
-      render: (v: string | null) => v ?? '—',
+      // 编码类一键复制（§8.4）
+      render: (v: string | null) => (v ? <Typography.Text copyable={{ text: v }}>{v}</Typography.Text> : '—'),
     },
     {
       title: '业务值',
@@ -285,29 +332,70 @@ function ReconciliationPage() {
       ),
     },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4）：偏好持久化 fmp4-cols.reconciliation
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={RECONCILIATION_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
       width: 90,
+      // 操作列固定右侧（§8.4），配合 scroll.x；常规桌面宽度无横向滚动，主标识列不做 fixed:left
+      fixed: 'right',
       render: (_, row) => (
-        <a data-testid="row-detail-link" onClick={() => setDetailRow(row)}>
-          详情
-        </a>
+        <RowActions>
+          <RowAction testId="row-detail-link" onClick={() => setDetailRow(row)}>
+            详情
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
 
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
+
   return (
-    <Card>
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        业财对账
-      </Typography.Title>
+    <PageShell
+      title="业财对账"
+      description="行 = 所选事件来源范围内的目标记录（锚点）+ 范围内手工凭证（财务自录）；跳 A 沿数据规则冻结快照比对接口行值与目标列，跳 B 沿事件冻结快照比对目标列值与分录金额；差额 = 业务值 − 账务值；日期范围最多 31 天。"
+      fill
+    >
       <ListToolbar
         onSearch={handleSearch}
+        // 重置口径（§8.3 D-R1）：useUrlQueryState.reset = 清空条件 + 期间恢复默认当月 + 页码归 1 + 自动查询
         onReset={reset}
         loading={listQuery.isFetching}
         onExport={handleExport}
         exporting={exporting}
         exportDisabled={eventId == null}
+        advanced={
+          <>
+            {/* 筛选控件 ≥6 启用折叠（§8.3）：事件/期间/业务单号/状态/差异类型常显，批次 ID/币种收进「展开筛选」 */}
+            <Input
+              aria-label="批次 ID"
+              placeholder="批次 ID"
+              allowClear
+              style={{ width: 120 }}
+              value={draftBatchId}
+              onChange={(e) => setDraftBatchId(e.target.value)}
+            />
+            <Input
+              aria-label="币种"
+              placeholder="币种"
+              allowClear
+              style={{ width: 100 }}
+              value={draftCurrency}
+              onChange={(e) => setDraftCurrency(e.target.value)}
+            />
+          </>
+        }
       >
         <Select
           showSearch
@@ -334,14 +422,6 @@ function ReconciliationPage() {
           value={draftBizNo}
           onChange={(e) => setDraftBizNo(e.target.value)}
         />
-        <Input
-          aria-label="批次 ID"
-          placeholder="批次 ID"
-          allowClear
-          style={{ width: 120 }}
-          value={draftBatchId}
-          onChange={(e) => setDraftBatchId(e.target.value)}
-        />
         <Select
           aria-label="账务状态筛选"
           allowClear
@@ -360,20 +440,7 @@ function ReconciliationPage() {
           onChange={(v) => setDraftDiffType(v ?? '')}
           options={DIFF_TYPE_OPTIONS}
         />
-        <Input
-          aria-label="币种"
-          placeholder="币种"
-          allowClear
-          style={{ width: 100 }}
-          value={draftCurrency}
-          onChange={(e) => setDraftCurrency(e.target.value)}
-        />
       </ListToolbar>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-        行 = 所选事件来源范围内的目标记录（锚点）+ 范围内手工凭证（财务自录）；跳 A 沿数据规则冻结快照比对
-        接口行值与目标列、跳 B 沿事件冻结快照比对目标列值与分录金额；差额 = 业务值 − 账务值；
-        日期范围最多 31 天；点击「详情」可穿透凭证与原始单据。
-      </Typography.Paragraph>
       {error ? (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert code={error.code} message={error.message} traceId={error.traceId ?? undefined} />
@@ -390,26 +457,41 @@ function ReconciliationPage() {
           />
         </div>
       ) : null}
-      <Table<ReconciliationRow>
-        size="small"
-        rowKey={(row) => (row.targetRecordId != null ? `T${row.targetRecordId}` : `V${row.voucherNo}`)}
-        columns={columns}
-        dataSource={rows}
-        loading={listQuery.isFetching}
-        pagination={false}
-        locale={{ emptyText: eventId == null ? '请先选择会计事件' : '暂无数据' }}
-        rowClassName={(row) =>
-          (row.diffTypes ?? []).some((item) => !item.advisory) ? 'fmp4-diff-row' : ''
-        }
-      />
-      <ServerPagination
-        page={state.page}
-        pageSize={state.pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(page, pageSize) => setPagination({ page, pageSize })}
-      />
+      <Panel>
+        <Table<ReconciliationRow>
+          size="small"
+          rowKey={(row) => (row.targetRecordId != null ? `T${row.targetRecordId}` : `V${row.voucherNo}`)}
+          columns={tableColumns}
+          dataSource={rows}
+          loading={listQuery.isFetching}
+          pagination={false}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1600, y: 240 }
+          }
+          locale={{
+            // 空态两态（§8.6）：有筛选条件空 → no-result；无条件空 → no-data（只读报表无引导动作）；
+            // 未选事件仍保留原提示（事件为查询前提，非筛选条件）
+            emptyText: eventId == null ? '请先选择会计事件' : hasFilter ? (
+              <ListEmptyState type="no-result" onReset={reset} />
+            ) : (
+              <ListEmptyState type="no-data" />
+            ),
+          }}
+          rowClassName={(row) =>
+            (row.diffTypes ?? []).some((item) => !item.advisory) ? 'fmp4-diff-row' : ''
+          }
+        />
+        <ServerPagination
+          page={state.page}
+          pageSize={state.pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(page, pageSize) => setPagination({ page, pageSize })}
+        />
+      </Panel>
       <ReconciliationRowDrawer row={detailRow} onClose={() => setDetailRow(undefined)} />
-    </Card>
+    </PageShell>
   );
 }
 

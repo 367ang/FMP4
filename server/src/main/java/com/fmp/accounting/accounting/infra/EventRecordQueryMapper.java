@@ -22,6 +22,8 @@ public interface EventRecordQueryMapper {
                                           @Param("dateTo") LocalDate dateTo,
                                           @Param("status") String status,
                                           @Param("bizNo") String bizNo,
+                                          @Param("sortField") String sortField,
+                                          @Param("sortOrder") String sortOrder,
                                           @Param("offset") int offset,
                                           @Param("limit") int limit);
 

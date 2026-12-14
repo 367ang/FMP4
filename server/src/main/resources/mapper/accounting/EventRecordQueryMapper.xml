@@ -61,7 +61,20 @@
         SELECT <include refid="recordColumns"/>
         FROM target_record
         <include refid="recordWhere"/>
-        ORDER BY accounting_date DESC, id DESC
+        <!-- 列表排序（ADR-0010）：sortField 白名单 × 方向展开为固定 ORDER BY 子句，禁止 ${} 拼接（红线 9）；
+             以 id 作稳定次序键（与默认序一致）；白名单外或全空 = 默认会计日期倒序；COUNT 不受排序影响；
+             导出（selectExportBatch）保持固定 keyset 序，不随排序参数变化 -->
+        <choose>
+            <when test="sortField == 'accountingDate' and sortOrder == 'desc'">ORDER BY accounting_date DESC, id DESC</when>
+            <when test="sortField == 'accountingDate'">ORDER BY accounting_date, id</when>
+            <when test="sortField == 'bizNo' and sortOrder == 'desc'">ORDER BY biz_no DESC, id DESC</when>
+            <when test="sortField == 'bizNo'">ORDER BY biz_no, id</when>
+            <when test="sortField == 'status' and sortOrder == 'desc'">ORDER BY accounting_status DESC, id DESC</when>
+            <when test="sortField == 'status'">ORDER BY accounting_status, id</when>
+            <when test="sortField == 'batchId' and sortOrder == 'desc'">ORDER BY batch_id DESC, id DESC</when>
+            <when test="sortField == 'batchId'">ORDER BY batch_id, id</when>
+            <otherwise>ORDER BY accounting_date DESC, id DESC</otherwise>
+        </choose>
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

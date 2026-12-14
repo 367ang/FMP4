@@ -162,7 +162,8 @@ function BatchDetailDrawer({ batchId, onClose }: BatchDetailDrawerProps) {
         <Skeleton active />
       ) : detail ? (
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Descriptions size="small" column={1} bordered>
+          {/* §8.9 详情抽屉：批次头 8 个字段 ≥8，两列 Descriptions，禁止一条线排到底 */}
+          <Descriptions size="small" column={2} bordered>
             <Descriptions.Item label="批次 ID">
               <Typography.Text code>#{detail.id}</Typography.Text>
             </Descriptions.Item>

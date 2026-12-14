@@ -55,10 +55,11 @@ public class VoucherTemplateService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<VoucherTemplateResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<VoucherTemplateResponse> page(String codeLike, String nameLike,
+                                                      String sortField, String sortOrder, PageRequest pageRequest) {
         long total = voucherTemplateMapper.count(codeLike, nameLike);
         var list = voucherTemplateMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder, pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(VoucherTemplateService::toResponse)
                 .toList();

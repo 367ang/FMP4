@@ -91,10 +91,11 @@ public class IngestionQueryService {
     @Transactional(readOnly = true)
     public PageResponse<IngestBatchSummaryResponse> listBatches(String interfaceCode, String status,
                                                                 LocalDate receivedFrom, LocalDate receivedTo,
+                                                                String sortField, String sortOrder,
                                                                 PageRequest pageRequest) {
         long total = requestMapper.countPage(interfaceCode, status, receivedFrom, receivedTo);
         List<IngestBatchSummaryResponse> list = requestMapper
-                .selectPage(interfaceCode, status, receivedFrom, receivedTo,
+                .selectPage(interfaceCode, status, receivedFrom, receivedTo, sortField, sortOrder,
                         pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(this::toBatchSummary)

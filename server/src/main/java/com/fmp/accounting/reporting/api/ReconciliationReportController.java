@@ -56,16 +56,17 @@ public class ReconciliationReportController {
                     + "业务值/锚点值/账务值/差额四列展示（差额 = 业务值 − 账务值，展示指标），"
                     + "行带业务币种/目标币种与穿透锚点（sourceLineId/interfaceCode/voucherId）。"
                     + "手工凭证行归「财务自录」来源域（录入人/复核状态，不做两跳比对）。"
-                    + "日期跨度 ≤31 天、缺省当月；bizNo/batchId 精确、status/diffType/currency 可选；"
+                    + "期间必填（dateFrom/dateTo 缺失 400 REPORT_QUERY_PERIOD_REQUIRED）、日期跨度 ≤31 天；"
+                    + "bizNo/batchId 精确、status/diffType/currency 可选；"
                     + "batchId 与 status 仅作用于锚点行（手工凭证行不适用/状态域不同，不过筛）；服务端分页；"
                     + "对账行数超 fmp.export.max-rows 返回 422（REPORT_RESULT_TOO_LARGE）。")
     @GetMapping
     public PageResponse<ReconciliationRow> reconciliation(
             @Parameter(description = "会计事件 ID（必填——对账按会计事件维度；缺失返回 400）", required = true, example = "101")
             @RequestParam(required = false) Long eventId,
-            @Parameter(description = "会计日期起点 yyyy-MM-dd（缺省当月首日）", example = "2099-01-01")
+            @Parameter(description = "会计日期起点 yyyy-MM-dd（必填）", required = true, example = "2099-01-01")
             @RequestParam(required = false) String dateFrom,
-            @Parameter(description = "会计日期终点 yyyy-MM-dd（缺省当月末）", example = "2099-01-31")
+            @Parameter(description = "会计日期终点 yyyy-MM-dd（必填）", required = true, example = "2099-01-31")
             @RequestParam(required = false) String dateTo,
             @Parameter(description = "业务单号（可选，精确匹配锚点行；手工凭证行不受影响）", example = "PAY20261101001")
             @RequestParam(required = false) String bizNo,
@@ -96,9 +97,9 @@ public class ReconciliationReportController {
     public ResponseEntity<StreamingResponseBody> exportReconciliation(
             @Parameter(description = "会计事件 ID（必填）", required = true, example = "101")
             @RequestParam(required = false) Long eventId,
-            @Parameter(description = "会计日期起点 yyyy-MM-dd（缺省当月首日）", example = "2099-01-01")
+            @Parameter(description = "会计日期起点 yyyy-MM-dd（必填）", required = true, example = "2099-01-01")
             @RequestParam(required = false) String dateFrom,
-            @Parameter(description = "会计日期终点 yyyy-MM-dd（缺省当月末）", example = "2099-01-31")
+            @Parameter(description = "会计日期终点 yyyy-MM-dd（必填）", required = true, example = "2099-01-31")
             @RequestParam(required = false) String dateTo,
             @Parameter(description = "业务单号（可选，精确）", example = "PAY20261101001")
             @RequestParam(required = false) String bizNo,

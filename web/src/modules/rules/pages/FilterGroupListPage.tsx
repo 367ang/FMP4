@@ -1,10 +1,8 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   DatePicker,
   Drawer,
-  Empty,
   Form,
   Input,
   Modal,
@@ -24,6 +22,9 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ConditionTreeEditor from '@/components/ConditionTreeEditor';
 import type {
@@ -39,6 +40,7 @@ import {
 } from '@/components/ConditionTreeEditor';
 import StatusTag from '@/components/StatusTag';
 import ServerPagination from '@/components/server-list/ServerPagination';
+import { ListEmptyState, TableColumnSettings, useColumnSettings } from '@/components/server-list';
 import ReleaseHistoryDrawer from '../components/ReleaseHistoryDrawer';
 import SamplePreviewDrawer from '../components/SamplePreviewDrawer';
 
@@ -68,11 +70,31 @@ const LOGIC_OPTIONS = [
 /** 树加载所需的全量条件组（单页上限 200，足够配置期使用） */
 const ALL_GROUPS_PAGE_SIZE = 200;
 
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 排序白名单（契约 GET /api/v1/filter-groups，ADR-0010）：页面仅发送白名单键；rowVersion/updatedAt 无对应列，仅兜底脏 URL */
+type FilterGroupSortField = 'code' | 'name' | 'status' | 'rowVersion' | 'updatedAt';
+
+const FILTER_GROUP_SORT_FIELDS = new Set<string>(['code', 'name', 'status', 'rowVersion', 'updatedAt']);
+
+/** 列设置元数据（《规范》§8.4）：主标识列（编码）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
+const FILTER_GROUP_COLUMN_META = [
+  { key: 'code', title: '编码', alwaysVisible: true },
+  { key: 'name', title: '名称' },
+  { key: 'logic', title: '逻辑' },
+  { key: 'status', title: '状态' },
+  { key: 'period', title: '有效期' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
 function pageFilterGroups(params: {
   code?: string;
   name?: string;
   page?: number;
   pageSize?: number;
+  sortField?: FilterGroupSortField;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<FilterGroupPage> {
   return httpClient.get<FilterGroupPage>('/api/v1/filter-groups', { query: params });
 }
@@ -219,6 +241,16 @@ function FilterGroupListPage() {
   const codeLike = searchParams.get('code') ?? '';
   const nameLike = searchParams.get('name') ?? '';
   const { page, pageSize } = parsePage(searchParams);
+  // 排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const sortFieldParam = searchParams.get('sortField');
+  const sortField =
+    sortFieldParam && FILTER_GROUP_SORT_FIELDS.has(sortFieldParam)
+      ? (sortFieldParam as FilterGroupSortField)
+      : undefined;
+  const sortOrderParam = searchParams.get('sortOrder');
+  const sortOrder = sortOrderParam === 'asc' || sortOrderParam === 'desc' ? sortOrderParam : undefined;
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.filter-groups，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings('filter-groups', FILTER_GROUP_COLUMN_META);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editorState, setEditorState] = useState<EditorState | null>(null);
@@ -233,13 +265,15 @@ function FilterGroupListPage() {
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const listQuery = useQuery({
-    queryKey: ['filterGroups', codeLike, nameLike, page, pageSize],
+    queryKey: ['filterGroups', codeLike, nameLike, page, pageSize, sortField, sortOrder],
     queryFn: () =>
       pageFilterGroups({
         code: codeLike || undefined,
         name: nameLike || undefined,
         page,
         pageSize,
+        sortField,
+        sortOrder,
       }),
     placeholderData: keepPreviousData,
   });
@@ -249,6 +283,10 @@ function FilterGroupListPage() {
     queryFn: fetchFilterFields,
     staleTime: 5 * 60_000,
   });
+
+  const listRows = listQuery.data?.list ?? [];
+  // 空态两态判定（§8.6）：仅 code/name 属筛选条件（page/pageSize/sortField 不算）
+  const hasFilter = codeLike !== '' || nameLike !== '';
 
   const deleteMutation = useMutation({
     mutationFn: deleteGroup,
@@ -314,6 +352,11 @@ function FilterGroupListPage() {
     }
   }
 
+  const openCreate = () => {
+    setActionError(null);
+    setCreateOpen(true);
+  };
+
   // 编辑抽屉打开后同步头表单初始值（Drawer 内容随 open 挂载，须在挂载后回填）
   useEffect(() => {
     if (editorState) {
@@ -325,6 +368,35 @@ function FilterGroupListPage() {
       });
     }
   }, [editorState, headForm]);
+
+  /** 白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推，刷新后排序态完整恢复 */
+  const sortProps = (field: FilterGroupSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (sortField === field ? (sortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleTableChange: TableProps<FilterGroupRow>['onChange'] = (pagination, filters, sorter) => {
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→清两参；排序变更页码归 1（§8.7）
+    void pagination;
+    void filters;
+    const next = new URLSearchParams(searchParams);
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && FILTER_GROUP_SORT_FIELDS.has(active.field) ? active.field : undefined;
+    if (field && active?.order === 'ascend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'asc');
+    } else if (field && active?.order === 'descend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'desc');
+    } else {
+      next.delete('sortField');
+      next.delete('sortOrder');
+    }
+    next.delete('page');
+    setSearchParams(next);
+  };
 
   async function saveEditor(head: HeadFormValues): Promise<void> {
     const state = editorState;
@@ -397,14 +469,20 @@ function FilterGroupListPage() {
   }
 
   const handleSearch = (values: { code?: string; name?: string }) => {
-    const next = new URLSearchParams();
+    // 查询按表单条件重算：排序上下文保留、页码归 1（§8.7）
+    const next = new URLSearchParams(searchParams);
     const code = (values.code ?? '').trim();
     const name = (values.name ?? '').trim();
     if (code) next.set('code', code);
+    else next.delete('code');
     if (name) next.set('name', name);
+    else next.delete('name');
+    next.delete('page');
     setSearchParams(next);
   };
 
+  // 重置口径（§8.3 D-R1，无期间配置页）：清空全部条件 + 页码归 1 + 自动查询——
+  // 条件/排序/分页全部由 URL 驱动，setSearchParams 置空即触发 useQuery 重查
   const handleReset = () => {
     setSearchParams(new URLSearchParams());
   };
@@ -442,8 +520,16 @@ function FilterGroupListPage() {
   };
 
   const columns: TableProps<FilterGroupRow>['columns'] = [
-    { title: '编码', dataIndex: 'code', key: 'code', width: 220 },
-    { title: '名称', dataIndex: 'name', key: 'name', width: 200 },
+    {
+      title: '编码',
+      dataIndex: 'code',
+      key: 'code',
+      width: 220,
+      ...sortProps('code'),
+      // 编码类一键复制（§8.4）
+      render: (value: string | undefined) => <Typography.Text copyable>{value}</Typography.Text>,
+    },
+    { title: '名称', dataIndex: 'name', key: 'name', width: 200, ...sortProps('name') },
     {
       title: '逻辑',
       dataIndex: 'logic',
@@ -456,46 +542,76 @@ function FilterGroupListPage() {
       dataIndex: 'status',
       key: 'status',
       width: 100,
+      // 状态列居中对齐（§8.4）
+      align: 'center',
+      ...sortProps('status'),
       render: (status: string | undefined) => <StatusTag status={status ?? ''} />,
     },
     { title: '有效期', key: 'period', width: 240, render: (_, row) => periodText(row) },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4，2026-12-13 用户验收修订）：偏好持久化 fmp4-cols.filter-groups
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={FILTER_GROUP_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
+      /* 操作列固定宽度防换行（§8.4 增补）：按 4 个行按钮估宽 */
       width: 300,
+      // 操作列固定右侧（§8.4），配合 scroll.x
+      fixed: 'right',
       render: (_, row) => (
-        <Space>
-          <Button type="link" size="small" onClick={() => openEditor(row)}>
+        <RowActions>
+          <RowAction tone="edit" onClick={() => openEditor(row)}>
             编辑
-          </Button>
-          <Button type="link" size="small" onClick={() => setPreviewFor(row)}>
+          </RowAction>
+          <RowAction onClick={() => setPreviewFor(row)}>
             样本预览
-          </Button>
-          <Button type="link" size="small" onClick={() => setHistoryFor(row)}>
+          </RowAction>
+          <RowAction onClick={() => setHistoryFor(row)}>
             版本历史
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
+          </RowAction>
+          <RowAction
+            tone="danger"
             onClick={() => {
               setActionError(null);
               setDeleteFor(row);
             }}
           >
             删除
-          </Button>
-        </Space>
+          </RowAction>
+        </RowActions>
       ),
     },
   ];
 
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
+
   return (
-    <Card>
+    <PageShell
+      title="条件组配置"
+      description="AND/OR 条件树与类型化操作符；条件组可被数据规则、事件来源等配置引用。"
+      // 固定可视区（§8.4 增补）：页面占满视口剩余高度，表格体在面板内滚动
+      fill
+      // 主操作全页唯一置于页头右侧（§8.3）
+      extra={
+        <Button
+          type="primary"
+          ghost
+          onClick={openCreate}
+        >
+          新建条件组
+        </Button>
+      }
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        条件组配置
-      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -528,41 +644,46 @@ function FilterGroupListPage() {
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
             </Button>
-            <Button
-              type="primary"
-              ghost
-              onClick={() => {
-                setActionError(null);
-                setCreateOpen(true);
-              }}
-            >
-              新建条件组
-            </Button>
           </Space>
         </Form.Item>
       </Form>
-      <Table<FilterGroupRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无条件组" /> }}
-        pagination={false}
-      />
-      <ServerPagination
-        page={page}
-        pageSize={pageSize}
-        total={listQuery.data?.total ?? 0}
-        onChange={(nextPage, nextPageSize) => {
-          const next = new URLSearchParams(searchParams);
-          if (nextPage > 1) next.set('page', String(nextPage));
-          else next.delete('page');
-          if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
-          else next.delete('pageSize');
-          setSearchParams(next);
-        }}
-      />
+      <Panel>
+        <Table<FilterGroupRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={tableColumns}
+          dataSource={listRows}
+          loading={listQuery.isFetching}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1160, y: 240 }
+          }
+          onChange={handleTableChange}
+          locale={{
+            // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新建
+            emptyText: hasFilter ? (
+              <ListEmptyState type="no-result" onReset={handleReset} />
+            ) : (
+              <ListEmptyState type="no-data" actionLabel="新建条件组" onAction={openCreate} />
+            ),
+          }}
+          pagination={false}
+        />
+        <ServerPagination
+          page={page}
+          pageSize={pageSize}
+          total={listQuery.data?.total ?? 0}
+          onChange={(nextPage, nextPageSize) => {
+            const next = new URLSearchParams(searchParams);
+            if (nextPage > 1) next.set('page', String(nextPage));
+            else next.delete('page');
+            if (nextPageSize !== 20) next.set('pageSize', String(nextPageSize));
+            else next.delete('pageSize');
+            setSearchParams(next);
+          }}
+        />
+      </Panel>
 
       <Modal
         title="新建条件组"
@@ -753,7 +874,7 @@ function FilterGroupListPage() {
           setDeleteFor(null);
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

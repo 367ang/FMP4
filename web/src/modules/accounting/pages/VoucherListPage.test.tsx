@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { SessionContext } from '@/app/session/session-context';
@@ -85,6 +85,7 @@ function renderPage(initialEntry = '/accounting/vouchers') {
       <SessionContext.Provider value={session as SessionContextValue}>
         <MemoryRouter initialEntries={[initialEntry]}>
           <VoucherListPage />
+          <LocationProbe />
         </MemoryRouter>
       </SessionContext.Provider>
     </QueryClientProvider>,
@@ -197,7 +198,8 @@ describe('VoucherListPage 凭证查询页（12FE）', () => {
       </QueryClientProvider>,
     );
     await screen.findByText('MAN-20261101-0001');
-    const input = screen.getByLabelText('凭证号') as HTMLInputElement;
+    // 可排序表头 th 亦携带 aria-label，与输入框同名——改用 placeholder 定位输入框
+    const input = screen.getByPlaceholderText('精确匹配') as HTMLInputElement;
     await user.type(input, 'MAN-2026');
     await user.click(screen.getByRole('button', { name: /查\s*询/ }));
     await vi.waitFor(() => {
@@ -314,7 +316,7 @@ describe('VoucherListPage 导出（P5-06）', () => {
 
     await user.click(screen.getByRole('button', { name: /导\s*出/ }));
     expect(await screen.findByText('POST_EXPORT_TOO_LARGE')).toBeInTheDocument();
-    expect(screen.getByText(/trace-9/)).toBeInTheDocument();
+    expect(screen.getByText('trace-9')).toBeInTheDocument();
   });
 
   it('明细抽屉导出分录触发单张凭证导出', async () => {
@@ -334,6 +336,126 @@ describe('VoucherListPage 导出（P5-06）', () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [url] = fetchMock.mock.calls[0] as [string];
     expect(url).toContain('/api/v1/vouchers/11/entries/export');
+  });
+});
+
+describe('VoucherListPage B 端列表模式（B3b-2）', () => {
+  /** 列表查询调用的最近 query 参数 */
+  function lastVouchersQuery(): Record<string, unknown> {
+    const calls = mockedGet.mock.calls.filter(([path]) => path === '/api/v1/vouchers');
+    return (calls.at(-1)?.[1] as { query?: Record<string, unknown> })?.query ?? {};
+  }
+
+  it('排序三态：点击凭证号表头写入 URL 并随请求发送；第三击取消清参（ADR-0010）', async () => {
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+
+    // 第一次点击：升序（scroll.y + fixed 列时 rc-table 渲染两份列头，取第一份）
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '凭证号' })[0]);
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="location-search"]')?.textContent).toContain('sortField=voucherNo');
+      expect(document.querySelector('[data-testid="location-search"]')?.textContent).toContain('sortOrder=asc');
+    });
+    await vi.waitFor(() => {
+      expect(lastVouchersQuery()).toMatchObject({ sortField: 'voucherNo', sortOrder: 'asc' });
+    });
+
+    // 第二次点击：降序
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '凭证号' })[0]);
+    await vi.waitFor(() => {
+      expect(lastVouchersQuery()).toMatchObject({ sortField: 'voucherNo', sortOrder: 'desc' });
+    });
+
+    // 第三次点击：取消排序 → 清两参
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '凭证号' })[0]);
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).not.toContain('sortField');
+      expect(search).not.toContain('sortOrder');
+    });
+    await vi.waitFor(() => {
+      expect(lastVouchersQuery().sortField).toBeUndefined();
+    });
+  });
+
+  it('排序变更页码归 1（§8.7）', async () => {
+    renderPage('/accounting/vouchers?page=2');
+    await screen.findByText('MAN-20261101-0001');
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '凭证号' })[0]);
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).toContain('sortField=voucherNo');
+      expect(search).not.toContain('page=2');
+      expect(lastVouchersQuery().page).toBe(1);
+    });
+  });
+
+  it('列设置：隐藏会计日期列并持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    expect(screen.getByRole('checkbox', { name: '凭证号' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '会计日期' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '会计日期' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.vouchers')).toContain('accounting_date');
+  });
+
+  it('筛选折叠（§8.3）：低频条件收进「展开筛选」，展开后随查询提交', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('MAN-20261101-0001');
+
+    // 默认折叠：低频条件不渲染（唯一 combobox 为分页每页条数）
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: '展开筛选' }));
+    // 展开后工具条 combobox 顺序：来源、种类、复核状态、生效状态（分页每页条数在其后）
+    expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(4);
+
+    await user.click(screen.getAllByRole('combobox')[2]);
+    const dropdown = await vi.waitFor(() => {
+      const el = document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    await user.click(within(dropdown).getByText('待复核'));
+    await user.click(screen.getByRole('button', { name: /查\s*询/ }));
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="location-search"]')?.textContent).toContain('reviewStatus=PENDING');
+    });
+    expect(lastVouchersQuery()).toMatchObject({ reviewStatus: 'PENDING' });
+  });
+
+  it('空态两态之 no-result：有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/vouchers') return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    renderPage('/accounting/vouchers?voucherNo=ZZZ');
+    expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).not.toContain('voucherNo=ZZZ');
+    });
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+  });
+
+  it('空态两态之 no-data：无条件空展示「暂无数据」（手工凭证入口在全局导航，无页内引导动作）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/vouchers') return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+    renderPage();
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '清空筛选条件' })).toBeNull();
   });
 });
 

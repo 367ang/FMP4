@@ -70,10 +70,12 @@ public class MappingDefService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<MappingDefResponse> page(String codeLike, String nameLike, PageRequest pageRequest) {
+    public PageResponse<MappingDefResponse> page(String codeLike, String nameLike,
+                                                 String sortField, String sortOrder, PageRequest pageRequest) {
         long total = mappingDefMapper.count(codeLike, nameLike);
         var list = mappingDefMapper
-                .selectPage(codeLike, nameLike, pageRequest.getPageSize(), pageRequest.offset())
+                .selectPage(codeLike, nameLike, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(MappingDefService::toResponse)
                 .toList();

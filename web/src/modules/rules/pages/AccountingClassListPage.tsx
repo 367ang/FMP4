@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   DatePicker,
   Descriptions,
   Drawer,
@@ -28,8 +27,12 @@ import { ApiError, httpClient } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction, RowActions } from '@/components/RowAction';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 import ServerPagination from '@/components/server-list/ServerPagination';
 import { parsePagination } from '@/components/server-list/queryParams';
+import { ListEmptyState, TableColumnSettings, useColumnSettings } from '@/components/server-list';
 import StatusTag from '@/components/StatusTag';
 import ClassPreviewDrawer from '../components/ClassPreviewDrawer';
 
@@ -67,11 +70,33 @@ function toApiError(error: Error): ApiError {
     : new ApiError(0, { code: 'COMMON_INTERNAL_ERROR', message: error.message });
 }
 
+/** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
+type AntdSortOrder = 'ascend' | 'descend';
+
+/** 排序白名单（契约 GET /api/v1/accounting-classes，ADR-0010）：页面仅发送白名单键；rowVersion/updatedAt 无对应列，仅兜底脏 URL */
+type AccountingClassSortField = 'code' | 'name' | 'status' | 'rowVersion' | 'updatedAt';
+
+const ACCOUNTING_CLASS_SORT_FIELDS = new Set<string>(['code', 'name', 'status', 'rowVersion', 'updatedAt']);
+
+/** 列设置元数据（《规范》§8.4）：主标识列（编码）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
+const ACCOUNTING_CLASS_COLUMN_META = [
+  { key: 'code', title: '编码', alwaysVisible: true },
+  { key: 'name', title: '名称' },
+  { key: 'accountingEventId', title: '所属事件' },
+  { key: 'subEvent', title: '子事件' },
+  { key: 'voucherTemplate', title: '凭证表' },
+  { key: 'status', title: '状态' },
+  { key: 'period', title: '有效期' },
+  { key: 'actions', title: '操作', alwaysVisible: true },
+] as const;
+
 function pageAccountingClasses(params: {
   code?: string;
   name?: string;
   page?: number;
   pageSize?: number;
+  sortField?: AccountingClassSortField;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<components['schemas']['PageResponseAccountingClassResponse']> {
   return httpClient.get<components['schemas']['PageResponseAccountingClassResponse']>('/api/v1/accounting-classes', {
     query: params,
@@ -260,6 +285,19 @@ function AccountingClassListPage() {
   const codeLike = searchParams.get('code') ?? '';
   const nameLike = searchParams.get('name') ?? '';
   const { page, pageSize } = parsePagination(searchParams);
+  // 排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const sortFieldParam = searchParams.get('sortField');
+  const sortField =
+    sortFieldParam && ACCOUNTING_CLASS_SORT_FIELDS.has(sortFieldParam)
+      ? (sortFieldParam as AccountingClassSortField)
+      : undefined;
+  const sortOrderParam = searchParams.get('sortOrder');
+  const sortOrder = sortOrderParam === 'asc' || sortOrderParam === 'desc' ? sortOrderParam : undefined;
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.accounting-classes，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings(
+    'accounting-classes',
+    ACCOUNTING_CLASS_COLUMN_META,
+  );
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editorState, setEditorState] = useState<EditorState | null>(null);
@@ -281,16 +319,22 @@ function AccountingClassListPage() {
   const [messageApi, messageContextHolder] = message.useMessage();
 
   const listQuery = useQuery({
-    queryKey: ['accountingClasses', codeLike, nameLike, page, pageSize],
+    queryKey: ['accountingClasses', codeLike, nameLike, page, pageSize, sortField, sortOrder],
     queryFn: () =>
       pageAccountingClasses({
         code: codeLike || undefined,
         name: nameLike || undefined,
         page,
         pageSize,
+        sortField,
+        sortOrder,
       }),
     placeholderData: keepPreviousData,
   });
+
+  const listRows = listQuery.data?.list ?? [];
+  // 空态两态判定（§8.6）：仅 code/name 属筛选条件（page/pageSize/sortField 不算）
+  const hasFilter = codeLike !== '' || nameLike !== '';
 
   // 下拉数据源（事件/凭证表/映射/筛选组；编辑与新建共用）
   const eventsQuery = useQuery({ queryKey: ['accountingEvents', 'all-options'], queryFn: fetchEvents, staleTime: 5 * 60_000 });
@@ -603,16 +647,56 @@ function AccountingClassListPage() {
   }, [fieldModal, fieldForm]);
 
   const handleSearch = (values: { code?: string; name?: string }) => {
-    const next = new URLSearchParams();
+    // 查询按表单条件重算：排序上下文保留、页码归 1（§8.7）
+    const next = new URLSearchParams(searchParams);
     const code = (values.code ?? '').trim();
     const name = (values.name ?? '').trim();
     if (code) next.set('code', code);
+    else next.delete('code');
     if (name) next.set('name', name);
+    else next.delete('name');
+    next.delete('page');
     setSearchParams(next);
   };
 
+  // 重置口径（§8.3 D-R1，无期间配置页）：清空全部条件 + 页码归 1 + 自动查询——
+  // 条件/排序/分页全部由 URL 驱动，setSearchParams 置空即触发 useQuery 重查
   const handleReset = () => {
     setSearchParams(new URLSearchParams());
+  };
+
+  const openCreate = () => {
+    setActionError(null);
+    setCreateOpen(true);
+  };
+
+  /** 白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推，刷新后排序态完整恢复 */
+  const sortProps = (field: AccountingClassSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (sortField === field ? (sortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleTableChange: TableProps<AccountingClassRow>['onChange'] = (pagination, filters, sorter) => {
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→清两参；排序变更页码归 1（§8.7）
+    void pagination;
+    void filters;
+    const next = new URLSearchParams(searchParams);
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && ACCOUNTING_CLASS_SORT_FIELDS.has(active.field) ? active.field : undefined;
+    if (field && active?.order === 'ascend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'asc');
+    } else if (field && active?.order === 'descend') {
+      next.set('sortField', field);
+      next.set('sortOrder', 'desc');
+    } else {
+      next.delete('sortField');
+      next.delete('sortOrder');
+    }
+    next.delete('page');
+    setSearchParams(next);
   };
 
   const handlePageChange = (nextPage: number, nextPageSize: number) => {
@@ -670,92 +754,119 @@ function AccountingClassListPage() {
   };
 
   const columns: TableProps<AccountingClassRow>['columns'] = [
-    { title: '编码', dataIndex: 'code', key: 'code', width: 190 },
-    { title: '名称', dataIndex: 'name', key: 'name', width: 170 },
+    {
+      title: '编码',
+      dataIndex: 'code',
+      key: 'code',
+      width: 190,
+      ...sortProps('code'),
+      // 编码类一键复制（§8.4）
+      render: (value: string | undefined) => <Typography.Text copyable>{value}</Typography.Text>,
+    },
+    { title: '名称', dataIndex: 'name', key: 'name', width: 170, ...sortProps('name') },
     { title: '所属事件', dataIndex: 'accountingEventId', key: 'accountingEventId', width: 200, render: eventLabel },
     { title: '子事件', key: 'subEvent', width: 150, render: (_, row) => subEventLabel(row) },
     { title: '凭证表', key: 'voucherTemplate', width: 170, render: (_, row) => voucherTemplateLabel(row.voucherTemplateId) },
-    { title: '状态', dataIndex: 'status', key: 'status', width: 90, render: (status: string | undefined) => <StatusTag status={status ?? ''} /> },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 90,
+      // 状态列居中对齐（§8.4）
+      align: 'center',
+      ...sortProps('status'),
+      render: (status: string | undefined) => <StatusTag status={status ?? ''} />,
+    },
     { title: '有效期', key: 'period', width: 200, render: (_, row) => periodText(row) },
     {
-      title: '操作',
+      // 列设置齿轮置于操作列表头内居右（§8.4，2026-12-13 用户验收修订）：偏好持久化 fmp4-cols.accounting-classes
+      title: (
+        <span className="fmp4-col-head-actions">
+          操作
+          <TableColumnSettings
+            options={ACCOUNTING_CLASS_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'actions',
+      /* 操作列固定宽度防换行（§8.4 增补）：按 5 个行按钮估宽 */
       width: 300,
+      // 操作列固定右侧（§8.4），配合 scroll.x
+      fixed: 'right',
       render: (_, row) => (
-        <Space size={4} wrap>
+        <RowActions>
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="edit"
               onClick={() => {
                 setActionError(null);
                 openEditor(row);
               }}
             >
               编辑
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => validateMutation.mutate(row)}>
+            <RowAction onClick={() => validateMutation.mutate(row)}>
               校验
-            </Button>
+            </RowAction>
           )}
-          <Button
-            type="link"
-            size="small"
+          <RowAction
             onClick={() => {
               setActionError(null);
               setPreviewFor(row);
             }}
           >
             样本预览
-          </Button>
+          </RowAction>
           {row.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => copyMutation.mutate(row.id as number)}>
+            <RowAction tone="edit" onClick={() => copyMutation.mutate(row.id as number)}>
               复制
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setStatusFor({ row, disable: true });
               }}
             >
               停用
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DISABLED' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="edit"
               onClick={() => {
                 setActionError(null);
                 setStatusFor({ row, disable: false });
               }}
             >
               恢复
-            </Button>
+            </RowAction>
           )}
           {row.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
-              danger
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDeleteFor(row);
               }}
             >
               删除
-            </Button>
+            </RowAction>
           )}
-        </Space>
+        </RowActions>
       ),
     },
   ];
+
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
 
   /** 规则字段行展示表格（规则展开行内） */
   const fieldColumnsOf = (rule: AccountingRuleRow): TableProps<AccountingRuleFieldRow>['columns'] => [
@@ -788,22 +899,20 @@ function AccountingClassListPage() {
       width: 120,
       render: (_, field) =>
         rule.status === 'DRAFT' && classRow?.status === 'DRAFT' ? (
-          <Space size={4}>
-            <Button type="link" size="small" onClick={() => setFieldModal({ rule, mode: 'edit', initial: field })}>
+          <RowActions>
+            <RowAction tone="edit" onClick={() => setFieldModal({ rule, mode: 'edit', initial: field })}>
               编辑
-            </Button>
-            <Button
-              type="link"
-              size="small"
-              danger
+            </RowAction>
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDeleteFieldFor({ rule, field });
               }}
             >
               删除
-            </Button>
-          </Space>
+            </RowAction>
+          </RowActions>
         ) : (
           <Typography.Text type="secondary">只读</Typography.Text>
         ),
@@ -821,55 +930,51 @@ function AccountingClassListPage() {
       key: 'actions',
       width: 240,
       render: (_, rule) => (
-        <Space size={4} wrap>
+        <RowActions>
           {rule.status === 'DRAFT' && classRow?.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => setRuleModal({ mode: 'edit', initial: rule })}>
+            <RowAction tone="edit" onClick={() => setRuleModal({ mode: 'edit', initial: rule })}>
               编辑
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DRAFT' && (
-            <Button type="link" size="small" onClick={() => ruleCopyMutation.mutate(rule)}>
+            <RowAction tone="edit" onClick={() => ruleCopyMutation.mutate(rule)}>
               复制
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 ruleStatusMutation.mutate({ rule, disable: true });
               }}
             >
               停用
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DISABLED' && (
-            <Button
-              type="link"
-              size="small"
+            <RowAction
+              tone="edit"
               onClick={() => {
                 setActionError(null);
                 ruleStatusMutation.mutate({ rule, disable: false });
               }}
             >
               恢复
-            </Button>
+            </RowAction>
           )}
           {rule.status === 'DRAFT' && (
-            <Button
-              type="link"
-              size="small"
-              danger
+            <RowAction
+              tone="danger"
               onClick={() => {
                 setActionError(null);
                 setDeleteRuleFor(rule);
               }}
             >
               删除
-            </Button>
+            </RowAction>
           )}
-        </Space>
+        </RowActions>
       ),
     },
   ];
@@ -926,11 +1031,19 @@ function AccountingClassListPage() {
   }));
 
   return (
-    <Card>
+    <PageShell
+      title="会计分类与规则"
+      description="场景筛选、明细分类、逐行分录取值；分类与规则随事件整体冻结，冻结前可用样本预览。"
+      // 固定可视区（§8.4 增补）：页面占满视口剩余高度，表格体在面板内滚动
+      fill
+      // 主操作全页唯一置于页头右侧（§8.3）
+      extra={
+        <Button type="primary" ghost onClick={openCreate}>
+          新建会计分类
+        </Button>
+      }
+    >
       {messageContextHolder}
-      <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-        会计分类与规则
-      </Typography.Title>
       {!createOpen && !editorState && actionError && (
         <div style={{ marginBottom: 16 }}>
           <ErrorAlert
@@ -973,29 +1086,34 @@ function AccountingClassListPage() {
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
             </Button>
-            <Button
-              type="primary"
-              ghost
-              onClick={() => {
-                setActionError(null);
-                setCreateOpen(true);
-              }}
-            >
-              新建会计分类
-            </Button>
           </Space>
         </Form.Item>
       </Form>
-      <Table<AccountingClassRow>
-        size="small"
-        rowKey={(row) => row.id ?? row.code ?? ''}
-        columns={columns}
-        dataSource={listQuery.data?.list ?? []}
-        loading={listQuery.isFetching}
-        locale={{ emptyText: <Empty description="暂无会计分类" /> }}
-        pagination={false}
-      />
-      <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />
+      <Panel>
+        <Table<AccountingClassRow>
+          size="small"
+          rowKey={(row) => row.id ?? row.code ?? ''}
+          columns={tableColumns}
+          dataSource={listRows}
+          loading={listQuery.isFetching}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1470, y: 240 }
+          }
+          onChange={handleTableChange}
+          locale={{
+            // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新建
+            emptyText: hasFilter ? (
+              <ListEmptyState type="no-result" onReset={handleReset} />
+            ) : (
+              <ListEmptyState type="no-data" actionLabel="新建会计分类" onAction={openCreate} />
+            ),
+          }}
+          pagination={false}
+        />
+        <ServerPagination page={page} pageSize={pageSize} total={listQuery.data?.total ?? 0} onChange={handlePageChange} />
+      </Panel>
 
       <Modal
         title="新建会计分类"
@@ -1216,9 +1334,9 @@ function AccountingClassListPage() {
               </Form.Item>
             </Form>
 
-            <Card
-              size="small"
+            <Panel
               title="分录规则（一行规则 = 一行分录）"
+              padded
               extra={
                 classRow.status === 'DRAFT' && (
                   <Button size="small" type="dashed" onClick={() => setRuleModal({ mode: 'create' })}>
@@ -1226,7 +1344,6 @@ function AccountingClassListPage() {
                   </Button>
                 )
               }
-              style={{ marginTop: 8 }}
             >
               <Table<AccountingRuleRow>
                 rowKey={(row) => row.id ?? row.code ?? ''}
@@ -1245,7 +1362,7 @@ function AccountingClassListPage() {
                 }}
                 locale={{ emptyText: <Empty description="暂无分录规则；至少一组完整取值方可冻结（§5.3）" /> }}
               />
-            </Card>
+            </Panel>
 
             <Space style={{ marginTop: 16 }}>
               <Button type="primary" loading={saveMutation.isPending} onClick={handleSave}>
@@ -1611,7 +1728,7 @@ function AccountingClassListPage() {
           fieldDeleteMutation.mutate(deleteFieldFor as { rule: AccountingRuleRow; field: AccountingRuleFieldRow });
         }}
       />
-    </Card>
+    </PageShell>
   );
 }
 

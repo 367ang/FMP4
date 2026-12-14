@@ -26,6 +26,8 @@ public interface VoucherQueryMapper {
                                     @Param("entryKind") String entryKind,
                                     @Param("reviewStatus") String reviewStatus,
                                     @Param("effectiveStatus") String effectiveStatus,
+                                    @Param("sortField") String sortField,
+                                    @Param("sortOrder") String sortOrder,
                                     @Param("offset") int offset,
                                     @Param("limit") int limit);
 

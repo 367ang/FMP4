@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import VoucherTemplateListPage from './VoucherTemplateListPage';
@@ -68,6 +68,27 @@ function renderPage() {
   );
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}
+
+function renderPageWithSearch(initialEntry: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/masterdata/voucher-templates" element={<VoucherTemplateListPage />} />
+        </Routes>
+        <LocationProbe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 describe('VoucherTemplateListPage 凭证表页', () => {
   beforeEach(() => {
     window.getComputedStyle = ((elt: Element) => originalGetComputedStyle(elt)) as typeof window.getComputedStyle;
@@ -76,6 +97,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
   afterEach(() => {
     window.getComputedStyle = originalGetComputedStyle;
     vi.unstubAllGlobals();
+    window.localStorage.clear();
   });
 
   it('凭证表列表渲染：展示编码、名称与状态', async () => {
@@ -315,6 +337,141 @@ describe('VoucherTemplateListPage 凭证表页', () => {
       };
       expect(body.effectiveFrom).toBe('2026-01-01');
       expect(body.effectiveTo).toBeUndefined();
+    });
+  }, 60000);
+
+  it('排序三态写入 URL 并随列表请求发送（ADR-0010）', async () => {
+    const requestUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        requestUrls.push(String(input));
+        return jsonResponse(voucherTemplatePage);
+      }),
+    );
+
+    renderPageWithSearch('/masterdata/voucher-templates');
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+
+    // 第一次点击表头：升序（scroll.x + fixed 列时 rc-table 渲染主/固定两份列头，取第一份）
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('sortField=code');
+      expect(search).toContain('sortOrder=asc');
+    });
+    await vi.waitFor(() => {
+      const sorted = requestUrls.filter((url) => url.includes('sortField=code'));
+      expect(sorted.at(-1)).toContain('sortOrder=asc');
+    });
+
+    // 第二次点击：降序
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('sortOrder=desc');
+    });
+
+    // 第三次点击：取消排序 → 清两参
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).not.toContain('sortField');
+      expect(search).not.toContain('sortOrder');
+    });
+  }, 60000);
+
+  it('排序变更页码归 1（§8.7）', async () => {
+    const requestUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        requestUrls.push(String(input));
+        return jsonResponse(voucherTemplatePage);
+      }),
+    );
+
+    renderPageWithSearch('/masterdata/voucher-templates?page=2');
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '编码' })[0]);
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('sortField=code');
+      expect(search).not.toContain('page=2');
+    });
+    await vi.waitFor(() => {
+      const sorted = requestUrls.filter((url) => url.includes('sortField=code'));
+      expect(sorted.at(-1)).toContain('page=1');
+    });
+  }, 60000);
+
+  it('列设置：隐藏状态列并持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
+    // 注意须每次调用新建 Response（Response body 只可消费一次，二次挂载重查会失败）
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(voucherTemplatePage)));
+
+    const first = renderPageWithSearch('/masterdata/voucher-templates');
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '状态' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '状态' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.voucher-templates')).toContain('status');
+
+    // 重新挂载后偏好保持
+    first.unmount();
+    renderPageWithSearch('/masterdata/voucher-templates');
+    expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
+    expect(screen.queryAllByRole('columnheader', { name: '状态' })).toHaveLength(0);
+
+    // 恢复默认：清空隐藏集并移除持久化键
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '状态' }).length).toBeGreaterThan(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.voucher-templates')).toBeNull();
+  }, 60000);
+
+  it('空态两态之 no-data：无条件空引导新建（§8.6）', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ total: 0, page: 1, pageSize: 20, list: [] })));
+
+    renderPageWithSearch('/masterdata/voucher-templates');
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    // 引导动作接「新建凭证表」入口：点击打开新建弹窗（按钮与筛选区同名，以表格区域限定）
+    // scroll.y 固定表头渲染多 table，按按钮名全局取；同名两处（筛选区在前），取 DOM 顺序靠后的空态引导
+    const createButtons = screen.getAllByRole('button', { name: '新建凭证表' });
+    expect(createButtons.length).toBe(2);
+    fireEvent.click(createButtons[1]);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  }, 60000);
+
+  it('空态两态之 no-result：有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    const requestUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      requestUrls.push(String(input));
+      return jsonResponse({ total: 0, page: 1, pageSize: 20, list: [] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithSearch('/masterdata/voucher-templates?code=NOPE');
+    expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+
+    // 「清空筛选条件」按钮唯一（emptyText 仅渲染于 body 表内），无需限定 table 区域
+    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await vi.waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).not.toContain('code=NOPE');
+    });
+    // 重置后无条件 → 回到 no-data 态，重查请求不再携带 code
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(requestUrls.at(-1)).not.toContain('code=NOPE');
     });
   }, 60000);
 

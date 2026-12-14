@@ -19,6 +19,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -54,7 +56,7 @@ class ScheduledJobControllerTest {
     @Test
     void 列表返回分页包裹() throws Exception {
         var row = ScheduledJobResponse.from(job(1L, "ACCOUNTING_DAILY"));
-        when(scheduledJobService.page(any(), any(), eq(1), eq(20)))
+        when(scheduledJobService.page(any(), any(), isNull(), isNull(), eq(1), eq(20)))
                 .thenReturn(new PageResponse<>(57, 1, 20, List.of(row)));
 
         mockMvc.perform(get("/api/v1/scheduled-jobs"))
@@ -65,6 +67,29 @@ class ScheduledJobControllerTest {
                 .andExpect(jsonPath("$.list[0].jobCode").value("ACCOUNTING_DAILY"))
                 .andExpect(jsonPath("$.list[0].cron").value("0 0 1 * * *"))
                 .andExpect(jsonPath("$.list[0].rowVersion").value(0));
+    }
+
+    @Test
+    void 列表排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(scheduledJobService.page(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new PageResponse<>(0, 1, 20, List.of()));
+
+        mockMvc.perform(get("/api/v1/scheduled-jobs")
+                        .param("dateFrom", "2099-01-01").param("dateTo", "2099-01-31")
+                        .param("sortField", "jobCode").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(scheduledJobService).page(any(), any(), eq("jobCode"), eq("desc"), eq(1), eq(20));
+
+        mockMvc.perform(get("/api/v1/scheduled-jobs").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/scheduled-jobs").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/scheduled-jobs")
+                        .param("sortField", "enabled").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_SORT_ORDER_INVALID"));
     }
 
     @Test

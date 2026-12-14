@@ -33,7 +33,21 @@
                 AND POSITION(#{nameLike} IN name) > 0
             </if>
         </where>
-        ORDER BY code
+        <!-- 列表排序（ADR-0010）：sortField 白名单 × 方向展开为固定 ORDER BY 子句，禁止 ${} 拼接（红线 9）；
+             白名单外或全空 = 默认编码序（方向参数被忽略）；COUNT 查询不受排序影响 -->
+        <choose>
+            <when test="sortField == 'code' and sortOrder == 'desc'">ORDER BY code DESC</when>
+            <when test="sortField == 'code'">ORDER BY code</when>
+            <when test="sortField == 'name' and sortOrder == 'desc'">ORDER BY name DESC</when>
+            <when test="sortField == 'name'">ORDER BY name</when>
+            <when test="sortField == 'status' and sortOrder == 'desc'">ORDER BY status DESC</when>
+            <when test="sortField == 'status'">ORDER BY status</when>
+            <when test="sortField == 'rowVersion' and sortOrder == 'desc'">ORDER BY row_version DESC</when>
+            <when test="sortField == 'rowVersion'">ORDER BY row_version</when>
+            <when test="sortField == 'updatedAt' and sortOrder == 'desc'">ORDER BY updated_at DESC</when>
+            <when test="sortField == 'updatedAt'">ORDER BY updated_at</when>
+            <otherwise>ORDER BY code</otherwise>
+        </choose>
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

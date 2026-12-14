@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
-  Card,
   DatePicker,
   Empty,
   Form,
@@ -28,6 +27,10 @@ import type { ErrorResponse } from '@/api/client';
 import type { components } from '@/api/schema';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
 import ErrorAlert from '@/components/ErrorAlert';
+import { RowAction } from '@/components/RowAction';
+import { ListEmptyState } from '@/components/server-list';
+import PageShell from '@/components/PageShell';
+import Panel from '@/components/Panel';
 
 /** 科目树节点：children 在契约中为 unknown[]，此处递归收窄为页面树转换所需类型 */
 type SubjectTreeNode = components['schemas']['SubjectTreeNode'] & {
@@ -196,28 +199,45 @@ interface SubjectNodeActions {
 }
 
 function toTreeData(nodes: SubjectTreeNode[], actions?: SubjectNodeActions): TreeDataNode[] {
-    const actionButton = (label: string, onClick: () => void) => (
-        <Button
-            type="link"
-            size="small"
-            style={{ paddingLeft: 8 }}
-            onClick={(event) => {
-                event.stopPropagation();
-                onClick();
-            }}
-        >
-            {label}
-        </Button>
-    );
     return nodes.map((node) => ({
         key: node.id ?? `${node.code ?? ''}-${node.name ?? ''}`,
         title: (
             <span>
-                {`${node.code ?? ''} ${node.name ?? ''}`.trim() || '未命名科目'}
-                {actions?.onEdit && actionButton('编辑', () => actions.onEdit?.(node))}
-                {actions?.onFreeze && node.status === 'DRAFT' && actionButton('冻结', () => actions.onFreeze?.(node))}
-                {actions?.onUnfreeze && node.status === 'FROZEN' && actionButton('解冻', () => actions.onUnfreeze?.(node))}
-                {actions?.onDelete && actionButton('删除', () => actions.onDelete?.(node))}
+                {/* 编码一键复制 + 长文本截断 Tooltip（§8.4）：children 保持「编码 名称」整体节点文案 */}
+                <Typography.Text
+                    copyable={node.code ? { text: node.code } : false}
+                    ellipsis={{ tooltip: true }}
+                    style={{ maxWidth: '100%' }}
+                >
+                    {subjectLabel(node)}
+                </Typography.Text>
+                {(actions?.onEdit || actions?.onFreeze || actions?.onUnfreeze || actions?.onDelete) && (
+                    <span
+                        className="fmp4-tree-node-actions"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        {actions?.onEdit && (
+                            <RowAction tone="edit" onClick={() => actions.onEdit?.(node)}>
+                                编辑
+                            </RowAction>
+                        )}
+                        {actions?.onFreeze && node.status === 'DRAFT' && (
+                            <RowAction tone="danger" onClick={() => actions.onFreeze?.(node)}>
+                                冻结
+                            </RowAction>
+                        )}
+                        {actions?.onUnfreeze && node.status === 'FROZEN' && (
+                            <RowAction tone="danger" onClick={() => actions.onUnfreeze?.(node)}>
+                                解冻
+                            </RowAction>
+                        )}
+                        {actions?.onDelete && (
+                            <RowAction tone="danger" onClick={() => actions.onDelete?.(node)}>
+                                删除
+                            </RowAction>
+                        )}
+                    </span>
+                )}
             </span>
         ),
         children: toTreeData(node.children ?? [], actions),
@@ -277,6 +297,8 @@ function SubjectListPage() {
     });
 
     const treeNodes = treeQuery.data ?? EMPTY_TREE;
+    // 空态两态判定（§8.6）：仅 code/name 属筛选条件
+    const hasFilter = code !== '' || name !== '';
     const filteredTree = useMemo(
         () => filterTree(treeNodes, code, name),
         [treeNodes, code, name],
@@ -522,6 +544,8 @@ function SubjectListPage() {
         setSearchParams(next);
     };
 
+    // 重置口径（§8.3 D-R1，无期间配置页）：清空全部条件 + 自动查询——条件由 URL 驱动，
+    // setSearchParams 置空即触发过滤重算（树表无分页/排序，页码归 1 不适用）
     const handleReset = () => {
         setSearchParams(new URLSearchParams());
     };
@@ -540,11 +564,23 @@ function SubjectListPage() {
     ];
 
     return (
-        <Card>
+        <PageShell
+            title="科目管理"
+            description="科目树维护：新增、修改说明、删除、冻结/解冻、初始化导入。"
+            fill
+            extra={
+                // 主操作（§8.3）：新增科目（主）与导入（次）置于页头右侧，全页唯一
+                <Space>
+                    <Button type="primary" ghost onClick={openCreate}>
+                        新增科目
+                    </Button>
+                    <Button htmlType="button" onClick={openImport}>
+                        导入
+                    </Button>
+                </Space>
+            }
+        >
             {messageContextHolder}
-            <Typography.Title level={4} style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
-                科目管理
-            </Typography.Title>
             <Form<FilterValues>
                 layout="inline"
                 onFinish={handleSearch}
@@ -565,24 +601,25 @@ function SubjectListPage() {
                         <Button htmlType="button" onClick={handleReset} disabled={treeQuery.isFetching}>
                             重置
                         </Button>
-                        <Button type="primary" ghost onClick={openCreate}>
-                            新增科目
-                        </Button>
-                        <Button htmlType="button" onClick={openImport}>
-                            导入
-                        </Button>
                     </Space>
                 </Form.Item>
             </Form>
-            {treeQuery.isLoading ? (
-                <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
-                    <Spin />
-                </div>
-            ) : treeData.length === 0 ? (
-                <Empty description="暂无科目" />
-            ) : (
-                <Tree treeData={treeData} defaultExpandAll showLine />
-            )}
+            <Panel padded>
+                {treeQuery.isLoading ? (
+                    <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+                        <Spin />
+                    </div>
+                ) : treeData.length === 0 ? (
+                    // 空态两态（§8.6）：URL 存在任一筛选条件且结果空 → no-result；无条件且空 → no-data 引导新增
+                    hasFilter ? (
+                        <ListEmptyState type="no-result" onReset={handleReset} />
+                    ) : (
+                        <ListEmptyState type="no-data" actionLabel="新增科目" onAction={openCreate} />
+                    )
+                ) : (
+                    <Tree treeData={treeData} defaultExpandAll showLine />
+                )}
+            </Panel>
 
             <Modal
                 title={editing ? '编辑科目' : '新增科目'}
@@ -689,7 +726,7 @@ function SubjectListPage() {
                 }}
                 onConfirm={confirmDanger}
             />
-        </Card>
+        </PageShell>
     );
 }
 

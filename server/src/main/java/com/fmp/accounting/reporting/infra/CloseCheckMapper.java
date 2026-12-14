@@ -38,6 +38,8 @@ public interface CloseCheckMapper {
     List<CloseCheckRunRow> selectRuns(@Param("periodFrom") String periodFrom,
                                       @Param("periodTo") String periodTo,
                                       @Param("status") String status,
+                                      @Param("sortField") String sortField,
+                                      @Param("sortOrder") String sortOrder,
                                       @Param("offset") long offset,
                                       @Param("limit") int limit);
 

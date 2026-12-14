@@ -76,14 +76,17 @@ public class EventAccountingQueryService {
      */
     @Transactional(readOnly = true)
     public PageResponse<EventRecordListResponse> page(Long eventId, LocalDate dateFrom, LocalDate dateTo,
-                                                      String status, String bizNo, int page, int pageSize) {
+                                                      String status, String bizNo,
+                                                      String sortField, String sortOrder,
+                                                      int page, int pageSize) {
         requireSpan(dateFrom, dateTo);
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);
         String targetType = resolveTargetType(eventId);
         long total = recordQueryMapper.countRecords(targetType, dateFrom, dateTo, status, bizNo);
         List<EventRecordListResponse> list = recordQueryMapper.selectRecordPage(targetType,
-                        dateFrom, dateTo, status, bizNo, (safePage - 1) * safeSize, safeSize)
+                        dateFrom, dateTo, status, bizNo, sortField, sortOrder,
+                        (safePage - 1) * safeSize, safeSize)
                 .stream().map(EventAccountingQueryService::toListResponse).toList();
         return new PageResponse<>(total, safePage, safeSize, list);
     }

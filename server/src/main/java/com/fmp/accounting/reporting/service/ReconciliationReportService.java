@@ -119,7 +119,7 @@ public class ReconciliationReportService {
      * 对账分页查询：两路全量取行 → 合并稳定排序 → diffType 过滤 → 统一截取第 page 页。
      *
      * @param eventId 会计事件（必填——对账按事件维度）
-     * @param dateFrom/dateTo 会计日期范围（≤31 天，缺省当月）
+     * @param dateFrom/dateTo 会计日期范围（期间必填，两端缺失 400 REPORT_QUERY_PERIOD_REQUIRED；≤31 天）
      * @param bizNo 业务单号精确过滤（可空，仅作用于锚点行）
      * @param batchId 生成批次过滤（可空，精确匹配锚点行 batch_id；手工凭证行不适用、不过筛）
      * @param status 账务状态过滤（可空，仅锚点行 NEW/GENERATED/GENERATED_ERROR/REV_GENERATED；
@@ -700,7 +700,7 @@ public class ReconciliationReportService {
     }
 
     /**
-     * 导出文件名的期间起止（含缺省默认值，与查询同解析口径——越界/颠倒同样 400）。
+     * 导出文件名的期间起止（期间必填，与查询同解析口径——缺失/越界/颠倒同样 400）。
      */
     @Transactional(readOnly = true)
     public LocalDate[] resolveExportRange(String dateFrom, String dateTo) {
@@ -825,13 +825,15 @@ public class ReconciliationReportService {
         return false;
     }
 
-    /** 日范围：yyyy-MM-dd，缺省当月整月；跨度 ≤31 天（含首尾），颠倒拒绝 */
+    /** 日范围：期间必填（两端缺失 400 REPORT_QUERY_PERIOD_REQUIRED，B 端第五轮 Q14 收紧，
+     * 删除「缺省填当月」分支）；跨度 ≤31 天（含首尾），颠倒拒绝 */
     private LocalDate[] resolveDayRange(String from, String to) {
-        LocalDate today = LocalDate.now();
-        LocalDate defaultFrom = today.withDayOfMonth(1);
-        LocalDate defaultTo = today.withDayOfMonth(today.lengthOfMonth());
-        LocalDate f = parseDate(from, defaultFrom);
-        LocalDate t = parseDate(to, defaultTo);
+        if (from == null || from.isBlank() || to == null || to.isBlank()) {
+            throw BizException.badRequest("REPORT_QUERY_PERIOD_REQUIRED",
+                    "查询期间必填：dateFrom 与 dateTo 均须提供（yyyy-MM-dd）");
+        }
+        LocalDate f = parseDate(from);
+        LocalDate t = parseDate(to);
         if (f.isAfter(t)) {
             throw BizException.badRequest("REPORT_RANGE_REVERSED", "开始日期不能晚于结束日期");
         }
@@ -843,10 +845,7 @@ public class ReconciliationReportService {
         return new LocalDate[]{f, t};
     }
 
-    private LocalDate parseDate(String raw, LocalDate fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
+    private LocalDate parseDate(String raw) {
         try {
             return LocalDate.parse(raw.trim());
         } catch (DateTimeParseException e) {
