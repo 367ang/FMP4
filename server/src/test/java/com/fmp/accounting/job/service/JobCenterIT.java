@@ -209,8 +209,12 @@ class JobCenterIT {
     /** 创建计划任务并立即执行完成（返回批次 id），jobCode 后缀保证编码唯一 */
     private long createScheduledAndRun(String suffix) {
         String jobCode = "jc-sort-" + suffix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        // enabled=false：调度器 catch-up 语义（next_run_at IS NULL 视为到期）会在首个扫描周期为
+        // enabled 计划建批——CI 中 JobFrameworkIT（scheduler 开启）的缓存 Spring 上下文在本类
+        // 运行期间持续扫描共享测试库，其额外建批会混入按 status 排序的断言数据集（CI run
+        // 49305293830 实证）。本用例仅经 runNow 建批（不校验 enabled），禁用不影响断言语义。
         ScheduledJobResponse created = scheduledJobService.create(new ScheduledJobCreateRequest(
-                jobCode, TestJobHandler.TYPE, "0 0 1 * * *", "{\"k\":1}", true));
+                jobCode, TestJobHandler.TYPE, "0 0 1 * * *", "{\"k\":1}", false));
         long batchId = scheduledJobService.runNow(created.id());
         batchWorker.tick();
         return batchId;
