@@ -568,6 +568,17 @@ function SubjectListPage() {
             title="科目管理"
             description="科目树维护：新增、修改说明、删除、冻结/解冻、初始化导入。"
             fill
+            extra={
+                // 主操作（§8.3）：新增科目（主）与导入（次）置于页头右侧，全页唯一
+                <Space>
+                    <Button type="primary" ghost onClick={openCreate}>
+                        新增科目
+                    </Button>
+                    <Button htmlType="button" onClick={openImport}>
+                        导入
+                    </Button>
+                </Space>
+            }
         >
             {messageContextHolder}
             <Form<FilterValues>
@@ -589,12 +600,6 @@ function SubjectListPage() {
                         </Button>
                         <Button htmlType="button" onClick={handleReset} disabled={treeQuery.isFetching}>
                             重置
-                        </Button>
-                        <Button type="primary" ghost onClick={openCreate}>
-                            新增科目
-                        </Button>
-                        <Button htmlType="button" onClick={openImport}>
-                            导入
                         </Button>
                     </Space>
                 </Form.Item>

@@ -411,6 +411,12 @@ function ValueSetListPage() {
       title="值集字典"
       description="值集与值项维护：新建、维护值项、停用、引用查看；删除/停用前确认影响范围。"
       fill
+      extra={
+        // 主操作（§8.3）：全页唯一，置于页头右侧（B3b 收口，与铺开页对齐）
+        <Button type="primary" ghost onClick={openCreate}>
+          新建值集
+        </Button>
+      }
     >
       {messageContextHolder}
       {!createOpen && actionError && (
@@ -441,13 +447,6 @@ function ValueSetListPage() {
             </Button>
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
-            </Button>
-            <Button
-              type="primary"
-              ghost
-              onClick={openCreate}
-            >
-              新建值集
             </Button>
           </Space>
         </Form.Item>

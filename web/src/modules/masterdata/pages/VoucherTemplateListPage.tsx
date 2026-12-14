@@ -429,6 +429,12 @@ function VoucherTemplateListPage() {
       title="凭证表定义"
       description="凭证表头行配置：字段行、必输/汇总/反冲设置、生效失效、复制、删除。"
       fill
+      extra={
+        // 主操作（§8.3）：全页唯一，置于页头右侧（B3b 收口，与铺开页对齐）
+        <Button type="primary" ghost onClick={openCreate}>
+          新建凭证表
+        </Button>
+      }
     >
       {messageContextHolder}
       {actionError && (
@@ -462,9 +468,6 @@ function VoucherTemplateListPage() {
             </Button>
             <Button htmlType="button" onClick={handleReset} disabled={listQuery.isFetching}>
               重置
-            </Button>
-            <Button type="primary" ghost onClick={openCreate}>
-              新建凭证表
             </Button>
           </Space>
         </Form.Item>
