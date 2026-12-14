@@ -12,17 +12,41 @@ import { RowAction, RowActions } from '@/components/RowAction';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import { useExport } from '@/components/export/useExport';
-import { ListToolbar, ServerPagination, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
+import {
+  ListEmptyState,
+  ListToolbar,
+  MonthRangePicker,
+  ServerPagination,
+  TableColumnSettings,
+  useColumnSettings,
+  useUrlQueryState,
+} from '@/components/server-list';
 import { balanceCell, subjectCell } from '../components/subjectCells';
 
 import SubjectLedgerEntriesDrawer, { type SubjectLedgerEntriesDrawerTarget } from '../components/SubjectLedgerEntriesDrawer';
 
 /**
- * 科目明细账页（工单 05，概要设计 §9.1「三级科目 × 会计月汇总行 + 分录抽屉」）：
+ * 科目明细账页（工单 05，概要设计 §9.1「三级科目 × 会计月汇总行 + 分录抽屉」；B3b-2 B 端列表模式接线）：
  * 月范围（≤12 个连续月，默认当月）+ 科目编码前缀 + 币种筛选；条件进 URL search params、
  * 服务端分页；期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，金额右对齐仅格式化；
  * 点行打开分录抽屉（可再穿到凭证）；导出与在线查询同一组筛选参数（useExport，失败 ErrorAlert 展示 traceId）。
+ * 列设置齿轮置于末列（期末余额）表头内居右（fmp4-cols.subject-ledger，页面无操作列）；空态两态；
+ * 固定可视区（fill + scroll.y 仅触发固定表头）；排序不适用（报表默认序即业务序，契约未扩展，见任务 B3b-2 口径）。
  */
+
+/** 列设置元数据（《规范》§8.4）：主标识列（一级科目）不可隐藏；pageKey = subject-ledger；表无操作列，齿轮置于末列表头 */
+const SUBJECT_LEDGER_COLUMN_META = [
+  { key: 'index', title: '序号' },
+  { key: 'period', title: '会计期间' },
+  { key: 'root', title: '一级科目', alwaysVisible: true },
+  { key: 'parent', title: '二级科目' },
+  { key: 'subject', title: '三级科目' },
+  { key: 'currency', title: '币种' },
+  { key: 'opening', title: '期初余额' },
+  { key: 'debit', title: '借方发生' },
+  { key: 'credit', title: '贷方发生' },
+  { key: 'closing', title: '期末余额' },
+] as const;
 function SubjectLedgerPage() {
   const { state, setConditions, setPagination, reset } = useUrlQueryState({
     extraKeys: ['subjectCode', 'currency'] as const,
@@ -36,6 +60,8 @@ function SubjectLedgerPage() {
     setDraftSubjectCode(state.extras.subjectCode ?? '');
     setDraftCurrency(state.extras.currency ?? '');
   }, [state.extras.subjectCode, state.extras.currency]);
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.subject-ledger，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings('subject-ledger', SUBJECT_LEDGER_COLUMN_META);
 
   const listQuery = useQuery({
     queryKey: ['reports.subject-ledger', state.monthFrom, state.monthTo, state.extras.subjectCode, state.extras.currency, state.page, state.pageSize],
@@ -76,6 +102,9 @@ function SubjectLedgerPage() {
     setEntriesTarget({ subjectCode: row.subjectCode ?? '', subjectName: row.subjectName, month: row.period ?? '', currency: row.currency ?? undefined });
 
   const error = listQuery.error instanceof ApiError ? listQuery.error : undefined;
+
+  // 空态两态判定（§8.6）：科目编码/币种属筛选条件（期间/分页不算）
+  const hasFilter = Boolean(state.extras.subjectCode || state.extras.currency);
 
   const columns: TableProps<SubjectLedgerRow>['columns'] = [
     {
@@ -134,7 +163,18 @@ function SubjectLedgerPage() {
       render: (v: string | undefined) => <AmountText value={v ?? null} />,
     },
     {
-      title: '期末余额',
+      // 列设置齿轮置于末列表头内居右（§8.4 骨架变体：页面无操作列）：偏好持久化 fmp4-cols.subject-ledger
+      title: (
+        <span className="fmp4-col-head-actions">
+          期末余额
+          <TableColumnSettings
+            options={SUBJECT_LEDGER_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'closing',
       align: 'right',
       width: 160,
@@ -142,10 +182,14 @@ function SubjectLedgerPage() {
     },
   ];
 
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
+
   return (
     <PageShell
       title="科目明细账"
       description="行 = 三级科目 × 会计月（口径与科目余额表三级行一致）；月范围最多 12 个连续月；点行查看分录明细并可穿透到凭证。"
+      fill
     >
       <ListToolbar onSearch={applyDrafts} onReset={reset} onExport={handleExport} exporting={exporting} loading={listQuery.isFetching}>
         <Space size={8} wrap>
@@ -191,11 +235,23 @@ function SubjectLedgerPage() {
         <Table<SubjectLedgerRow>
           size="small"
           rowKey={(row) => `${row.subjectId}-${row.currency}-${row.period}`}
-          columns={columns}
+          columns={tableColumns}
           dataSource={listQuery.data?.list ?? []}
           loading={listQuery.isFetching}
           pagination={false}
-          locale={{ emptyText: '暂无数据' }}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1400, y: 240 }
+          }
+          locale={{
+            // 空态两态（§8.6）：有筛选条件空 → no-result；无条件空 → no-data（只读报表无引导动作）
+            emptyText: hasFilter ? (
+              <ListEmptyState type="no-result" onReset={reset} />
+            ) : (
+              <ListEmptyState type="no-data" />
+            ),
+          }}
           onRow={(row) => ({ onClick: () => openEntries(row) })}
         />
         <ServerPagination

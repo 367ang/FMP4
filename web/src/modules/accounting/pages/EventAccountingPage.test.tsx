@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +52,7 @@ function renderPage(initialEntry = '/accounting/event-accounting?eventId=2') {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <EventAccountingPage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -134,7 +135,8 @@ describe('EventAccountingPage 事件账务页（12FE）', () => {
     renderPage();
     await screen.findByText('P20261101001');
 
-    await user.click(screen.getByRole('button', { name: '详情与历史' }));
+    // 操作列 fixed:right + scroll.x 时 rc-table 渲染主/固定两份单元格，取主表第一份
+    await user.click(screen.getAllByRole('button', { name: '详情与历史' })[0]);
     const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawer).findByText('记录详情 · P20261101001')).toBeInTheDocument();
 
@@ -214,7 +216,8 @@ describe('EventAccountingPage 统一交互（P5-07 N5）', () => {
     renderWithProbe('/accounting/event-accounting?eventId=2');
     await screen.findByText('P20261101001');
 
-    await user.type(screen.getByLabelText('业务单号'), 'P2026');
+    // 可排序表头 th 亦携带 aria-label，与输入框同名——改用 placeholder 定位输入框
+    await user.type(screen.getByPlaceholderText('精确匹配'), 'P2026');
     await user.click(screen.getAllByRole('button', { name: /查\s*询/ })[0]);
     await vi.waitFor(() => {
       expect(document.querySelector('[data-testid="location-search"]')?.textContent).toContain('bizNo=P2026');
@@ -248,8 +251,128 @@ describe('EventAccountingPage 统一交互（P5-07 N5）', () => {
       expect(search).toContain(`dateFrom=${from}`);
       expect(search).toContain(`dateTo=${to}`);
     });
-    // 草稿态同步清空（§4.2：重置清空条件并恢复默认期间）
-    expect((screen.getByLabelText('业务单号') as HTMLInputElement).value).toBe('');
+    // 草稿态同步清空（§4.2：重置清空条件并恢复默认期间；可排序表头 th 同名 aria-label，
+    // 输入框以 placeholder 定位）
+    expect((screen.getByPlaceholderText('精确匹配') as HTMLInputElement).value).toBe('');
+  });
+});
+
+describe('EventAccountingPage B 端列表模式（B3b-2）', () => {
+  /** 列表查询调用（不含事件下拉/批次组合请求）的最近 query 参数 */
+  function lastRecordsQuery(): Record<string, unknown> {
+    const calls = mockedGet.mock.calls.filter(([path]) => path === '/api/v1/accounting-events/2/records');
+    return (calls.at(-1)?.[1] as { query?: Record<string, unknown> })?.query ?? {};
+  }
+
+  it('排序三态：点击会计日期表头写入 URL 并随请求发送；第三击取消清参（ADR-0010）', async () => {
+    renderPage('/accounting/event-accounting?eventId=2');
+    await screen.findByText('P20261101001');
+
+    // 第一次点击：升序（scroll.y + fixed 列时 rc-table 渲染两份列头，取第一份）
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="location-search"]')?.textContent).toContain('sortField=accountingDate');
+      expect(document.querySelector('[data-testid="location-search"]')?.textContent).toContain('sortOrder=asc');
+    });
+    await vi.waitFor(() => {
+      expect(lastRecordsQuery()).toMatchObject({ sortField: 'accountingDate', sortOrder: 'asc' });
+    });
+
+    // 第二次点击：降序
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(() => {
+      expect(lastRecordsQuery()).toMatchObject({ sortField: 'accountingDate', sortOrder: 'desc' });
+    });
+
+    // 第三次点击：取消排序 → 清两参
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).not.toContain('sortField');
+      expect(search).not.toContain('sortOrder');
+    });
+    await vi.waitFor(() => {
+      expect(lastRecordsQuery().sortField).toBeUndefined();
+    });
+  });
+
+  it('排序变更页码归 1（§8.7）', async () => {
+    renderPage('/accounting/event-accounting?eventId=2&page=2');
+    await screen.findByText('P20261101001');
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).toContain('sortField=accountingDate');
+      expect(search).not.toContain('page=2');
+      expect(lastRecordsQuery().page).toBe(1);
+    });
+  });
+
+  it('列设置：隐藏冲销状态列并持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
+    renderPage('/accounting/event-accounting?eventId=2');
+    await screen.findByText('P20261101001');
+
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    expect(screen.getByRole('checkbox', { name: '业务单号' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '冲销状态' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '冲销状态' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.target-records')).toContain('reversal_status');
+
+    // 恢复默认：清空隐藏集并移除持久化键
+    // 勾选切换不关闭弹层（open 为组件内部 state），直接恢复默认
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: '冲销状态' }).length).toBeGreaterThan(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.target-records')).toBeNull();
+  });
+
+  it('空态两态之 no-result：有筛选空提示「清空筛选条件」并触发重置（§8.6 / §8.3 D-R1）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/accounting-events') {
+        return Promise.resolve({ total: 1, page: 1, pageSize: 200, list: [eventOption] });
+      }
+      if (path === '/api/v1/accounting-events/2/records') {
+        return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+
+    renderPage('/accounting/event-accounting?eventId=2&status=GENERATED_ERROR');
+    expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await vi.waitFor(() => {
+      const search = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(search).not.toContain('status=GENERATED_ERROR');
+    });
+    // 重置口径清空全部可清条件（含作为查询前提的 eventId）→ 回到「请先选择会计事件」引导态
+    expect(await screen.findByText('请先选择会计事件。')).toBeInTheDocument();
+    await vi.waitFor(() => {
+      const cleared = document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+      expect(cleared).not.toContain('eventId=2');
+    });
+  });
+
+  it('空态两态之 no-data：无条件空展示「暂无数据」（记录经执行批生成，无页内引导动作）', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/accounting-events') {
+        return Promise.resolve({ total: 1, page: 1, pageSize: 200, list: [eventOption] });
+      }
+      if (path === '/api/v1/accounting-events/2/records') {
+        return Promise.resolve({ total: 0, page: 1, pageSize: 20, list: [] });
+      }
+      return Promise.reject(new Error(`未预期的请求 ${path}`));
+    });
+
+    renderPage('/accounting/event-accounting?eventId=2');
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '清空筛选条件' })).toBeNull();
   });
 });
 

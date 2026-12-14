@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,6 +60,7 @@ function renderPage(initialEntry = '/jobs/scheduled-jobs') {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <ScheduledJobsPage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   ) };
@@ -351,3 +352,99 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
     expect(screen.getByText('trace-run-now')).toBeInTheDocument();
   });
 });
+
+describe('ScheduledJobsPage B 端列表模式（B3b-2）', () => {
+  /** 最近一次列表查询的 query 参数 */
+  function lastQuery(): Record<string, unknown> {
+    const calls = mockedGet.mock.calls.filter(([path]) => path === '/api/v1/scheduled-jobs');
+    return (calls.at(-1)?.[1] as { query?: Record<string, unknown> })?.query ?? {};
+  }
+
+  function currentSearch(): string {
+    return document.querySelector('[data-testid="location-search"]')?.textContent ?? '';
+  }
+
+  it('主操作迁移（§8.3）：新建计划任务按钮全页唯一、置于页头', async () => {
+    renderPage();
+    await screen.findAllByText('INGESTION_SYNC');
+
+    const buttons = screen.getAllByRole('button', { name: '新建计划任务' });
+    expect(buttons).toHaveLength(1);
+    // 页头 extra 容器内（不再位于查询工具条）
+    expect(buttons[0].closest('.fmp4-page-extra')).not.toBeNull();
+    expect(buttons[0].closest('.fmp4-toolbar')).toBeNull();
+  });
+
+  it('排序三态：点击任务编码表头写入 URL 并随请求发送；第三击取消清参（ADR-0010）', async () => {
+    renderPage();
+    await screen.findAllByText('INGESTION_SYNC');
+
+    // 第一次点击：升序（scroll.y + fixed 列时 rc-table 渲染两份列头，取第一份）
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '任务编码' })[0]);
+    await vi.waitFor(() => {
+      expect(currentSearch()).toContain('sortField=jobCode');
+      expect(currentSearch()).toContain('sortOrder=asc');
+    });
+    await vi.waitFor(() => {
+      expect(lastQuery()).toMatchObject({ sortField: 'jobCode', sortOrder: 'asc' });
+    });
+
+    // 第二次点击：降序
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '任务编码' })[0]);
+    await vi.waitFor(() => {
+      expect(lastQuery()).toMatchObject({ sortField: 'jobCode', sortOrder: 'desc' });
+    });
+
+    // 第三次点击：取消排序 → 清两参
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '任务编码' })[0]);
+    await vi.waitFor(() => {
+      expect(currentSearch()).not.toContain('sortField');
+      expect(lastQuery().sortField).toBeUndefined();
+    });
+  });
+
+  it('排序变更页码归 1（§8.7）', async () => {
+    renderPage('/jobs/scheduled-jobs?page=2');
+    await screen.findAllByText('INGESTION_SYNC');
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '更新时间' })[0]);
+    await vi.waitFor(() => {
+      expect(currentSearch()).toContain('sortField=updatedAt');
+      expect(currentSearch()).not.toContain('page=2');
+      expect(lastQuery().page).toBe(1);
+    });
+  });
+
+  it('列设置：隐藏 Cron 列并持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
+    renderPage();
+    await screen.findAllByText('INGESTION_SYNC');
+
+    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    expect(screen.getByRole('checkbox', { name: '任务编码' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Cron' }));
+    await vi.waitFor(() => {
+      expect(screen.queryAllByRole('columnheader', { name: 'Cron' })).toHaveLength(0);
+    });
+    expect(window.localStorage.getItem('fmp4-cols.scheduled-jobs')).toContain('cron');
+  });
+
+  it('空态两态之 no-data：无条件空引导新建（§8.6）', async () => {
+    mockList([], 0);
+    renderPage();
+
+    expect(await screen.findByText('暂无数据')).toBeInTheDocument();
+    // 页头主按钮 + 空态引导动作同名（scroll.y 固定表头渲染多 table，按按钮名全局取——
+    // 筛选区在前、页头 extra 在 DOM 前、空态引导在后，取最后一个）
+    const createButtons = screen.getAllByRole('button', { name: '新建计划任务' });
+    expect(createButtons.length).toBe(2);
+    fireEvent.click(createButtons[1]);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}

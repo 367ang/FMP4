@@ -12,21 +12,47 @@ import ErrorAlert from '@/components/ErrorAlert';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
 import { useExport } from '@/components/export/useExport';
-import { ListToolbar, ServerPagination, DayRangePicker, MonthRangePicker, useUrlQueryState } from '@/components/server-list';
+import {
+  DayRangePicker,
+  ListEmptyState,
+  ListToolbar,
+  MonthRangePicker,
+  ServerPagination,
+  TableColumnSettings,
+  useColumnSettings,
+  useUrlQueryState,
+} from '@/components/server-list';
 import { balanceCell, subjectCell } from '../components/subjectCells';
 
 /**
- * 科目余额表页（工单 03，概要设计 §9.1；工单 04 增导出；工单 05 增三级行科目穿透）：
- * 日/月维度切换（日 ≤31 天、月 ≤12 个连续月，默认当月）、科目级别（一/二/三级）、科目编码前缀、
- * 币种筛选；条件进 URL search params、服务端分页；期初/期末余额以「方向（借/贷/平）+ 绝对金额」展示，
- * 金额右对齐仅格式化（AmountText）；导出与在线查询同一组筛选参数（下载钩子，失败 ErrorAlert 展示 traceId）；
- * 三级行科目链接穿透到科目明细账（带科目编码与当前期间范围，工单 05 科目穿透第一跳）。
+ * 科目余额表页（工单 03，概要设计 §9.1；工单 04 增导出；工单 05 增三级行科目穿透；B3b-2 B 端列表
+ * 模式接线）：日/月维度切换（日 ≤31 天、月 ≤12 个连续月，默认当月）、科目级别（一/二/三级）、
+ * 科目编码前缀、币种筛选；条件进 URL search params、服务端分页；期初/期末余额以「方向（借/贷/平）+
+ * 绝对金额」展示，金额右对齐仅格式化（AmountText）；导出与在线查询同一组筛选参数（下载钩子，
+ * 失败 ErrorAlert 展示 traceId）；三级行科目链接穿透到科目明细账（带科目编码与当前期间范围，
+ * 工单 05 科目穿透第一跳）。列设置齿轮置于末列（期末余额）表头内居右（fmp4-cols.subject-balances，
+ * 页面无操作列）；空态两态；固定可视区（fill + scroll.y 仅触发固定表头）；排序不适用（报表默认序
+ * 即业务序，契约未扩展，见任务 B3b-2 口径）。
  */
 const LEVEL_OPTIONS = [
   { value: '1', label: '一级科目' },
   { value: '2', label: '二级科目' },
   { value: '3', label: '三级科目（末级）' },
 ];
+
+/** 列设置元数据（《规范》§8.4）：主标识列（一级科目）不可隐藏；pageKey = subject-balances；表无操作列，齿轮置于末列表头 */
+const SUBJECT_BALANCE_COLUMN_META = [
+  { key: 'index', title: '序号' },
+  { key: 'period', title: '会计期间' },
+  { key: 'root', title: '一级科目', alwaysVisible: true },
+  { key: 'parent', title: '二级科目' },
+  { key: 'subject', title: '三级科目' },
+  { key: 'currency', title: '币种' },
+  { key: 'opening', title: '期初余额' },
+  { key: 'debit', title: '借方发生' },
+  { key: 'credit', title: '贷方发生' },
+  { key: 'closing', title: '期末余额' },
+] as const;
 
 function SubjectBalancePage() {
   const [searchParams] = useSearchParams();
@@ -39,6 +65,8 @@ function SubjectBalancePage() {
   });
 
   const level = state.extras.level ?? '3';
+  // 列设置偏好（§8.4）：localStorage 键 fmp4-cols.subject-balances，脏数据/超集安全回退全显
+  const { hiddenKeys, toggleColumn, resetToDefault } = useColumnSettings('subject-balances', SUBJECT_BALANCE_COLUMN_META);
   // 期间轴：日模式取 dateFrom/dateTo、月模式取 monthFrom/monthTo（联合类型按字段存在性收窄）
   const from = 'dateFrom' in state ? state.dateFrom : state.monthFrom;
   const to = 'dateTo' in state ? state.dateTo : state.monthTo;
@@ -89,6 +117,11 @@ function SubjectBalancePage() {
   };
 
   const error = listQuery.error instanceof ApiError ? listQuery.error : undefined;
+
+  // 空态两态判定（§8.6）：科目编码/币种/非默认级别属筛选条件（期间/维度/分页不算）
+  const hasFilter = Boolean(
+    state.extras.subjectCode || state.extras.currency || (state.extras.level && state.extras.level !== '3'),
+  );
 
   const columns: TableProps<SubjectBalanceRow>['columns'] = [
     {
@@ -151,7 +184,18 @@ function SubjectBalancePage() {
       render: (v: string | undefined) => <AmountText value={v ?? null} />,
     },
     {
-      title: '期末余额',
+      // 列设置齿轮置于末列表头内居右（§8.4 骨架变体：页面无操作列）：偏好持久化 fmp4-cols.subject-balances
+      title: (
+        <span className="fmp4-col-head-actions">
+          期末余额
+          <TableColumnSettings
+            options={SUBJECT_BALANCE_COLUMN_META}
+            hiddenKeys={hiddenKeys}
+            onToggle={toggleColumn}
+            onResetToDefault={resetToDefault}
+          />
+        </span>
+      ),
       key: 'closing',
       align: 'right',
       width: 160,
@@ -159,10 +203,14 @@ function SubjectBalancePage() {
     },
   ];
 
+  // 列设置过滤（§8.4）：以 hiddenKeys 过滤传入 Table 的 columns
+  const tableColumns = columns.filter((c) => !hiddenKeys.has(String(c.key)));
+
   return (
     <PageShell
       title="科目余额表"
       description="期初/期末余额按「方向 + 绝对值」展示；一/二级行为其末级后代科目汇总；日维度最多 31 天、月维度最多 12 个连续月。"
+      fill
     >
       <ListToolbar onSearch={applyDrafts} onReset={reset} onExport={handleExport} exporting={exporting} loading={listQuery.isFetching}>
         <Space size={8} wrap>
@@ -228,11 +276,23 @@ function SubjectBalancePage() {
         <Table<SubjectBalanceRow>
           size="small"
           rowKey={(row) => `${row.subjectId}-${row.currency}-${row.period}`}
-          columns={columns}
+          columns={tableColumns}
           dataSource={listQuery.data?.list ?? []}
           loading={listQuery.isFetching}
           pagination={false}
-          locale={{ emptyText: '暂无数据' }}
+          scroll={
+            // 固定可视区（§8.4 增补）：scroll.y 仅用于触发 rc-table 固定表头模式，
+            // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
+            { x: 1400, y: 240 }
+          }
+          locale={{
+            // 空态两态（§8.6）：有筛选条件空 → no-result；无条件空 → no-data（只读报表无引导动作）
+            emptyText: hasFilter ? (
+              <ListEmptyState type="no-result" onReset={reset} />
+            ) : (
+              <ListEmptyState type="no-data" />
+            ),
+          }}
         />
         <ServerPagination
           page={state.page}
