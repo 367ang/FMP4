@@ -136,7 +136,7 @@
 
 ### 5.2 后端改造清单
 
-1. OpenAPI：16 个记录类列表端点加 `sortField`/`sortOrder`（enum 白名单，试点先做 value-sets、voucher-templates；subjects 为树接口不适用）；带期间端点期间参数标 required。
+1. OpenAPI：17 个记录类列表端点加 `sortField`/`sortOrder`（enum 白名单，试点先做 value-sets、voucher-templates，收尾补齐 `/api/v1/ingestion/target-records`；subjects 为树接口不适用）；带期间端点期间参数标 required。
 2. MyBatis：列表查询 `<choose>` 白名单映射到固定列名（禁止 `${}` 拼接，红线 9）；COUNT 查询不受排序影响。
 3. 校验：排序白名单非法 → 400；期间缺失 → 400（各模块查询入口 + `JobQuerySupport`）。
 4. 测试：每端点排序结果断言（升/降）+ 非法字段 400 + 期间缺失 400 契约/集成测试。
