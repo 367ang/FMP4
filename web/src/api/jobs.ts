@@ -3,7 +3,7 @@
  * 字段类型全部来自契约生成（{@link ./schema.d.ts}），不手写。
  */
 import { httpClient } from './client';
-import type { components } from './schema';
+import type { components, paths } from './schema';
 
 /** 计划任务（契约 components.schemas.ScheduledJobResponse） */
 export type ScheduledJob = components['schemas']['ScheduledJobResponse'];
@@ -29,14 +29,15 @@ export type BatchJobDetail = components['schemas']['BatchJobDetailResponse'];
 export type BatchItemRow = components['schemas']['BatchItemResponse'];
 /** 批次逐条明细分页响应 */
 export type BatchItemPage = components['schemas']['PageResponseBatchItemResponse'];
+/** 计划任务列表查询参数（契约生成：期间必填 + sortField 白名单 / sortOrder） */
+export type PageScheduledJobsParams = NonNullable<paths['/api/v1/scheduled-jobs']['get']['parameters']['query']>;
+/** 批次列表查询参数（契约生成：期间必填 + sortField 白名单 / sortOrder） */
+export type PageBatchJobsParams = NonNullable<paths['/api/v1/batch-jobs']['get']['parameters']['query']>;
+/** 运行日志列表查询参数（契约生成：期间必填 + sortField 白名单 / sortOrder） */
+export type PageJobRunsParams = NonNullable<paths['/api/v1/job-runs']['get']['parameters']['query']>;
 
 /** 分页查询计划任务：期间必填（dateFrom/dateTo 缺失 400，按 updated_at 过滤），服务端分页 */
-export function pageScheduledJobs(params: {
-    dateFrom?: string;
-    dateTo?: string;
-    page?: number;
-    pageSize?: number;
-}) {
+export function pageScheduledJobs(params: PageScheduledJobsParams) {
     return httpClient.get<ScheduledJobPage>('/api/v1/scheduled-jobs', { query: params });
 }
 
@@ -64,14 +65,7 @@ export function runScheduledJobNow(id: number) {
 }
 
 /** 分页查询批次列表：jobType/status/创建日期范围筛选（期间必填，缺失 400），每行携带 item 四态统计（SQL 聚合） */
-export function pageBatchJobs(params: {
-    jobType?: string;
-    status?: string;
-    dateFrom?: string;
-    dateTo?: string;
-    page?: number;
-    pageSize?: number;
-}) {
+export function pageBatchJobs(params: PageBatchJobsParams) {
     return httpClient.get<BatchJobListPage>('/api/v1/batch-jobs', { query: params });
 }
 
@@ -86,14 +80,7 @@ export function rerunBatchJob(id: number) {
 }
 
 /** 分页查询运行日志：batchId/运行状态/创建日期范围筛选（期间必填，缺失 400） */
-export function pageJobRuns(params: {
-    batchId?: number;
-    status?: string;
-    dateFrom?: string;
-    dateTo?: string;
-    page?: number;
-    pageSize?: number;
-}) {
+export function pageJobRuns(params: PageJobRunsParams) {
     return httpClient.get<JobRunPage>('/api/v1/job-runs', { query: params });
 }
 

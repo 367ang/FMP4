@@ -3,14 +3,16 @@ import { Button, Input, Select, Table, Tabs, Tooltip, Typography, message } from
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
-import { httpClient, toApiError } from '@/api/client';
+import { toApiError } from '@/api/client';
 import {
   fetchBatchStatus,
+  pageBatchJobs,
+  pageJobRuns,
   rerunBatchJob,
-  type BatchJobListPage,
   type BatchJobListRow,
-  type JobRunPage,
   type JobRunRow,
+  type PageBatchJobsParams,
+  type PageJobRunsParams,
 } from '@/api/jobs';
 import BatchStatusPoller from '@/components/BatchStatusPoller';
 import ConfirmDangerModal from '@/components/ConfirmDangerModal/ConfirmDangerModal';
@@ -75,37 +77,6 @@ const RUN_COLUMN_META = [
   { key: 'errorMessage', title: '错误信息' },
 ] as const;
 
-/**
- * 批次列表（GET /api/v1/batch-jobs）：api/jobs 的 pageBatchJobs 包装未扩展排序参数（api 层只读边界），
- * 页面改经 httpClient 直连携带 sortField/sortOrder；类型仍取自契约生成。
- */
-function fetchBatchJobs(params: {
-  jobType?: string;
-  status?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  page?: number;
-  pageSize?: number;
-  sortField?: string;
-  sortOrder?: 'asc' | 'desc';
-}): Promise<BatchJobListPage> {
-  return httpClient.get<BatchJobListPage>('/api/v1/batch-jobs', { query: params });
-}
-
-/** 运行日志列表（GET /api/v1/job-runs）：同上，页面直连携带排序参数 */
-function fetchJobRuns(params: {
-  batchId?: number;
-  status?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  page?: number;
-  pageSize?: number;
-  sortField?: string;
-  sortOrder?: 'asc' | 'desc';
-}): Promise<JobRunPage> {
-  return httpClient.get<JobRunPage>('/api/v1/job-runs', { query: params });
-}
-
 /** 批次状态筛选候选（编码走 StatusTag 字典文案） */
 const BATCH_STATUS_OPTIONS = ['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'INTERRUPTED'].map((code) => ({
   value: code,
@@ -163,12 +134,12 @@ function BatchRunsPage() {
   const batchesQuery = useQuery({
     queryKey: ['batchJobs', jobType, batchStatus, state.dateFrom, state.dateTo, state.page, state.pageSize, sortField, sortOrder],
     queryFn: () =>
-      fetchBatchJobs({
+      pageBatchJobs({
         jobType: jobType || undefined,
         status: batchStatus || undefined,
         dateFrom: state.dateFrom,
         dateTo: state.dateTo,
-        sortField,
+        sortField: sortField as PageBatchJobsParams['sortField'],
         sortOrder,
         page: state.page,
         pageSize: state.pageSize,
@@ -180,12 +151,12 @@ function BatchRunsPage() {
   const runsQuery = useQuery({
     queryKey: ['jobRuns', runBatchId, runStatus, state.dateFrom, state.dateTo, state.page, state.pageSize, sortField, sortOrder],
     queryFn: () =>
-      fetchJobRuns({
+      pageJobRuns({
         batchId: runBatchId,
         status: runStatus || undefined,
         dateFrom: state.dateFrom,
         dateTo: state.dateTo,
-        sortField,
+        sortField: sortField as PageJobRunsParams['sortField'],
         sortOrder,
         page: state.page,
         pageSize: state.pageSize,
@@ -428,6 +399,8 @@ function BatchRunsPage() {
     <PageShell
       title="运行日志与批次"
       description="批次列表与运行日志；批次详情查看逐条结果，失败批次可重跑（已成功明细按 item_key 幂等跳过）。"
+      // 固定可视区（§8.4）：页级 Tabs 的 flex 传导由 skin `--fill > .ant-tabs` 规则补齐
+      fill
     >
       {messageContextHolder}
       {actionError && (
@@ -524,7 +497,8 @@ function BatchRunsPage() {
                     loading={batchesQuery.isFetching}
                     pagination={false}
                     scroll={
-                      // 页级 Tabs 布局不接入 fill（flex 链被打断），scroll.y 触发固定表头、表体在 240px 内滚动
+                      // 固定可视区（§8.4）：scroll.y 仅用于触发 rc-table 固定表头模式，
+                      // 表格体实际高度由 skin `--fill > .ant-tabs` 与 Panel flex 链传导接管
                       { x: 1300, y: 240 }
                     }
                     onChange={makeSortChangeHandler<BatchJobListRow>(activeSortFields)}
@@ -592,7 +566,7 @@ function BatchRunsPage() {
                     loading={runsQuery.isFetching}
                     pagination={false}
                     scroll={
-                      // 同批次表：不接入 fill，scroll.y 触发固定表头、表体在 240px 内滚动
+                      // 同批次表：scroll.y 仅触发固定表头，实际高度由 fill flex 链接管
                       { x: 1050, y: 240 }
                     }
                     onChange={makeSortChangeHandler<JobRunRow>(activeSortFields)}

@@ -3,15 +3,15 @@ import { Button, Form, Input, Modal, Select, Space, Switch, Table, Typography, m
 import type { TableProps } from 'antd';
 import { useState } from 'react';
 
-import { ApiError, httpClient, toApiError } from '@/api/client';
+import { ApiError, toApiError } from '@/api/client';
 import { pageAccountingEvents, type AccountingEventRow } from '@/api/accountingBatches';
 import {
   createScheduledJob,
   fetchBatchStatus,
+  pageScheduledJobs,
   runScheduledJobNow,
   setScheduledJobEnabled,
   updateScheduledJob,
-  type ScheduledJobPage,
   type ScheduledJob,
 } from '@/api/jobs';
 import BatchStatusPoller from '@/components/BatchStatusPoller';
@@ -72,20 +72,6 @@ const SCHEDULED_JOB_COLUMN_META = [
   { key: 'actions', title: '操作', alwaysVisible: true },
 ] as const;
 
-/**
- * 计划任务列表（GET /api/v1/scheduled-jobs）：api/jobs 的 pageScheduledJobs 包装未扩展排序参数
- * （api 层只读边界），页面改经 httpClient 直连携带 sortField/sortOrder；类型仍取自契约生成。
- */
-function fetchScheduledJobs(params: {
-  dateFrom?: string;
-  dateTo?: string;
-  page?: number;
-  pageSize?: number;
-  sortField?: string;
-  sortOrder?: 'asc' | 'desc';
-}): Promise<ScheduledJobPage> {
-  return httpClient.get<ScheduledJobPage>('/api/v1/scheduled-jobs', { query: params });
-}
 /** 日期窗口候选（ADR-0009：仅 TODAY/YESTERDAY 两个窗口，其余不做） */
 const DATE_WINDOW_OPTIONS = [
   { value: 'TODAY', label: '当天（TODAY）' },
@@ -149,7 +135,7 @@ function ScheduledJobsPage() {
   const listQuery = useQuery({
     queryKey: ['scheduledJobs', state.dateFrom, state.dateTo, state.page, state.pageSize, sortField, sortOrder],
     queryFn: () =>
-      fetchScheduledJobs({
+      pageScheduledJobs({
         dateFrom: state.dateFrom,
         dateTo: state.dateTo,
         sortField,

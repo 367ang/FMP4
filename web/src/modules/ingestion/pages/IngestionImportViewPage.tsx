@@ -68,6 +68,8 @@ const KEY_ACCOUNTING_FROM = 'accountingDateFrom';
 const KEY_ACCOUNTING_TO = 'accountingDateTo';
 const KEY_B_SORT_FIELD = 'bSortField';
 const KEY_B_SORT_ORDER = 'bSortOrder';
+const KEY_T_SORT_FIELD = 'tSortField';
+const KEY_T_SORT_ORDER = 'tSortOrder';
 
 /** antd Table 排序方向（rc-table SortOrder 的表头激活子集） */
 type AntdSortOrder = 'ascend' | 'descend';
@@ -76,6 +78,18 @@ type AntdSortOrder = 'ascend' | 'descend';
 type BatchSortField = 'interfaceCode' | 'status' | 'receivedAt';
 
 const BATCH_SORT_FIELDS = new Set<string>(['interfaceCode', 'status', 'receivedAt']);
+
+/** 目标记录排序白名单（契约 GET /api/v1/ingestion/target-records，ADR-0010；默认序会计日期倒序由后端兜底） */
+type TargetSortField = 'accountingDate' | 'bizNo' | 'accountingStatus' | 'targetType' | 'sourceVersion' | 'updatedAt';
+
+const TARGET_SORT_FIELDS = new Set<string>([
+  'accountingDate',
+  'bizNo',
+  'accountingStatus',
+  'targetType',
+  'sourceVersion',
+  'updatedAt',
+]);
 
 /** 批次列设置元数据（《规范》§8.4）：主标识列（批次 ID）与操作列不可隐藏；须与下方 columns 的列集合保持同步 */
 const BATCH_COLUMN_META = [
@@ -124,6 +138,8 @@ function fetchTargetRecords(params: {
   sourceRecordKey?: string;
   page?: number;
   pageSize?: number;
+  sortField?: TargetSortField;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<TargetRecordPage> {
   return httpClient.get<TargetRecordPage>('/api/v1/ingestion/target-records', { query: params });
 }
@@ -226,6 +242,12 @@ function IngestionImportViewPage() {
   const hasTargetFilter = tType !== '' || tStatus !== '' || tBizNo !== '' || tKey !== '';
   const tPage = parsePageParam(searchParams, KEY_T_PAGE, 1);
   const tPageSize = parsePageParam(searchParams, KEY_T_PAGE_SIZE, 20);
+  // 目标区排序状态进 URL（§8.3 / ADR-0010）：非法值视为未排序（页面只发白名单键，此处兜底脏 URL）
+  const tSortFieldParam = searchParams.get(KEY_T_SORT_FIELD);
+  const tSortField =
+    tSortFieldParam && TARGET_SORT_FIELDS.has(tSortFieldParam) ? (tSortFieldParam as TargetSortField) : undefined;
+  const tSortOrderParam = searchParams.get(KEY_T_SORT_ORDER);
+  const tSortOrder = tSortOrderParam === 'asc' || tSortOrderParam === 'desc' ? tSortOrderParam : undefined;
 
   const targetRecordsQuery = useQuery({
     queryKey: [
@@ -238,6 +260,8 @@ function IngestionImportViewPage() {
       tKey,
       tPage,
       tPageSize,
+      tSortField,
+      tSortOrder,
     ],
     queryFn: () =>
       fetchTargetRecords({
@@ -249,6 +273,8 @@ function IngestionImportViewPage() {
         sourceRecordKey: tKey || undefined,
         page: tPage,
         pageSize: tPageSize,
+        sortField: tSortField,
+        sortOrder: tSortOrder,
       }),
     placeholderData: keepPreviousData,
     throwOnError: () => false,
@@ -282,6 +308,8 @@ function IngestionImportViewPage() {
       [KEY_RECEIVED_FROM]: defaultFrom,
       [KEY_RECEIVED_TO]: defaultTo,
       [KEY_B_PAGE]: null,
+      [KEY_B_SORT_FIELD]: null,
+      [KEY_B_SORT_ORDER]: null,
     });
   };
 
@@ -302,6 +330,8 @@ function IngestionImportViewPage() {
       [KEY_ACCOUNTING_FROM]: defaultFrom,
       [KEY_ACCOUNTING_TO]: defaultTo,
       [KEY_T_PAGE]: null,
+      [KEY_T_SORT_FIELD]: null,
+      [KEY_T_SORT_ORDER]: null,
     });
   };
 
@@ -332,6 +362,29 @@ function IngestionImportViewPage() {
       applyBatchParams({ [KEY_B_SORT_FIELD]: field, [KEY_B_SORT_ORDER]: 'desc', [KEY_B_PAGE]: null });
     } else {
       applyBatchParams({ [KEY_B_SORT_FIELD]: null, [KEY_B_SORT_ORDER]: null, [KEY_B_PAGE]: null });
+    }
+  };
+
+  /** 目标记录白名单列的排序三态配置（§8.4 / ADR-0010）：受控 sortOrder 由 URL 反推；全空 = 后端默认序会计日期倒序 */
+  const targetSortProps = (field: TargetSortField) => ({
+    sorter: true as const,
+    sortDirections: ['ascend', 'descend'] as AntdSortOrder[],
+    sortOrder: (tSortField === field ? (tSortOrder === 'desc' ? 'descend' : 'ascend') : null) as AntdSortOrder | null,
+  });
+
+  const handleTargetTableChange: TableProps<TargetRecordRow>['onChange'] = (pagination, filters, sorter) => {
+    // 排序三态写入 URL（§8.4 / ADR-0010）：ascend→asc、descend→desc、取消→清两参；排序变更页码归 1（§8.7）
+    void pagination;
+    void filters;
+    const active = Array.isArray(sorter) ? sorter[0] : sorter;
+    const field =
+      typeof active?.field === 'string' && TARGET_SORT_FIELDS.has(active.field) ? active.field : undefined;
+    if (field && active?.order === 'ascend') {
+      applyTargetParams({ [KEY_T_SORT_FIELD]: field, [KEY_T_SORT_ORDER]: 'asc', [KEY_T_PAGE]: null });
+    } else if (field && active?.order === 'descend') {
+      applyTargetParams({ [KEY_T_SORT_FIELD]: field, [KEY_T_SORT_ORDER]: 'desc', [KEY_T_PAGE]: null });
+    } else {
+      applyTargetParams({ [KEY_T_SORT_FIELD]: null, [KEY_T_SORT_ORDER]: null, [KEY_T_PAGE]: null });
     }
   };
 
@@ -425,12 +478,13 @@ function IngestionImportViewPage() {
 
   const targetColumns: TableProps<TargetRecordRow>['columns'] = [
     { title: '目标 ID', dataIndex: 'id', key: 'id', width: 90 },
-    { title: '目标类型', dataIndex: 'targetType', key: 'targetType', width: 120 },
+    { title: '目标类型', dataIndex: 'targetType', key: 'targetType', width: 120, ...targetSortProps('targetType') },
     {
       title: '业务单号',
       dataIndex: 'bizNo',
       key: 'bizNo',
       width: 180,
+      ...targetSortProps('bizNo'),
       // 编码类一键复制 + 长文本截断（§8.4）
       render: (value: string | undefined) =>
         value ? (
@@ -441,7 +495,13 @@ function IngestionImportViewPage() {
           '—'
         ),
     },
-    { title: '会计日期', dataIndex: 'accountingDate', key: 'accountingDate', width: 110 },
+    {
+      title: '会计日期',
+      dataIndex: 'accountingDate',
+      key: 'accountingDate',
+      width: 110,
+      ...targetSortProps('accountingDate'),
+    },
     {
       title: '入账状态',
       dataIndex: 'accountingStatus',
@@ -449,9 +509,10 @@ function IngestionImportViewPage() {
       width: 110,
       // 状态列居中对齐（§8.4）
       align: 'center',
+      ...targetSortProps('accountingStatus'),
       render: (value: string | undefined) => (value ? <StatusTag status={value} /> : '—'),
     },
-    { title: '来源版本', dataIndex: 'sourceVersion', key: 'sourceVersion', width: 90 },
+    { title: '来源版本', dataIndex: 'sourceVersion', key: 'sourceVersion', width: 90, ...targetSortProps('sourceVersion') },
     {
       title: '业务唯一键',
       dataIndex: 'sourceRecordKey',
@@ -471,6 +532,7 @@ function IngestionImportViewPage() {
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       width: 170,
+      ...targetSortProps('updatedAt'),
       render: (value: string | undefined) => value ?? '—',
     },
     {
@@ -499,7 +561,7 @@ function IngestionImportViewPage() {
       ),
     },
   ];
-  // 目标记录表不接表头排序：端点 GET /api/v1/ingestion/target-records 无排序契约（ADR-0010 未覆盖），不得发明契约
+  // 列设置过滤（§8.4）：目标记录排序白名单见 TARGET_SORT_FIELDS（ADR-0010）
   const targetTableColumns = targetColumns.filter((c) => !targetColumnsSettings.hiddenKeys.has(String(c.key)));
 
   return (
@@ -671,6 +733,7 @@ function IngestionImportViewPage() {
               // 表格体实际高度由 skin `.fmp4-page-shell--fill` 的 flex 链接管
               { x: 1250, y: 240 }
             }
+            onChange={handleTargetTableChange}
             locale={{
               // 空态两态（§8.6）：URL 存在任一业务筛选条件且结果空 → no-result；无条件且空 → no-data
               // （目标记录由数据引擎同步生成，本页无新建入口，no-data 不加引导动作）

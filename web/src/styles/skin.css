@@ -255,6 +255,45 @@ body.fmp4-skin {
   flex: none;
 }
 
+/* Tabs 布局的 fill 传导（§8.4，B3b 收尾）：页级 Tabs 打断 page-shell 直接子级 flex 链，
+   补 Tabs → content-holder → content → active tabpane 的纵向传导；
+   tabpane 内 Panel 复用上方 .fmp4-page-shell--fill .fmp4-panel 规则撑满 */
+.fmp4-page-shell--fill > .ant-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fmp4-page-shell--fill > .ant-tabs > .ant-tabs-nav {
+  flex: none;
+}
+
+.fmp4-page-shell--fill > .ant-tabs > .ant-tabs-content-holder {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fmp4-page-shell--fill > .ant-tabs > .ant-tabs-content-holder > .ant-tabs-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fmp4-page-shell--fill > .ant-tabs .ant-tabs-tabpane-active {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fmp4-page-shell--fill > .ant-tabs .ant-tabs-tabpane-active > .fmp4-toolbar {
+  flex: none;
+}
+
 .fmp4-page-head {
   display: flex;
   align-items: baseline;
