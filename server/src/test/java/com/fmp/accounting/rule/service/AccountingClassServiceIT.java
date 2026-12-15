@@ -229,8 +229,10 @@ class AccountingClassServiceIT {
         mappingDefService.addItem(mappingId, new MappingItemCreateRequest(
                 "VALUE2", "VALUESET", "direction", null, valueSetId, "+", 0, 10));
 
+        // 排序断言依赖确定编码序：三个分类共用同一前缀、后缀 A/B/C 固定相对次序
+        String sortCodePrefix = "CLS-" + uuid8() + "-";
         AccountingClassResponse classA = accountingClassService.create(new AccountingClassCreateRequest(
-                clsCode(), "大额场景", null, eventId, subEventId, templateId, filterA,
+                sortCodePrefix + "A", "大额场景", null, eventId, subEventId, templateId, filterA,
                 LocalDate.of(2026, 1, 1), null, requestId()));
         AccountingRuleResponse ruleA = accountingClassService.addRule(classA.id(), new AccountingRuleRequest(
                 ruleCode(), "大额分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
@@ -239,7 +241,7 @@ class AccountingClassServiceIT {
         accountingClassService.addFieldLine(classA.id(), ruleA.id(), new AccountingRuleFieldRequest(
                 "VALUE2", "MAPPING", null, mappingId, null, "+1", 0));
         AccountingClassResponse classB = accountingClassService.create(new AccountingClassCreateRequest(
-                clsCode(), "小额场景", null, eventId, subEventId, templateId, filterB,
+                sortCodePrefix + "B", "小额场景", null, eventId, subEventId, templateId, filterB,
                 LocalDate.of(2026, 1, 1), null, requestId()));
         AccountingRuleResponse ruleB = accountingClassService.addRule(classB.id(), new AccountingRuleRequest(
                 ruleCode(), "小额分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
@@ -247,7 +249,7 @@ class AccountingClassServiceIT {
                 "VALUE1", "SOURCE_FIELD", "amount", null, null, "+1", 0));
         // 重叠分类 C（与 A 条件重叠：150/250 行多命中）
         AccountingClassResponse classC = accountingClassService.create(new AccountingClassCreateRequest(
-                clsCode(), "重叠场景", null, eventId, subEventId, templateId, filterC,
+                sortCodePrefix + "C", "重叠场景", null, eventId, subEventId, templateId, filterC,
                 LocalDate.of(2026, 1, 1), null, requestId()));
         AccountingRuleResponse ruleC = accountingClassService.addRule(classC.id(), new AccountingRuleRequest(
                 ruleCode(), "重叠分录", null, null, 10, LocalDate.of(2026, 1, 1), null, requestId()));
