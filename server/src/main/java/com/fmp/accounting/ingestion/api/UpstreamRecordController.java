@@ -66,6 +66,10 @@ public class UpstreamRecordController {
     /** 接收批次列表可排序字段白名单（{@code GET /api/v1/ingestion/batches}） */
     static final List<String> INGEST_BATCH_SORT_FIELDS = List.of("interfaceCode", "status", "receivedAt");
 
+    /** 目标记录列表可排序字段白名单（{@code GET /api/v1/ingestion/target-records}，ADR-0010） */
+    static final List<String> TARGET_RECORD_SORT_FIELDS =
+            List.of("accountingDate", "bizNo", "accountingStatus", "targetType", "sourceVersion", "updatedAt");
+
     private final UpstreamRecordService upstreamRecordService;
     private final TargetSyncService targetSyncService;
     private final TargetCorrectionService targetCorrectionService;
@@ -234,7 +238,9 @@ public class UpstreamRecordController {
             description = "目标记录（target_record 统一控制字段）列表：targetType/accountingStatus"
                     + "（NEW/NO_POSTING/GENERATED/GENERATED_ERROR/REV_GENERATED）/bizNo/sourceRecordKey 精确、"
                     + "accountingDateFrom/To 会计日期范围（yyyy-MM-dd，含两端）可选过滤；"
-                    + "按会计日期倒序分页。金额等业务字段与来源穿透经详情端点查询。")
+                    + "默认按会计日期倒序分页。金额等业务字段与来源穿透经详情端点查询。"
+                    + "排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；"
+                    + "只传 sortField 默认升序，全空 = 默认会计日期倒序。")
     @GetMapping("/target-records")
     public PageResponse<TargetRecordResponse> listTargetRecords(
             @Parameter(description = "目标业务类型过滤", example = "PAY_ORDER")
@@ -253,9 +259,21 @@ public class UpstreamRecordController {
             @RequestParam(required = false) String bizNo,
             @Parameter(description = "业务唯一键过滤（精确）", example = "PAY20260115001|2026-01-15")
             @RequestParam(required = false) String sourceRecordKey,
+            @Parameter(description = "排序字段（enum 白名单，非法 400）："
+                    + "accountingDate/bizNo/accountingStatus/targetType/sourceVersion/updatedAt；"
+                    + "只传 sortField 默认升序，全空 = 默认会计日期倒序",
+                    schema = @Schema(allowableValues = {"accountingDate", "bizNo", "accountingStatus",
+                            "targetType", "sourceVersion", "updatedAt"}))
+            @RequestParam(required = false) String sortField,
+            @Parameter(description = "排序方向（须与 sortField 同时提供）",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(required = false) String sortOrder,
             @ParameterObject @Valid PageRequest pageRequest) {
+        var sort = ListSortSupport.requireSort(sortField, sortOrder, TARGET_RECORD_SORT_FIELDS,
+                "ING_SORT_FIELD_INVALID", "ING_SORT_ORDER_INVALID");
         return ingestionQueryService.listTargetRecords(targetType, accountingStatus,
-                accountingDateFrom, accountingDateTo, bizNo, sourceRecordKey, pageRequest);
+                accountingDateFrom, accountingDateTo, bizNo, sourceRecordKey,
+                sort.sortField(), sort.sortOrder(), pageRequest);
     }
 
     /**

@@ -66,7 +66,23 @@
     <select id="selectPage" resultMap="recordMap">
         SELECT * FROM target_record
         <include refid="pageFilter"/>
-        ORDER BY accounting_date DESC, id DESC
+        <!-- 列表排序（ADR-0010）：sortField 白名单 × 方向展开为固定 ORDER BY 子句，禁止 ${} 拼接（红线 9）；
+             显式排序以 id 作稳定次序键（分页确定性）；白名单外或全空 = 默认会计日期倒序 -->
+        <choose>
+            <when test="sortField == 'accountingDate' and sortOrder == 'desc'">ORDER BY accounting_date DESC, id DESC</when>
+            <when test="sortField == 'accountingDate'">ORDER BY accounting_date, id</when>
+            <when test="sortField == 'bizNo' and sortOrder == 'desc'">ORDER BY biz_no DESC, id DESC</when>
+            <when test="sortField == 'bizNo'">ORDER BY biz_no, id</when>
+            <when test="sortField == 'accountingStatus' and sortOrder == 'desc'">ORDER BY accounting_status DESC, id DESC</when>
+            <when test="sortField == 'accountingStatus'">ORDER BY accounting_status, id</when>
+            <when test="sortField == 'targetType' and sortOrder == 'desc'">ORDER BY target_type DESC, id DESC</when>
+            <when test="sortField == 'targetType'">ORDER BY target_type, id</when>
+            <when test="sortField == 'sourceVersion' and sortOrder == 'desc'">ORDER BY source_version DESC, id DESC</when>
+            <when test="sortField == 'sourceVersion'">ORDER BY source_version, id</when>
+            <when test="sortField == 'updatedAt' and sortOrder == 'desc'">ORDER BY updated_at DESC, id DESC</when>
+            <when test="sortField == 'updatedAt'">ORDER BY updated_at, id</when>
+            <otherwise>ORDER BY accounting_date DESC, id DESC</otherwise>
+        </choose>
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

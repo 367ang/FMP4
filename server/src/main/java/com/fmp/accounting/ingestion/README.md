@@ -23,7 +23,9 @@
 
 `GET /api/v1/interfaces`、`GET /api/v1/data-rules`（白名单 code/name/status/rowVersion/updatedAt，
 默认编码序）与 `GET /api/v1/ingestion/batches`（白名单 interfaceCode/status/receivedAt，默认接收
-时间倒序）支持 `sortField`/`sortOrder`（只传 sortField 默认升序，全空 = 默认序）；非法 400
+时间倒序）、`GET /api/v1/ingestion/target-records`（白名单 accountingDate/bizNo/accountingStatus/
+targetType/sourceVersion/updatedAt，默认会计日期倒序）支持 `sortField`/`sortOrder`
+（只传 sortField 默认升序，全空 = 默认序）；非法 400
 （`ING_SORT_FIELD_INVALID` / `ING_SORT_ORDER_INVALID`）。校验经 `shared/api/ListSortSupport`
 （B3a 泛化），mapper `<choose>` 映射固定列名（红线 9）。
 

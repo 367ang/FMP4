@@ -17,9 +17,12 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -191,6 +194,49 @@ class UpstreamRecordControllerTest {
                         .param("sortField", "receivedAt").param("sortOrder", "sideways"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ING_SORT_ORDER_INVALID"));
+    }
+
+    @Test
+    void 目标记录列表排序参数命中白名单透传service_非法返回400() throws Exception {
+        when(ingestionQueryService.listTargetRecords(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq("bizNo"), eq("desc"), any()))
+                .thenReturn(PageResponse.of(0, new PageRequest(), List.of()));
+
+        mockMvc.perform(get("/api/v1/ingestion/target-records")
+                        .param("sortField", "bizNo").param("sortOrder", "desc"))
+                .andExpect(status().isOk());
+        verify(ingestionQueryService).listTargetRecords(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq("bizNo"), eq("desc"), any());
+
+        mockMvc.perform(get("/api/v1/ingestion/target-records").param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/ingestion/target-records").param("sortOrder", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
+        mockMvc.perform(get("/api/v1/ingestion/target-records")
+                        .param("sortField", "accountingDate").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_ORDER_INVALID"));
+    }
+
+    @Test
+    void 目标记录排序白名单与OpenAPI枚举一致() throws Exception {
+        // 契约兜底：@Schema(allowableValues) 枚举与运行时白名单（Controller 常量）一致
+        var method = UpstreamRecordController.class.getMethod("listTargetRecords",
+                String.class, String.class, LocalDate.class, LocalDate.class, String.class, String.class,
+                String.class, String.class, PageRequest.class);
+        var allowableValues = new ArrayList<List<String>>();
+        for (var p : method.getParameters()) {
+            var param = p.getAnnotation(io.swagger.v3.oas.annotations.Parameter.class);
+            if (param != null && param.schema() != null
+                    && param.schema().allowableValues() != null && param.schema().allowableValues().length > 0) {
+                allowableValues.add(List.of(param.schema().allowableValues()));
+            }
+        }
+        assertThat(allowableValues).contains(
+                UpstreamRecordController.TARGET_RECORD_SORT_FIELDS,
+                List.of("asc", "desc"));
     }
 
     @Test
