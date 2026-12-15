@@ -29,7 +29,8 @@ public interface TargetRecordMapper {
     /**
      * 目标记录分页查询（P3-W4-09 目标记录列表 /target-records）：targetType/accountingStatus
      * 精确、bizNo/sourceRecordKey 精确（业务键定位）、accountingDateFrom/To 为会计日期范围
-     * （含两端），按 accounting_date 倒序 + id 倒序（同日稳定）。
+     * （含两端）；排序契约（ADR-0010）由 {@code sortField}/{@code sortOrder} 白名单控制，
+     * 默认按 accounting_date 倒序 + id 倒序（同日稳定）。
      */
     List<TargetRecord> selectPage(@Param("targetType") String targetType,
                                   @Param("accountingStatus") String accountingStatus,
@@ -37,6 +38,8 @@ public interface TargetRecordMapper {
                                   @Param("accountingDateTo") java.time.LocalDate accountingDateTo,
                                   @Param("bizNo") String bizNo,
                                   @Param("sourceRecordKey") String sourceRecordKey,
+                                  @Param("sortField") String sortField,
+                                  @Param("sortOrder") String sortOrder,
                                   @Param("limit") int limit,
                                   @Param("offset") int offset);
 

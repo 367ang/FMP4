@@ -435,6 +435,101 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
     );
   }, 60000);
 
+  it('目标区排序三态写入 URL 并随请求发送（ADR-0010：accountingDate 等白名单）', async () => {
+    const requestUrls: string[] = [];
+    const fetchMock = stubFetchByRoute();
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requestUrls.push(String(input));
+      return inner(input, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithProbe();
+    await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
+
+    // 第一次点击「会计日期」表头：升序（scroll.x + fixed 列时 rc-table 渲染主/固定两份列头，取第一份）
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).toContain('tSortField=accountingDate');
+        expect(search).toContain('tSortOrder=asc');
+      },
+      { timeout: 10000 },
+    );
+    await vi.waitFor(
+      () => {
+        const sorted = requestUrls.filter(
+          (url) => url.includes('/api/v1/ingestion/target-records?') && url.includes('sortField=accountingDate'),
+        );
+        expect(sorted.at(-1)).toContain('sortOrder=asc');
+      },
+      { timeout: 10000 },
+    );
+
+    // 第二次点击：降序；第三次点击：取消排序 → 清两参
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(
+      () => {
+        expect(screen.getByTestId('location-search').textContent ?? '').toContain('tSortOrder=desc');
+      },
+      { timeout: 10000 },
+    );
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).not.toContain('tSortField');
+        expect(search).not.toContain('tSortOrder');
+      },
+      { timeout: 10000 },
+    );
+  }, 60000);
+
+  it('目标区排序变更页码归 1；非法 URL 排序值视为未排序（§8.7 / ADR-0010）', async () => {
+    const requestUrls: string[] = [];
+    const fetchMock = stubFetchByRoute();
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requestUrls.push(String(input));
+      return inner(input, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPageWithProbe('/ingestion/import-view?tPage=2&tSortField=evil');
+    await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
+
+    // 白名单守卫：非法 tSortField=evil 视为未排序，目标区请求不携带排序参数
+    await vi.waitFor(
+      () => {
+        const targetCalls = requestUrls.filter((url) => url.includes('/api/v1/ingestion/target-records?'));
+        expect(targetCalls.length).toBeGreaterThan(0);
+        expect(targetCalls.at(-1)).not.toContain('sortField=evil');
+      },
+      { timeout: 10000 },
+    );
+
+    fireEvent.click(screen.getAllByRole('columnheader', { name: '会计日期' })[0]);
+    await vi.waitFor(
+      () => {
+        const search = screen.getByTestId('location-search').textContent ?? '';
+        expect(search).toContain('tSortField=accountingDate');
+        expect(search).not.toContain('tPage=2');
+      },
+      { timeout: 10000 },
+    );
+    await vi.waitFor(
+      () => {
+        const sorted = requestUrls.filter(
+          (url) => url.includes('/api/v1/ingestion/target-records?') && url.includes('sortField=accountingDate'),
+        );
+        expect(sorted.at(-1)).toContain('page=1');
+      },
+      { timeout: 10000 },
+    );
+  }, 60000);
+
   it('列设置：双区各自持久化；主标识列与操作列不可隐藏（§8.4）', async () => {
     vi.stubGlobal('fetch', stubFetchByRoute());
 

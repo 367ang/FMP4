@@ -2385,7 +2385,7 @@ export interface paths {
         };
         /**
          * 分页查询目标记录
-         * @description 目标记录（target_record 统一控制字段）列表：targetType/accountingStatus（NEW/NO_POSTING/GENERATED/GENERATED_ERROR/REV_GENERATED）/bizNo/sourceRecordKey 精确、accountingDateFrom/To 会计日期范围（yyyy-MM-dd，含两端）可选过滤；按会计日期倒序分页。金额等业务字段与来源穿透经详情端点查询。
+         * @description 目标记录（target_record 统一控制字段）列表：targetType/accountingStatus（NEW/NO_POSTING/GENERATED/GENERATED_ERROR/REV_GENERATED）/bizNo/sourceRecordKey 精确、accountingDateFrom/To 会计日期范围（yyyy-MM-dd，含两端）可选过滤；默认按会计日期倒序分页。金额等业务字段与来源穿透经详情端点查询。排序（ADR-0010）：sortField（enum 白名单，非法 400）+ sortOrder（asc|desc）；只传 sortField 默认升序，全空 = 默认会计日期倒序。
          */
         get: operations["listTargetRecords"];
         put?: never;
@@ -19893,6 +19893,10 @@ export interface operations {
                  * @example PAY20260115001|2026-01-15
                  */
                 sourceRecordKey?: string;
+                /** @description 排序字段（enum 白名单，非法 400）：accountingDate/bizNo/accountingStatus/targetType/sourceVersion/updatedAt；只传 sortField 默认升序，全空 = 默认会计日期倒序 */
+                sortField?: "accountingDate" | "bizNo" | "accountingStatus" | "targetType" | "sourceVersion" | "updatedAt";
+                /** @description 排序方向（须与 sortField 同时提供） */
+                sortOrder?: "asc" | "desc";
                 /**
                  * @description 页码，从 1 开始
                  * @example 1

@@ -311,6 +311,67 @@ class IngestionImportViewIT {
                 .andExpect(jsonPath("$.list[0].sourcePayloadHash").isNotEmpty());
     }
 
+    @Test
+    void 目标记录排序白名单升降序与非法400() throws Exception {
+        // 数据隔离：取远未来随机日期对（避免与其它用例/历史运行数据落在同一窗口）
+        long offset = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 365000L);
+        LocalDate base = LocalDate.of(2100, 1, 1).plusDays(offset);
+        String dateOld = base.toString();
+        String dateNew = base.plusDays(1).toString();
+        String bizNoOld = "PAY" + uuid();
+        String bizNoNew = "PAY" + uuid();
+        mvc.perform(signedPost(body(bizNoOld, dateOld, dateOld, "10.00", "CNY"), "it-" + UUID.randomUUID()))
+                .andExpect(status().isAccepted());
+        mvc.perform(signedPost(body(bizNoNew, dateNew, dateNew, "20.00", "CNY"), "it-" + UUID.randomUUID()))
+                .andExpect(status().isAccepted());
+
+        // 默认序：accounting_date 倒序（较新日期在前）
+        mvc.perform(get("/api/v1/ingestion/target-records").with(user("admin"))
+                        .param("accountingDateFrom", dateOld).param("accountingDateTo", dateNew))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.list[0].bizNo").value(bizNoNew))
+                .andExpect(jsonPath("$.list[1].bizNo").value(bizNoOld));
+
+        // 排序契约（ADR-0010）：accountingDate 升序 / 只传 sortField 默认升序
+        mvc.perform(get("/api/v1/ingestion/target-records").with(user("admin"))
+                        .param("accountingDateFrom", dateOld).param("accountingDateTo", dateNew)
+                        .param("sortField", "accountingDate").param("sortOrder", "asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.list[0].bizNo").value(bizNoOld))
+                .andExpect(jsonPath("$.list[1].bizNo").value(bizNoNew));
+        mvc.perform(get("/api/v1/ingestion/target-records").with(user("admin"))
+                        .param("accountingDateFrom", dateOld).param("accountingDateTo", dateNew)
+                        .param("sortField", "accountingDate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.list[0].bizNo").value(bizNoOld));
+
+        // bizNo 白名单排序：按字符串字典序升/降序
+        String first = bizNoOld.compareTo(bizNoNew) < 0 ? bizNoOld : bizNoNew;
+        String last = first.equals(bizNoOld) ? bizNoNew : bizNoOld;
+        mvc.perform(get("/api/v1/ingestion/target-records").with(user("admin"))
+                        .param("accountingDateFrom", dateOld).param("accountingDateTo", dateNew)
+                        .param("sortField", "bizNo").param("sortOrder", "asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.list[0].bizNo").value(first))
+                .andExpect(jsonPath("$.list[1].bizNo").value(last));
+        mvc.perform(get("/api/v1/ingestion/target-records").with(user("admin"))
+                        .param("accountingDateFrom", dateOld).param("accountingDateTo", dateNew)
+                        .param("sortField", "bizNo").param("sortOrder", "desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.list[0].bizNo").value(last));
+
+        // 非法排序参数：400 统一错误体
+        mvc.perform(get("/api/v1/ingestion/target-records").with(user("admin"))
+                        .param("sortField", "bogus"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_FIELD_INVALID"));
+        mvc.perform(get("/api/v1/ingestion/target-records").with(user("admin"))
+                        .param("sortField", "accountingDate").param("sortOrder", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ING_SORT_ORDER_INVALID"));
+    }
+
     // ===== 验收 2：目标穿透详情关联完整性 =====
 
     @Test

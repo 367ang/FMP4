@@ -130,19 +130,22 @@ public class IngestionQueryService {
     /**
      * 目标记录分页查询（GET /api/v1/ingestion/target-records）：targetType/accountingStatus/
      * bizNo/sourceRecordKey 精确、accountingDateFrom/To 会计日期范围（含两端），
-     * accounting_date 倒序 + id 倒序。
+     * 默认 accounting_date 倒序 + id 倒序；排序契约（ADR-0010）白名单字段由
+     * {@code sortField}/{@code sortOrder} 透传 mapper {@code <choose>} 固定列名映射。
      */
     @Transactional(readOnly = true)
     public PageResponse<TargetRecordResponse> listTargetRecords(String targetType, String accountingStatus,
                                                                 LocalDate accountingDateFrom,
                                                                 LocalDate accountingDateTo,
                                                                 String bizNo, String sourceRecordKey,
+                                                                String sortField, String sortOrder,
                                                                 PageRequest pageRequest) {
         long total = targetRecordMapper.countPage(targetType, accountingStatus,
                 accountingDateFrom, accountingDateTo, bizNo, sourceRecordKey);
         List<TargetRecordResponse> list = targetRecordMapper
                 .selectPage(targetType, accountingStatus, accountingDateFrom, accountingDateTo,
-                        bizNo, sourceRecordKey, pageRequest.getPageSize(), pageRequest.offset())
+                        bizNo, sourceRecordKey, sortField, sortOrder,
+                        pageRequest.getPageSize(), pageRequest.offset())
                 .stream()
                 .map(IngestionQueryService::toTargetRecord)
                 .toList();
