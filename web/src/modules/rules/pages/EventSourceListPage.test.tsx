@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, httpClient } from '@/api/client';
 import EventSourceListPage from './EventSourceListPage';
+import { allButtons, button } from '@/tests/queries';
 
 // 保留 ApiError 真实实现（EventSourcePreviewDrawer 依赖 instanceof 判定错误形态），仅 mock httpClient
 vi.mock('@/api/client', async (importOriginal) => {
@@ -107,8 +108,8 @@ describe('EventSourceListPage 事件来源页', () => {
     expect(screen.getByText('草稿')).toBeInTheDocument();
     expect(screen.getByText('已冻结')).toBeInTheDocument();
     // DRAFT 行可冻结、FROZEN 行可解冻
-    expect(screen.getByRole('button', { name: /冻\s*结/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /解\s*冻/ })).toBeInTheDocument();
+    expect(button(document.body, /冻\s*结/)).toBeInTheDocument();
+    expect(button(document.body, /解\s*冻/)).toBeInTheDocument();
   });
 
   it('查询条件编码写入 URL search params 并透传请求', async () => {
@@ -118,7 +119,7 @@ describe('EventSourceListPage 事件来源页', () => {
 
     // 编码列启用表头排序后 th[aria-label="编码"] 与表单 label 同名，selector 限定输入框消歧
     await user.type(screen.getByLabelText('编码', { selector: 'input' }), 'ES-PAY');
-    await user.click(screen.getByRole('button', { name: /查\s*询/ }));
+    await user.click(button(document.body, /查\s*询/));
 
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
@@ -139,7 +140,7 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage();
     await screen.findByText('ES-PAY-ORDER-DEFAULT');
 
-    await user.click(screen.getByRole('button', { name: /新建事件来源/ }));
+    await user.click(button(document.body, /新建事件来源/));
     const dialog = await screen.findByRole('dialog');
     // 模式一默认：无受限 SQL 输入
     expect(within(dialog).queryByLabelText('受限 SQL')).not.toBeInTheDocument();
@@ -160,7 +161,7 @@ describe('EventSourceListPage 事件来源页', () => {
     // 表单字段 id 与列表查询表单同名字段冲突（label 关联歧义），改用唯一 placeholder 定位
     await user.type(within(dialog).getByPlaceholderText('如 ES-PAY-ORDER-DEFAULT'), 'ES-NEW');
     await user.type(within(dialog).getByPlaceholderText('如 付款单成交来源'), '新来源');
-    await user.click(within(dialog).getByRole('button', { name: /创\s*建/ }));
+    await user.click(button(dialog, /创\s*建/));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -188,7 +189,7 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage();
     await screen.findByText('ES-PAY-ORDER-DEFAULT');
 
-    await user.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await user.click(button(document.body, /编\s*辑/));
     expect(await screen.findByText('事件来源编辑 · ES-PAY-ORDER-DEFAULT')).toBeInTheDocument();
 
     // 绑定身份在 Descriptions 只读区展示（抽屉内容容器内查询，避免与列表列文本多命中）
@@ -199,7 +200,7 @@ describe('EventSourceListPage 事件来源页', () => {
     // 模式一：筛选条件组选择器存在
     expect(within(drawerContent).getByText('筛选条件组（可选）')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await user.click(button(document.body, /保\s*存/));
     await vi.waitFor(() => {
       expect(mockedPut).toHaveBeenCalledWith(
         '/api/v1/event-sources/1',
@@ -221,7 +222,7 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage();
     await screen.findByText('ES-PAY-ORDER-DEFAULT');
 
-    await user.click(screen.getByRole('button', { name: /校\s*验/ }));
+    await user.click(button(document.body, /校\s*验/));
 
     expect(await screen.findByText(/冻结前校验未通过 · ES-PAY-ORDER-DEFAULT/)).toBeInTheDocument();
     expect(screen.getByText('筛选条件组不存在或已失效')).toBeInTheDocument();
@@ -232,11 +233,11 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage();
     await screen.findByText('ES-PAY-ORDER-DEFAULT');
 
-    await user.click(screen.getByRole('button', { name: /冻\s*结/ }));
+    await user.click(button(document.body, /冻\s*结/));
     expect(await screen.findByText(/确认冻结事件来源「ES-PAY-ORDER-DEFAULT/)).toBeInTheDocument();
     expect(screen.getByText('影响范围')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /取\s*消/ }));
+    await user.click(button(document.body, /取\s*消/));
     await vi.waitFor(() => {
       expect(screen.queryByText(/确认冻结事件来源/)).not.toBeInTheDocument();
     });
@@ -244,9 +245,9 @@ describe('EventSourceListPage 事件来源页', () => {
 
     // 重新打开并确认
     mockedPost.mockResolvedValue({ releaseId: 5, versionNo: 1, contentHash: 'a'.repeat(64) });
-    await user.click(screen.getByRole('button', { name: /冻\s*结/ }));
+    await user.click(button(document.body, /冻\s*结/));
     await screen.findByText(/确认冻结事件来源/);
-    await user.click(screen.getByRole('button', { name: '确认冻结' }));
+    await user.click(button(document.body, '确认冻结'));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/event-sources/1/freeze', expect.anything());
@@ -260,9 +261,9 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage();
     await screen.findByText('ES-PAY-ORDER-FROZEN');
 
-    await user.click(screen.getByRole('button', { name: /解\s*冻/ }));
+    await user.click(button(document.body, /解\s*冻/));
     expect(await screen.findByText(/确认解冻事件来源「ES-PAY-ORDER-FROZEN/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '确认解冻' }));
+    await user.click(button(document.body, '确认解冻'));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/event-sources/2/unfreeze', expect.anything());
@@ -288,7 +289,7 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage();
     await screen.findByText('ES-PAY-ORDER-DEFAULT');
 
-    await user.click(screen.getAllByRole('button', { name: /样本预览/ })[0]);
+    await user.click(allButtons(document.body, /样本预览/)[0]);
     await user.click(await screen.findByTestId('preview-run'));
 
     // scroll.x 触发 antd 测量单元格复制列头文本，列头用 columnheader role 断言
@@ -319,7 +320,7 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage();
     await screen.findByText('ES-PAY-ORDER-DEFAULT');
 
-    await user.click(screen.getAllByRole('button', { name: /样本预览/ })[0]);
+    await user.click(allButtons(document.body, /样本预览/)[0]);
     await user.click(await screen.findByTestId('preview-run'));
 
     expect(await screen.findByText(/受限 SQL 执行失败/)).toBeInTheDocument();
@@ -393,7 +394,7 @@ describe('EventSourceListPage 事件来源页', () => {
     const first = renderPage();
     await screen.findByText('ES-PAY-ORDER-DEFAULT');
 
-    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    await user.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -410,8 +411,8 @@ describe('EventSourceListPage 事件来源页', () => {
     expect(screen.queryAllByRole('columnheader', { name: '名称' })).toHaveLength(0);
 
     // 恢复默认：清空隐藏集并移除持久化键
-    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
-    await user.click(screen.getByRole('button', { name: '恢复默认' }));
+    await user.click(allButtons(document.body, '列设置')[0]);
+    await user.click(button(document.body, '恢复默认'));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '名称' }).length).toBeGreaterThan(0);
     });
@@ -430,7 +431,7 @@ describe('EventSourceListPage 事件来源页', () => {
 
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 引导动作接「新建事件来源」入口（页头 extra 与空态引导同名，DOM 顺序页头在前，取 [1]）
-    const createButtons = screen.getAllByRole('button', { name: '新建事件来源' });
+    const createButtons = allButtons(document.body, '新建事件来源');
     expect(createButtons.length).toBe(2);
     await user.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -447,7 +448,7 @@ describe('EventSourceListPage 事件来源页', () => {
     renderPage('/rules/event-sources?code=ZZZ');
 
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await user.click(button(document.body, '清空筛选条件'));
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).not.toContain('code=');

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import ScheduledJobsPage from './ScheduledJobsPage';
+import { allButtons, button } from '@/tests/queries';
 
 vi.mock('@/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/client')>();
@@ -139,7 +140,7 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
     renderPage();
     await screen.findAllByText('INGESTION_SYNC');
 
-    await user.click(screen.getByRole('button', { name: '新建计划任务' }));
+    await user.click(button(document.body, '新建计划任务'));
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
     await user.type(within(modal).getByLabelText('任务编码'), 'ACCOUNTING_DAILY');
     await user.click(within(modal).getByLabelText('Cron 表达式'));
@@ -158,7 +159,7 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
     mockedPost.mockResolvedValueOnce(jobEnabled);
     await screen.findAllByText('INGESTION_SYNC');
 
-    await user.click(screen.getByRole('button', { name: '新建计划任务' }));
+    await user.click(button(document.body, '新建计划任务'));
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
     await user.type(within(modal).getByLabelText('任务编码'), 'INGESTION_NIGHTLY');
     // 任务类型下拉选择（接口同步：JSON 文本框路径）
@@ -193,7 +194,7 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
 
     // 打开结构化参数计划的编辑表单：会计事件已从 params 还原
     const row = screen.getByText('ACCOUNTING_DAILY_2').closest('tr') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: '编辑' }));
+    await user.click(button(row, '编辑'));
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
     expect(await within(modal).findByText('EV-PAY 支付单入账')).toBeInTheDocument();
 
@@ -221,7 +222,7 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
     renderPage();
     await screen.findAllByText('INGESTION_SYNC');
 
-    await user.click(screen.getByRole('button', { name: '新建计划任务' }));
+    await user.click(button(document.body, '新建计划任务'));
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
     await user.type(within(modal).getByLabelText('任务编码'), 'ACCOUNTING_DAILY');
     // 选择任务类型 = 账务生成 → 结构化字段出现并请求会计事件端点
@@ -314,13 +315,13 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
     await screen.findAllByText('INGESTION_SYNC');
 
     // 仅停用行可演示（本用例直接用第一行也可），点击第一行「立即执行」
-    await user.click(screen.getAllByRole('button', { name: '立即执行' })[0]);
+    await user.click(allButtons(document.body, '立即执行')[0]);
     // 二次确认展示影响范围：任务编码 + 任务类型
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
     expect(within(modal).getAllByText('INGESTION_SYNC').length).toBeGreaterThan(0);
     expect(within(modal).getByText('影响范围')).toBeInTheDocument();
 
-    await user.click(within(modal).getByRole('button', { name: '确认立即执行' }));
+    await user.click(button(modal, '确认立即执行'));
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/scheduled-jobs/1/run-now');
     });
@@ -343,9 +344,9 @@ describe('ScheduledJobsPage 计划任务页（P5-10）', () => {
     renderPage();
     await screen.findAllByText('INGESTION_SYNC');
 
-    await user.click(screen.getAllByRole('button', { name: '立即执行' })[0]);
+    await user.click(allButtons(document.body, '立即执行')[0]);
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
-    await user.click(within(modal).getByRole('button', { name: '确认立即执行' }));
+    await user.click(button(modal, '确认立即执行'));
 
     expect(await screen.findByText('COMMON_INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByText(/调度器不可用/)).toBeInTheDocument();
@@ -368,7 +369,7 @@ describe('ScheduledJobsPage B 端列表模式（B3b-2）', () => {
     renderPage();
     await screen.findAllByText('INGESTION_SYNC');
 
-    const buttons = screen.getAllByRole('button', { name: '新建计划任务' });
+    const buttons = allButtons(document.body, '新建计划任务');
     expect(buttons).toHaveLength(1);
     // 页头 extra 容器内（不再位于查询工具条）
     expect(buttons[0].closest('.fmp4-page-extra')).not.toBeNull();
@@ -419,7 +420,7 @@ describe('ScheduledJobsPage B 端列表模式（B3b-2）', () => {
     renderPage();
     await screen.findAllByText('INGESTION_SYNC');
 
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '任务编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -437,7 +438,7 @@ describe('ScheduledJobsPage B 端列表模式（B3b-2）', () => {
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 页头主按钮 + 空态引导动作同名（scroll.y 固定表头渲染多 table，按按钮名全局取——
     // 筛选区在前、页头 extra 在 DOM 前、空态引导在后，取最后一个）
-    const createButtons = screen.getAllByRole('button', { name: '新建计划任务' });
+    const createButtons = allButtons(document.body, '新建计划任务');
     expect(createButtons.length).toBe(2);
     fireEvent.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();

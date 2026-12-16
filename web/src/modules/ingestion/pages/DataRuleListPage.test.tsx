@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import DataRuleListPage from './DataRuleListPage';
+import { allButtons, button, findButton } from '@/tests/queries';
 
 // jsdom 未实现带伪元素参数的 getComputedStyle，而 rc-table 会用
 // getComputedStyle(elt, '::-webkit-scrollbar') 探测滚动条宽度；此处忽略伪元素参数规避
@@ -170,7 +171,7 @@ describe('DataRuleListPage 数据规则页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER_RULE')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '新建数据规则' }));
+    fireEvent.click(button(document.body, '新建数据规则'));
     // Modal 与筛选表单的 input id 重复（code/name），且开启动画期 label 关联不稳定，
     // 用 dialog 内唯一 placeholder 定位（参照接口定义页测试）
     const dialog = within(screen.getByRole('dialog'));
@@ -202,7 +203,7 @@ describe('DataRuleListPage 数据规则页', () => {
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    fireEvent.click(await findButton(document.body, '编辑'));
     expect(await screen.findByDisplayValue('#1')).toBeDisabled();
     expect(screen.getByDisplayValue('PAY_ORDER')).toBeDisabled();
   });
@@ -229,8 +230,8 @@ describe('DataRuleListPage 数据规则页', () => {
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: '发布' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认发布' }));
+    fireEvent.click(await findButton(document.body, '发布'));
+    fireEvent.click(button(screen.getByRole('dialog'), '确认发布'));
 
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/data-rules/1/publish'))).toBe(true);
@@ -261,7 +262,7 @@ describe('DataRuleListPage 数据规则页', () => {
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: '维护字段' }));
+    fireEvent.click(await findButton(document.body, '维护字段'));
     expect(await screen.findByText('biz_no')).toBeInTheDocument();
     expect(await screen.findByText('bizNo')).toBeInTheDocument();
     // 目标必输字段完整性提示（与后端 TARGET_FIELD_REQUIRED 同口径）
@@ -304,7 +305,7 @@ describe('DataRuleListPage 数据规则页', () => {
 
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: '维护字段' }));
+    fireEvent.click(await findButton(document.body, '维护字段'));
     // 目标字段 Select：白名单候选（filter_field_meta，展示目标长度/精度）
     const targetSelect = (screen.getByLabelText('目标字段') as HTMLElement).closest('.ant-select') as HTMLElement;
     fireEvent.mouseDown(targetSelect.querySelector('.ant-select-selector') as HTMLElement);
@@ -314,7 +315,7 @@ describe('DataRuleListPage 数据规则页', () => {
     fireEvent.mouseDown(typeSelect.querySelector('.ant-select-selector') as HTMLElement);
     fireEvent.click(await screen.findByText('常数（CONSTANT）'));
     fireEvent.change(screen.getByLabelText('常数值'), { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+    fireEvent.click(button(document.body, '添 加'));
 
     expect(await screen.findByText('trace-123')).toBeInTheDocument();
     // 校验明细按 targetField：message 展示（ErrorAlert errorMessages 通道）
@@ -394,7 +395,7 @@ describe('DataRuleListPage 数据规则页', () => {
     const first = renderPage();
     expect(await screen.findByText('PAY_ORDER_RULE')).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -411,8 +412,8 @@ describe('DataRuleListPage 数据规则页', () => {
     expect(screen.queryAllByRole('columnheader', { name: '名称' })).toHaveLength(0);
 
     // 恢复默认：清空隐藏集并移除持久化键
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
+    fireEvent.click(button(document.body, '恢复默认'));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '名称' }).length).toBeGreaterThan(0);
     });
@@ -425,7 +426,7 @@ describe('DataRuleListPage 数据规则页', () => {
     renderPage();
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 引导动作接「新建数据规则」入口（页头 extra 与空态引导同名，DOM 顺序页头在前，取 [1]）
-    const createButtons = screen.getAllByRole('button', { name: '新建数据规则' });
+    const createButtons = allButtons(document.body, '新建数据规则');
     expect(createButtons.length).toBe(2);
     fireEvent.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -444,7 +445,7 @@ describe('DataRuleListPage 数据规则页', () => {
     renderPage('/ingestion/data-rules?code=ZZZ');
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    fireEvent.click(button(document.body, '清空筛选条件'));
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).not.toContain('code=');

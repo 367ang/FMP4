@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, httpClient } from '@/api/client';
 import BatchRunsPage from './BatchRunsPage';
+import { allButtons, button, queryButton } from '@/tests/queries';
 
 vi.mock('@/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/client')>();
@@ -248,7 +249,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     expect(screen.getByText(/成功 8 · 失败 2 · 跳过 0 · 等待 2/)).toBeInTheDocument();
     expect(screen.getByText(/成功 10 · 失败 0 · 跳过 0 · 等待 0/)).toBeInTheDocument();
     // 重跑仅对 INTERRUPTED/FAILED 开放（101 成功、104 等待无入口）
-    expect(screen.getAllByRole('button', { name: '重跑' }).length).toBe(2);
+    expect(allButtons(document.body, '重跑').length).toBe(2);
     expect(screen.getByText('2026-11-29 01:00')).toBeInTheDocument();
     expect(screen.getByText('2026-11-29 01:05')).toBeInTheDocument();
   });
@@ -301,7 +302,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     renderPage();
     await screen.findAllByText('#102');
 
-    await user.click(screen.getAllByRole('button', { name: '详情' })[1]);
+    await user.click(allButtons(document.body, '详情')[1]);
     const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawer).findByText('批次详情 #102')).toBeInTheDocument();
     // params 美化展示
@@ -333,7 +334,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     await screen.findAllByText('#102');
 
     // 手动账务生成批（#101，scheduledJobId 为空）：版本来源「手动」，日期窗口 —
-    await user.click(screen.getAllByRole('button', { name: '详情' })[0]);
+    await user.click(allButtons(document.body, '详情')[0]);
     let drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawer).findByText('账务生成批次')).toBeInTheDocument();
     expect(within(drawer).getByText('手动')).toBeInTheDocument();
@@ -342,7 +343,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     await user.click(document.querySelector('.ant-drawer-close') as HTMLElement);
 
     // 打开 INGESTION_SYNC 批次（#103）的抽屉：不应请求 /api/v1/accounting-batches/*
-    await user.click(screen.getAllByRole('button', { name: '详情' })[2]);
+    await user.click(allButtons(document.body, '详情')[2]);
     drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawer).findByText('批次详情 #103')).toBeInTheDocument();
     expect(mockedGet.mock.calls.some((call) => String(call[0]).startsWith('/api/v1/accounting-batches/103'))).toBe(false);
@@ -354,7 +355,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     renderPage();
     await screen.findAllByText('#102');
 
-    await user.click(screen.getAllByRole('button', { name: '详情' })[1]);
+    await user.click(allButtons(document.body, '详情')[1]);
     const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawer).findByText('逐条结果')).toBeInTheDocument();
     // 明细键与状态字典文案
@@ -400,7 +401,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     renderPage();
     await screen.findAllByText('#102');
 
-    await user.click(screen.getAllByRole('button', { name: '详情' })[1]);
+    await user.click(allButtons(document.body, '详情')[1]);
     const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
     await within(drawer).findByText('逐条结果');
 
@@ -448,7 +449,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     renderPage();
     await screen.findAllByText('#102');
 
-    await user.click(screen.getAllByRole('button', { name: '详情' })[0]);
+    await user.click(allButtons(document.body, '详情')[0]);
     const drawer = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawer).findByText('暂无明细')).toBeInTheDocument();
   });
@@ -504,7 +505,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     });
     await screen.findAllByText('#102');
 
-    await user.click(screen.getAllByRole('button', { name: '重跑' })[0]);
+    await user.click(allButtons(document.body, '重跑')[0]);
     // 二次确认展示影响范围：批次号、任务类型、幂等重跑说明
     const modal = document.querySelector('.ant-modal-content') as HTMLElement;
     expect(within(modal).getByText('影响范围')).toBeInTheDocument();
@@ -512,7 +513,7 @@ describe('BatchRunsPage 运行日志与批次页（P5-10）', () => {
     expect(within(modal).getAllByText('ACCOUNTING_GENERATION').length).toBeGreaterThan(0);
     expect(within(modal).getByText(/已成功明细靠 item_key 幂等跳过/)).toBeInTheDocument();
 
-    await user.click(within(modal).getByRole('button', { name: '确认重跑' }));
+    await user.click(button(modal, '确认重跑'));
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/batch-jobs/102/rerun');
     });
@@ -629,7 +630,7 @@ describe('BatchRunsPage B 端列表模式（B3b-2）', () => {
     renderPage();
     await screen.findAllByText('#102');
 
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '批次 ID' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -650,7 +651,7 @@ describe('BatchRunsPage B 端列表模式（B3b-2）', () => {
     // 运行日志表无操作列，齿轮置于末列（错误信息）表头；批次 Tab 面板仍挂载，取运行日志面板内的齿轮
     const runsPane = document.querySelectorAll('.ant-tabs-tabpane')[1] as HTMLElement;
     expect(runsPane).toBeDefined();
-    fireEvent.click(within(runsPane).getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(allButtons(runsPane, '列设置')[0]);
     // Dropdown 弹层挂在 body 门户（不在面板内），勾选项以全局查询；同一时刻仅一个弹层开启
     expect(screen.getByRole('checkbox', { name: '运行 ID' })).toBeDisabled();
 
@@ -670,7 +671,7 @@ describe('BatchRunsPage B 端列表模式（B3b-2）', () => {
     renderPage('/jobs/batches?jobType=ACCOUNTING_GENERATION&status=FAILED');
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    fireEvent.click(button(document.body, '清空筛选条件'));
     await vi.waitFor(() => {
       const search = currentSearch();
       expect(search).not.toContain('jobType=');
@@ -688,7 +689,7 @@ describe('BatchRunsPage B 端列表模式（B3b-2）', () => {
     });
     renderPage();
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '清空筛选条件' })).toBeNull();
+    expect(queryButton(document.body, '清空筛选条件')).toBeNull();
   });
 });
 

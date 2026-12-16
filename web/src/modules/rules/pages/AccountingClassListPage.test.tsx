@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import AccountingClassListPage from './AccountingClassListPage';
+import { allButtons, button } from '@/tests/queries';
 
 // 保留 ApiError 真实实现（错误形态判定依赖 instanceof），仅 mock httpClient
 vi.mock('@/api/client', async (importOriginal) => {
@@ -190,9 +191,9 @@ describe('AccountingClassListPage 会计分类页', () => {
     expect(screen.getByText(/PAY_VOUCHER 付款凭证表/)).toBeInTheDocument();
     expect(screen.getByText('草稿')).toBeInTheDocument();
     // 编辑/校验/复制/停用/删除操作列（DRAFT 行）
-    expect(screen.getByRole('button', { name: /编\s*辑/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /校\s*验/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /停\s*用/ })).toBeInTheDocument();
+    expect(button(document.body, /编\s*辑/)).toBeInTheDocument();
+    expect(button(document.body, /校\s*验/)).toBeInTheDocument();
+    expect(button(document.body, /停\s*用/)).toBeInTheDocument();
   });
 
   it('新建：冲销事件不出现分类配置入口；选事件联动子事件；提交携带 requestId 与绑定身份', async () => {
@@ -204,7 +205,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getByRole('button', { name: /新建会计分类/ }));
+    await user.click(button(document.body, /新建会计分类/));
     const dialog = await screen.findByRole('dialog');
 
     // 冲销事件不出现在事件下拉（前端约束，与后端双重）
@@ -244,7 +245,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     const startInput = within(dialog).getByPlaceholderText('Start date') as HTMLInputElement;
     await user.type(startInput, '2026-01-01{Enter}');
 
-    await user.click(within(dialog).getByRole('button', { name: /创\s*建/ }));
+    await user.click(button(dialog, /创\s*建/));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -271,7 +272,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await user.click(button(document.body, /编\s*辑/));
     const drawerContent = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawerContent).findByText('会计分类编辑 · CLS-PAY-STANDARD')).toBeInTheDocument();
     // 分录规则行渲染
@@ -288,7 +289,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     expect(screen.getByText('来源字段')).toBeInTheDocument();
     expect(screen.getByText('MAP-PAY-STD 付款标准映射')).toBeInTheDocument();
 
-    await user.click(within(drawerContent).getByRole('button', { name: /保\s*存/ }));
+    await user.click(button(drawerContent, /保\s*存/));
     await vi.waitFor(() => {
       expect(mockedPut).toHaveBeenCalledWith(
         classDetailPath(10),
@@ -310,11 +311,11 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await user.click(button(document.body, /编\s*辑/));
     const drawerContent = document.querySelector('.ant-drawer-content') as HTMLElement;
     await within(drawerContent).findByText('RULE-STD-01');
 
-    await user.click(within(drawerContent).getByRole('button', { name: /添加分录规则/ }));
+    await user.click(button(drawerContent, /添加分录规则/));
     const modalRoot = (await screen.findByText('添加分录规则', { selector: '.ant-modal-title' })).closest(
       '.ant-modal',
     ) as HTMLElement;
@@ -323,7 +324,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     const startInput = within(modalRoot).getByPlaceholderText('Start date') as HTMLInputElement;
     await user.type(startInput, '2026-01-01{Enter}');
 
-    await user.click(within(modalRoot).getByRole('button', { name: /保\s*存/ }));
+    await user.click(button(modalRoot, /保\s*存/));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -352,7 +353,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    await user.click(button(document.body, /编\s*辑/));
     const drawerContent = document.querySelector('.ant-drawer-content') as HTMLElement;
     await within(drawerContent).findByText('RULE-STD-01');
 
@@ -362,7 +363,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     await user.click(expandIcon);
     await screen.findByText('VALUE1');
 
-    await user.click(within(drawerContent).getByRole('button', { name: /添加取值行/ }));
+    await user.click(button(drawerContent, /添加取值行/));
     const modalRoot = (await screen.findByText(/添加取值行 · RULE-STD-01/, { selector: '.ant-modal-title' })).closest(
       '.ant-modal',
     ) as HTMLElement;
@@ -383,7 +384,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     });
     await user.click(within(mappingDropdown).getByText(/MAP-PAY-STD 付款标准映射/));
 
-    await user.click(within(modalRoot).getByRole('button', { name: /保\s*存/ }));
+    await user.click(button(modalRoot, /保\s*存/));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -414,7 +415,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getByRole('button', { name: /校\s*验/ }));
+    await user.click(button(document.body, /校\s*验/));
 
     expect(await screen.findByText(/冻结前校验未通过 · CLS-PAY-STANDARD/)).toBeInTheDocument();
     expect(screen.getByText('取值行 VALUE1 缺少来源字段')).toBeInTheDocument();
@@ -439,7 +440,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getAllByRole('button', { name: /样本预览/ })[0]);
+    await user.click(allButtons(document.body, /样本预览/)[0]);
     await user.click(await screen.findByTestId('class-preview-run'));
 
     expect(await screen.findByText('100.00')).toBeInTheDocument();
@@ -464,7 +465,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getAllByRole('button', { name: /样本预览/ })[0]);
+    await user.click(allButtons(document.body, /样本预览/)[0]);
     await user.click(await screen.findByRole('tab', { name: '事件级预览' }));
     await user.click(await screen.findByTestId('event-preview-run'));
 
@@ -484,9 +485,9 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getByRole('button', { name: /停\s*用/ }));
+    await user.click(button(document.body, /停\s*用/));
     expect(await screen.findByText(/确认停用会计分类「CLS-PAY-STANDARD/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '确认停用' }));
+    await user.click(button(document.body, '确认停用'));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -563,7 +564,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     const first = renderPage();
     await screen.findByText('CLS-PAY-STANDARD');
 
-    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    await user.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -580,8 +581,8 @@ describe('AccountingClassListPage 会计分类页', () => {
     expect(screen.queryAllByRole('columnheader', { name: '名称' })).toHaveLength(0);
 
     // 恢复默认：清空隐藏集并移除持久化键
-    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
-    await user.click(screen.getByRole('button', { name: '恢复默认' }));
+    await user.click(allButtons(document.body, '列设置')[0]);
+    await user.click(button(document.body, '恢复默认'));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '名称' }).length).toBeGreaterThan(0);
     });
@@ -600,7 +601,7 @@ describe('AccountingClassListPage 会计分类页', () => {
 
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 引导动作接「新建会计分类」入口（页头 extra 与空态引导同名，DOM 顺序页头在前，取 [1]）
-    const createButtons = screen.getAllByRole('button', { name: '新建会计分类' });
+    const createButtons = allButtons(document.body, '新建会计分类');
     expect(createButtons.length).toBe(2);
     await user.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -617,7 +618,7 @@ describe('AccountingClassListPage 会计分类页', () => {
     renderPage('/rules/accounting-classes?code=ZZZ');
 
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await user.click(button(document.body, '清空筛选条件'));
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).not.toContain('code=');

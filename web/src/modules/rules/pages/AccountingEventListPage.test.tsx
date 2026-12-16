@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import AccountingEventListPage from './AccountingEventListPage';
+import { allButtons, button } from '@/tests/queries';
 
 // 保留 ApiError 真实实现（错误形态判定依赖 instanceof），仅 mock httpClient
 vi.mock('@/api/client', async (importOriginal) => {
@@ -185,7 +186,7 @@ describe('AccountingEventListPage 会计事件页', () => {
     renderPage();
     await screen.findByText('EV-PAY-ORDER');
 
-    await user.click(screen.getByRole('button', { name: /新建会计事件/ }));
+    await user.click(button(document.body, /新建会计事件/));
     const dialog = await screen.findByRole('dialog');
 
     // 未选来源时四件套禁用
@@ -231,7 +232,7 @@ describe('AccountingEventListPage 会计事件页', () => {
     const startInput = within(dialog).getByPlaceholderText('Start date') as HTMLInputElement;
     await user.type(startInput, '2026-01-01{Enter}');
 
-    await user.click(within(dialog).getByRole('button', { name: /创\s*建/ }));
+    await user.click(button(dialog, /创\s*建/));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -261,14 +262,14 @@ describe('AccountingEventListPage 会计事件页', () => {
     renderPage();
     await screen.findByText('EV-PAY-ORDER');
 
-    await user.click(screen.getAllByRole('button', { name: /编\s*辑/ })[0]);
+    await user.click(allButtons(document.body, /编\s*辑/)[0]);
     const drawerContent = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawerContent).findByText('会计事件编辑 · EV-PAY-ORDER')).toBeInTheDocument();
     expect(within(drawerContent).getByText('v_tgt_pay_order')).toBeInTheDocument();
     // 子事件表格行渲染
     expect(within(drawerContent).getByText('标准子事件')).toBeInTheDocument();
 
-    await user.click(within(drawerContent).getByRole('button', { name: /保\s*存/ }));
+    await user.click(button(drawerContent, /保\s*存/));
     await vi.waitFor(() => {
       expect(mockedPut).toHaveBeenCalledWith(
         detailPath(10),
@@ -294,7 +295,7 @@ describe('AccountingEventListPage 会计事件页', () => {
     renderPage();
     await screen.findByText('EV-PAY-CANCEL');
 
-    await user.click(screen.getAllByRole('button', { name: /编\s*辑/ })[1]);
+    await user.click(allButtons(document.body, /编\s*辑/)[1]);
     const drawerContent = document.querySelector('.ant-drawer-content') as HTMLElement;
     expect(await within(drawerContent).findByText('冲销三属性（§6.5）')).toBeInTheDocument();
     // 冲销事件不配置分类/分录规则的说明
@@ -308,7 +309,7 @@ describe('AccountingEventListPage 会计事件页', () => {
       );
     });
 
-    await user.click(within(drawerContent).getByRole('button', { name: /保\s*存/ }));
+    await user.click(button(drawerContent, /保\s*存/));
     await vi.waitFor(() => {
       expect(mockedPut).toHaveBeenCalledWith(
         detailPath(11),
@@ -336,11 +337,11 @@ describe('AccountingEventListPage 会计事件页', () => {
     renderPage();
     await screen.findByText('EV-PAY-ORDER');
 
-    await user.click(screen.getAllByRole('button', { name: /编\s*辑/ })[0]);
+    await user.click(allButtons(document.body, /编\s*辑/)[0]);
     const drawerContent = document.querySelector('.ant-drawer-content') as HTMLElement;
     await within(drawerContent).findByText('标准子事件');
 
-    await user.click(within(drawerContent).getByRole('button', { name: /添加子事件/ }));
+    await user.click(button(drawerContent, /添加子事件/));
     // 编辑抽屉（role=dialog）与子事件 Modal 并存，且 Card 按钮与 Modal 标题同名，按 title 容器定位
     const modalRoot = (await screen.findByText('添加子事件', { selector: '.ant-modal-title' })).closest(
       '.ant-modal',
@@ -366,7 +367,7 @@ describe('AccountingEventListPage 会计事件页', () => {
     await user.click(comboboxes[3]);
     await pickSubOption(/trans_date（date）/);
 
-    await user.click(within(modalRoot).getByRole('button', { name: /保\s*存/ }));
+    await user.click(button(modalRoot, /保\s*存/));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -394,16 +395,16 @@ describe('AccountingEventListPage 会计事件页', () => {
     renderPage();
     await screen.findByText('EV-PAY-ORDER');
 
-    await user.click(screen.getAllByRole('button', { name: /编\s*辑/ })[0]);
+    await user.click(allButtons(document.body, /编\s*辑/)[0]);
     const drawerContent = document.querySelector('.ant-drawer-content') as HTMLElement;
     await within(drawerContent).findByText('标准子事件');
 
-    await user.click(within(drawerContent).getByRole('button', { name: /删\s*除/ }));
+    await user.click(button(drawerContent, /删\s*除/));
     expect(await screen.findByText(/确认删除子事件「标准子事件」/)).toBeInTheDocument();
     expect(mockedDelete).not.toHaveBeenCalled();
 
     mockedDelete.mockResolvedValue(undefined);
-    await user.click(screen.getByRole('button', { name: '确认删除' }));
+    await user.click(button(document.body, '确认删除'));
     await vi.waitFor(() => {
       expect(mockedDelete).toHaveBeenCalledWith(detailPath(10) + '/sub-events/100');
     });
@@ -415,10 +416,10 @@ describe('AccountingEventListPage 会计事件页', () => {
     await screen.findByText('EV-PAY-ORDER');
 
     // 冻结（DRAFT 行）：取消不请求
-    await user.click(screen.getAllByRole('button', { name: /冻\s*结/ })[0]);
+    await user.click(allButtons(document.body, /冻\s*结/)[0]);
     expect(await screen.findByText(/确认冻结会计事件「EV-PAY-ORDER/)).toBeInTheDocument();
     expect(mockedPost).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: /取\s*消/ }));
+    await user.click(button(document.body, /取\s*消/));
     await vi.waitFor(() => {
       expect(screen.queryByText(/确认冻结会计事件/)).not.toBeInTheDocument();
     });
@@ -433,18 +434,18 @@ describe('AccountingEventListPage 会计事件页', () => {
       }
       return Promise.reject(new Error(`未预期的请求 ${path}`));
     });
-    await user.click(screen.getAllByRole('button', { name: /冻\s*结/ })[0]);
+    await user.click(allButtons(document.body, /冻\s*结/)[0]);
     await screen.findByText(/确认冻结会计事件/);
-    await user.click(screen.getByRole('button', { name: '确认冻结' }));
+    await user.click(button(document.body, '确认冻结'));
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/accounting-events/10/freeze', expect.anything());
     });
     expect(await screen.findByText(/冻结成功，快照 v1 已写入 rule_release/)).toBeInTheDocument();
 
     // 解冻（FROZEN 行）
-    await user.click(screen.getByRole('button', { name: /解\s*冻/ }));
+    await user.click(button(document.body, /解\s*冻/));
     await screen.findByText(/确认解冻会计事件「EV-PAY-FORWARD/);
-    await user.click(screen.getByRole('button', { name: '确认解冻' }));
+    await user.click(button(document.body, '确认解冻'));
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/accounting-events/2/unfreeze', expect.anything());
     });
@@ -465,7 +466,7 @@ describe('AccountingEventListPage 会计事件页', () => {
     renderPage();
     await screen.findByText('EV-PAY-ORDER');
 
-    await user.click(screen.getAllByRole('button', { name: /校\s*验/ })[0]);
+    await user.click(allButtons(document.body, /校\s*验/)[0]);
 
     expect(await screen.findByText(/冻结前校验未通过 · EV-PAY-ORDER/)).toBeInTheDocument();
     expect(screen.getByText('同一子事件的分类条件无法确定唯一分类')).toBeInTheDocument();
@@ -538,7 +539,7 @@ describe('AccountingEventListPage 会计事件页', () => {
     const first = renderPage();
     await screen.findByText('EV-PAY-ORDER');
 
-    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    await user.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -555,8 +556,8 @@ describe('AccountingEventListPage 会计事件页', () => {
     expect(screen.queryAllByRole('columnheader', { name: '名称' })).toHaveLength(0);
 
     // 恢复默认：清空隐藏集并移除持久化键
-    await user.click(screen.getAllByRole('button', { name: '列设置' })[0]);
-    await user.click(screen.getByRole('button', { name: '恢复默认' }));
+    await user.click(allButtons(document.body, '列设置')[0]);
+    await user.click(button(document.body, '恢复默认'));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '名称' }).length).toBeGreaterThan(0);
     });
@@ -581,7 +582,7 @@ describe('AccountingEventListPage 会计事件页', () => {
 
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 引导动作接「新建会计事件」入口（页头 extra 与空态引导同名，DOM 顺序页头在前，取 [1]）
-    const createButtons = screen.getAllByRole('button', { name: '新建会计事件' });
+    const createButtons = allButtons(document.body, '新建会计事件');
     expect(createButtons.length).toBe(2);
     await user.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -604,7 +605,7 @@ describe('AccountingEventListPage 会计事件页', () => {
     renderPage('/rules/accounting-events?code=ZZZ');
 
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    await user.click(button(document.body, '清空筛选条件'));
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).not.toContain('code=');

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import IngestionImportViewPage from './IngestionImportViewPage';
+import { allButtons, button, queryAllButtons } from '@/tests/queries';
 
 // jsdom 未实现带伪元素参数的 getComputedStyle，而 rc-table 会用
 // getComputedStyle(elt, '::-webkit-scrollbar') 探测滚动条宽度；此处忽略伪元素参数规避
@@ -272,7 +273,7 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
     fireEvent.click(await screen.findByText('已拒绝', {}, { timeout: 10000 }));
     // antd 下拉动画期点击 option 偶发不选中：短暂等待后再提交查询（ListToolbar 的批次区「查询」按钮）
     await new Promise((resolve) => setTimeout(resolve, 300));
-    fireEvent.click(screen.getAllByRole('button', { name: /查\s*询/ })[0]);
+    fireEvent.click(allButtons(document.body, /查\s*询/)[0]);
 
     await waitFor(() => {
       const batchCalls = fetchMock.mock.calls.filter(([input]) =>
@@ -292,7 +293,7 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
 
     await screen.findByText('PAY20260115001|2026-01-15', {}, { timeout: 10000 });
 
-    fireEvent.click(screen.getAllByRole('button', { name: /重\s*置/ })[0]);
+    fireEvent.click(allButtons(document.body, /重\s*置/)[0]);
 
     await waitFor(() => {
       const batchCalls = fetchMock.mock.calls.filter(([input]) =>
@@ -539,8 +540,8 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
     // 双区各一个列设置入口（.fmp4-section 区分：[0] 批次区、[1] 目标区）
     const sections = document.querySelectorAll('.fmp4-section');
     expect(sections.length).toBe(2);
-    const batchGear = within(sections[0] as HTMLElement).getAllByRole('button', { name: '列设置' })[0];
-    const targetGear = within(sections[1] as HTMLElement).getAllByRole('button', { name: '列设置' })[0];
+    const batchGear = allButtons(sections[0] as HTMLElement, '列设置')[0];
+    const targetGear = allButtons(sections[1] as HTMLElement, '列设置')[0];
 
     // 批次区：批次 ID/操作锁定，隐藏「来源系统」
     fireEvent.click(batchGear);
@@ -570,8 +571,8 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
 
     // 恢复默认（批次区）：列恢复且持久化键移除
     const sectionsAfter = document.querySelectorAll('.fmp4-section');
-    fireEvent.click(within(sectionsAfter[0] as HTMLElement).getAllByRole('button', { name: '列设置' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    fireEvent.click(allButtons(sectionsAfter[0] as HTMLElement, '列设置')[0]);
+    fireEvent.click(button(document.body, '恢复默认'));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '来源系统' }).length).toBeGreaterThan(0);
     });
@@ -599,7 +600,7 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
     // 批次区有筛选且空 → no-result
     expect(await screen.findByText('未找到符合条件的数据', {}, { timeout: 10000 })).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: '清空筛选条件' })[0]);
+    fireEvent.click(allButtons(document.body, '清空筛选条件')[0]);
     await vi.waitFor(
       () => {
         const search = screen.getByTestId('location-search').textContent ?? '';
@@ -631,7 +632,7 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
     // 双区无条件空 → 各自 no-data（.findAllByText：批次区与目标区各一处）
     expect(await screen.findAllByText('暂无数据', {}, { timeout: 10000 })).toHaveLength(2);
     // 导入数据来自上游推送，无新建入口：no-data 不渲染引导按钮
-    expect(screen.queryAllByRole('button', { name: '去新建' })).toHaveLength(0);
+    expect(queryAllButtons(document.body, '去新建')).toHaveLength(0);
   }, 60000);
 
   it('空态两态之 no-result：目标区有筛选空提示并触发重置（§8.6 / §8.3 D-R1）', async () => {
@@ -654,7 +655,7 @@ describe('IngestionImportViewPage 导入数据查看页', () => {
     expect(await screen.findByText('未找到符合条件的数据', {}, { timeout: 10000 })).toBeInTheDocument();
 
     // 批次区此时有数据，仅目标区渲染「清空筛选条件」按钮
-    fireEvent.click(screen.getAllByRole('button', { name: '清空筛选条件' })[0]);
+    fireEvent.click(allButtons(document.body, '清空筛选条件')[0]);
     await vi.waitFor(
       () => {
         const search = screen.getByTestId('location-search').textContent ?? '';

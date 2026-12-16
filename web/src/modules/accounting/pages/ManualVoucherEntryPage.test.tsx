@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { httpClient } from '@/api/client';
 import ManualVoucherEntryPage from './ManualVoucherEntryPage';
+import { button, findButton } from '@/tests/queries';
 
 // 保留 ApiError 真实实现（错误形态判定依赖 instanceof），仅 mock httpClient
 vi.mock('@/api/client', async (importOriginal) => {
@@ -171,7 +172,7 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     // 差额精确展示（BigInt 按分求和，无浮点）
     expect(await screen.findByText(/账务不平（差额/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+    await user.click(button(document.body, /^保\s*存$/));
     expect(await screen.findByText(/账务不平，保存失败/)).toBeInTheDocument();
     expect(mockedPost).not.toHaveBeenCalled();
   });
@@ -187,7 +188,7 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     await fillLine(user, 1, { subject: '1002 银行存款', direction: 'CR 贷', amount: '100', dept: '财务部' });
 
     expect(await screen.findByText('借贷平衡')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+    await user.click(button(document.body, /^保\s*存$/));
 
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
@@ -240,7 +241,7 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     await fillLine(user, 0, { subject: '1001 库存现金', direction: 'DR 借', amount: '50.00', dept: '研发中心' });
     await fillLine(user, 1, { subject: '1002 银行存款', direction: 'CR 贷', amount: '50.00', dept: '财务部' });
 
-    await user.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+    await user.click(button(document.body, /^保\s*存$/));
     await vi.waitFor(() => {
       expect(mockedPost).toHaveBeenCalledWith(
         '/api/v1/vouchers',
@@ -297,7 +298,7 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
       expect(document.getElementById('lines_0_amount')).not.toBeNull();
     });
     expect((document.getElementById('lines_0_amount') as HTMLInputElement).value).toBe('80.00');
-    await user.click(screen.getByRole('button', { name: /重提保存/ }));
+    await user.click(button(document.body, /重提保存/));
 
     await vi.waitFor(() => {
       expect(mockedPut).toHaveBeenCalledWith(
@@ -343,7 +344,7 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     // 三态摘要走 StatusTag 字典（§8.9 红线）：APPROVED→已复核、EFFECTIVE→已生效
     expect(await screen.findByText('已复核')).toBeInTheDocument();
     expect(screen.getByText('已生效')).toBeInTheDocument();
-    const submit = await screen.findByRole('button', { name: /重提保存/ });
+    const submit = await findButton(document.body, /重提保存/);
     expect(submit).toBeDisabled();
     expect(screen.getByText(/已生效凭证不可直接编辑（只能红冲\/回滚）/)).toBeInTheDocument();
     void user;
@@ -380,7 +381,7 @@ describe('ManualVoucherEntryPage 手工凭证录入页（11FE）', () => {
     await user.type(lineControl(0, 'amount'), '100.555');
     await user.type(lineControl(0, 'DEPT'), '研发中心');
 
-    await user.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+    await user.click(button(document.body, /^保\s*存$/));
     expect(await screen.findByText(/金额须为正数十进制字符串（最多两位小数）/)).toBeInTheDocument();
     expect(mockedPost).not.toHaveBeenCalled();
   });

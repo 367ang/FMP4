@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import InterfaceDefinitionListPage from './InterfaceDefinitionListPage';
+import { allButtons, button, queryButton } from '@/tests/queries';
 
 // jsdom 未实现带伪元素参数的 getComputedStyle，而 rc-table 会用
 // getComputedStyle(elt, '::-webkit-scrollbar') 探测滚动条宽度；此处忽略伪元素参数规避
@@ -126,7 +127,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '新建接口' }));
+    fireEvent.click(button(document.body, '新建接口'));
     // Modal 与筛选表单的 input id 重复（code/name），且开启动画期 label 关联不稳定，用 dialog 内唯一 placeholder 定位
     const dialog = within(screen.getByRole('dialog'));
     fireEvent.change(dialog.getByPlaceholderText('如 PAY_ORDER'), { target: { value: 'NEW_IFACE' } });
@@ -160,7 +161,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    fireEvent.click(button(document.body, '维护字段'));
 
     // 预览展示按 uniqueKeyOrder 升序拼接的组合键（与后端 SourceRecordKeyBuilder 顺序一致）
     expect(await screen.findByText('bizNo|transDate')).toBeInTheDocument();
@@ -202,7 +203,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    fireEvent.click(button(document.body, '维护字段'));
     expect(await screen.findByText('bizNo|transDate')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'amount' } });
@@ -217,7 +218,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     });
     fireEvent.change(screen.getByLabelText('精度'), { target: { value: '2' } });
 
-    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+    fireEvent.click(button(document.body, '添 加'));
 
     await waitFor(() => {
       const postCalls = fetchMock.mock.calls.filter(
@@ -257,7 +258,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    fireEvent.click(button(document.body, /编\s*辑/));
     // Modal 与筛选表单的 input id 重复（code/name），且开启动画期 label 关联不稳定，用 dialog 内唯一 placeholder 定位
     const dialog = within(screen.getByRole('dialog'));
     fireEvent.change(dialog.getByPlaceholderText('如 付款单接口'), { target: { value: '付款单接口（改）' } });
@@ -303,14 +304,14 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    fireEvent.click(button(document.body, '维护字段'));
     expect(await screen.findByText('bizNo|transDate')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'amount' } });
     fireEvent.change(screen.getByLabelText('字段名称'), { target: { value: '金额' } });
     // 默认 CHAR 类型须填长度，越过前端校验让请求发出（422 由 mock 返回）
     fireEvent.change(screen.getByLabelText('长度'), { target: { value: '64' } });
-    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+    fireEvent.click(button(document.body, '添 加'));
 
     expect(await screen.findByText('字段行保存失败')).toBeInTheDocument();
     expect(screen.getByText('ING_INTERFACE_FIELD_INVALID')).toBeInTheDocument();
@@ -373,7 +374,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '发布' }));
+    fireEvent.click(button(document.body, '发布'));
     const dialog = within(screen.getByRole('dialog'));
     fireEvent.click(dialog.getByRole('button', { name: '确认发布' }));
 
@@ -410,19 +411,19 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
 
     expect(await screen.findByText('已冻结')).toBeInTheDocument();
     // FROZEN 状态无编辑/发布/删除，展示解冻与停用
-    expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '发布' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument();
+    expect(queryButton(document.body, '编辑')).not.toBeInTheDocument();
+    expect(queryButton(document.body, '发布')).not.toBeInTheDocument();
+    expect(queryButton(document.body, '删除')).not.toBeInTheDocument();
 
     // 停用：确认后 POST disable
-    fireEvent.click(screen.getByRole('button', { name: '停用' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认停用' }));
+    fireEvent.click(button(document.body, '停用'));
+    fireEvent.click(button(screen.getByRole('dialog'), '确认停用'));
     await waitFor(() => {
       expect(screen.getByText('接口已停用')).toBeInTheDocument();
     });
     // 解冻：确认后 POST unfreeze
-    fireEvent.click(screen.getByRole('button', { name: '解冻' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认解冻' }));
+    fireEvent.click(button(document.body, '解冻'));
+    fireEvent.click(button(screen.getByRole('dialog'), '确认解冻'));
     await waitFor(() => {
       expect(screen.getByText('接口已解冻回草稿')).toBeInTheDocument();
     });
@@ -446,7 +447,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '版本' }));
+    fireEvent.click(button(document.body, '版本'));
 
     expect(await screen.findByText('v1')).toBeInTheDocument();
     expect(screen.getByText('当前版本')).toBeInTheDocument();
@@ -473,7 +474,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '导出' }));
+    fireEvent.click(button(document.body, '导出'));
 
     await waitFor(() => {
       expect(
@@ -629,7 +630,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     const first = renderPage();
     expect(await screen.findByText('PAY_ORDER')).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -646,8 +647,8 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     expect(screen.queryAllByRole('columnheader', { name: '名称' })).toHaveLength(0);
 
     // 恢复默认：清空隐藏集并移除持久化键
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
+    fireEvent.click(button(document.body, '恢复默认'));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '名称' }).length).toBeGreaterThan(0);
     });
@@ -660,7 +661,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage();
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 引导动作接「新建接口」入口（页头 extra 与空态引导同名，DOM 顺序页头在前，取 [1]）
-    const createButtons = screen.getAllByRole('button', { name: '新建接口' });
+    const createButtons = allButtons(document.body, '新建接口');
     expect(createButtons.length).toBe(2);
     fireEvent.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -679,7 +680,7 @@ describe('InterfaceDefinitionListPage 接口定义页', () => {
     renderPage('/ingestion/interfaces?code=ZZZ');
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    fireEvent.click(button(document.body, '清空筛选条件'));
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).not.toContain('code=');

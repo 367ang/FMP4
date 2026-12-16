@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import VoucherTemplateListPage from './VoucherTemplateListPage';
+import { allButtons, button } from '@/tests/queries';
 
 // jsdom 未实现带伪元素参数的 getComputedStyle，而 rc-table 会用
 // getComputedStyle(elt, '::-webkit-scrollbar') 探测滚动条宽度；此处忽略伪元素参数规避
@@ -145,14 +146,14 @@ describe('VoucherTemplateListPage 凭证表页', () => {
 
     // 先等待列表行渲染完成，再操作行内按钮
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    fireEvent.click(button(document.body, '维护字段'));
     // 抽屉内表格带横向滚动，rc-table 会渲染测量行导致同一单元格文本出现两次
     expect((await screen.findAllByText('金额')).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'VALUE2' } });
     fireEvent.change(screen.getByLabelText('字段名称'), { target: { value: '币种' } });
     fireEvent.change(screen.getByLabelText('长度'), { target: { value: '8' } });
-    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+    fireEvent.click(button(document.body, '添 加'));
 
     await waitFor(() => {
       const postCalls = fetchMock.mock.calls.filter(
@@ -184,7 +185,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    fireEvent.click(button(document.body, '维护字段'));
     expect((await screen.findAllByText('金额')).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'VALUE2' } });
@@ -198,7 +199,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     await waitFor(() => {
       expect(typeSelect.querySelector('.ant-select-selection-item')?.textContent).toBe('金额（DECIMAL）');
     });
-    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+    fireEvent.click(button(document.body, '添 加'));
 
     expect(await screen.findByText('DECIMAL 类型须配置精度')).toBeInTheDocument();
     const postCalls = fetchMock.mock.calls.filter(
@@ -236,9 +237,9 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    fireEvent.click(button(document.body, /编\s*辑/));
     fireEvent.change(screen.getByLabelText('凭证表名称'), { target: { value: '付款凭证（改）' } });
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    fireEvent.click(button(document.body, 'OK'));
 
     expect(await screen.findByText('凭证表保存失败')).toBeInTheDocument();
     expect(screen.getByText('MD_VOUCHER_TEMPLATE_INVALID_PERIOD')).toBeInTheDocument();
@@ -276,13 +277,13 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '维护字段' }));
+    fireEvent.click(button(document.body, '维护字段'));
     expect((await screen.findAllByText('金额')).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.change(screen.getByLabelText('字段编码'), { target: { value: 'VALUE2' } });
     fireEvent.change(screen.getByLabelText('字段名称'), { target: { value: '币种' } });
     fireEvent.change(screen.getByLabelText('长度'), { target: { value: '8' } });
-    fireEvent.click(screen.getByRole('button', { name: '添 加' }));
+    fireEvent.click(button(document.body, '添 加'));
 
     expect(await screen.findByText('字段行保存失败')).toBeInTheDocument();
     expect(screen.getByText('MD_VOUCHER_TEMPLATE_FIELD_INVALID')).toBeInTheDocument();
@@ -315,14 +316,14 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /编\s*辑/ }));
+    fireEvent.click(button(document.body, /编\s*辑/));
 
     // 编辑回显生效区间（effectiveFrom 已回填）
     const start = screen.getByPlaceholderText('Start date') as HTMLInputElement;
     expect(start.value).toBe('2026-01-01');
 
     fireEvent.change(screen.getByLabelText('凭证表名称'), { target: { value: '付款凭证（改）' } });
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    fireEvent.click(button(document.body, 'OK'));
 
     await waitFor(() => {
       const putCalls = fetchMock.mock.calls.filter(
@@ -413,7 +414,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     const first = renderPageWithSearch('/masterdata/voucher-templates');
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
     expect(screen.getByRole('checkbox', { name: '编码' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: '操作' })).toBeDisabled();
 
@@ -430,8 +431,8 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     expect(screen.queryAllByRole('columnheader', { name: '状态' })).toHaveLength(0);
 
     // 恢复默认：清空隐藏集并移除持久化键
-    fireEvent.click(screen.getAllByRole('button', { name: '列设置' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
+    fireEvent.click(allButtons(document.body, '列设置')[0]);
+    fireEvent.click(button(document.body, '恢复默认'));
     await vi.waitFor(() => {
       expect(screen.queryAllByRole('columnheader', { name: '状态' }).length).toBeGreaterThan(0);
     });
@@ -445,7 +446,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     expect(await screen.findByText('暂无数据')).toBeInTheDocument();
     // 引导动作接「新建凭证表」入口：点击打开新建弹窗（按钮与筛选区同名，以表格区域限定）
     // scroll.y 固定表头渲染多 table，按按钮名全局取；同名两处（筛选区在前），取 DOM 顺序靠后的空态引导
-    const createButtons = screen.getAllByRole('button', { name: '新建凭证表' });
+    const createButtons = allButtons(document.body, '新建凭证表');
     expect(createButtons.length).toBe(2);
     fireEvent.click(createButtons[1]);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -463,7 +464,7 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
 
     // 「清空筛选条件」按钮唯一（emptyText 仅渲染于 body 表内），无需限定 table 区域
-    fireEvent.click(screen.getByRole('button', { name: '清空筛选条件' }));
+    fireEvent.click(button(document.body, '清空筛选条件'));
     await vi.waitFor(() => {
       const search = screen.getByTestId('location-search').textContent ?? '';
       expect(search).not.toContain('code=NOPE');
@@ -489,11 +490,11 @@ describe('VoucherTemplateListPage 凭证表页', () => {
     renderPage();
 
     expect(await screen.findByText('PAY_VOUCHER')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '新建凭证表' }));
+    fireEvent.click(button(document.body, '新建凭证表'));
 
     fireEvent.change(screen.getByLabelText('凭证表编码'), { target: { value: 'NEW_VOUCHER' } });
     fireEvent.change(screen.getByLabelText('凭证表名称'), { target: { value: '新建凭证' } });
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    fireEvent.click(button(document.body, 'OK'));
 
     expect(await screen.findByText('请选择生效日期')).toBeInTheDocument();
     const postCalls = fetchMock.mock.calls.filter(
