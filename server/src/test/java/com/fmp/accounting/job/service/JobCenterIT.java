@@ -152,8 +152,10 @@ class JobCenterIT {
     @Test
     void 创建计划_立即执行_运行日志出现_列表统计正确() {
         String jobCode = "jc-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        // enabled=false：其他测试上下文遗留的 scheduler 按 catch-up 语义（next_run_at IS NULL）会为
+        // enabled 计划额外建批，污染本用例断言与清理（CI 实测）；本用例经 runNow 建批，不依赖 enabled。
         ScheduledJobResponse created = scheduledJobService.create(new ScheduledJobCreateRequest(
-                jobCode, TestJobHandler.TYPE, "0 0 1 * * *", "{\"k\":1}", true));
+                jobCode, TestJobHandler.TYPE, "0 0 1 * * *", "{\"k\":1}", false));
         assertThat(created.rowVersion()).isZero();
 
         // 立即执行：202 + batchId（PENDING，由 worker 认领）
@@ -300,8 +302,9 @@ class JobCenterIT {
     @Test
     void 更新与启停CAS冲突返回409_重复编码409() {
         String jobCode = "jc-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        // enabled=false：同上，避免遗留 scheduler 抢建批；本用例的启停 CAS 语义不受初始值影响
         ScheduledJobResponse created = scheduledJobService.create(new ScheduledJobCreateRequest(
-                jobCode, TestJobHandler.TYPE, "0 0 1 * * *", null, true));
+                jobCode, TestJobHandler.TYPE, "0 0 1 * * *", null, false));
 
         // 更新携带 version：成功后 rowVersion 递增；旧 version 再更新 → 409
         var updated = scheduledJobService.update(created.id(), new ScheduledJobUpdateRequest(
