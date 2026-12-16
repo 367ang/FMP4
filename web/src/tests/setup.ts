@@ -1,6 +1,12 @@
 import '@testing-library/jest-dom/vitest';
+import { StyleContext } from '@ant-design/cssinjs';
 import { vi } from 'vitest';
 import { configure } from '@testing-library/react';
+
+// AntD cssinjs 默认向 document 注入大量 <style>（单测里一个 Button 就有 3 张表 457 条规则），
+// jsdom 的 getComputedStyle 会对每条规则做选择器匹配（CPU profile 占 ~56%，是 jsdom 测试
+// 的最大底噪）。测试内统一让 cssinjs 走 mock='server' 分支：只算样式字符串、不注入 <style>。
+(StyleContext as unknown as { _currentValue: { mock?: 'server' | 'client' } })._currentValue.mock = 'server';
 
 // AntD 组件测试在 jsdom 下整体偏慢；全量并发时 CPU 争抢会把 findBy*/waitFor 的异步等待
 // 拖过预算，表现为「单独跑绿、全量偶发红」的伪隔离假失败（如凭证查询复核确认、条件组
