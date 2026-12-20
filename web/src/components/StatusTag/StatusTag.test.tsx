@@ -60,4 +60,18 @@ describe('StatusTag（全局状态字典 §7）', () => {
       expect(meta?.tone ?? 'muted').not.toBe('success');
     }
   });
+
+  it('科目状态走 subject 域词典：正常为成功色，已冻结为警示色；dot 只加圆点样式不改文案', () => {
+    render(
+      <>
+        <StatusTag status="DRAFT" kind="subject" dot />
+        <StatusTag status="FROZEN" kind="subject" dot />
+      </>,
+    );
+    const normal = screen.getByText('正常');
+    const frozen = screen.getByText('已冻结');
+    expect(normal.className).toContain('fmp4-badge--success');
+    expect(normal.className).toContain('fmp4-badge--dot');
+    expect(frozen.className).toContain('fmp4-badge--warning');
+  });
 });

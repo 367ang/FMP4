@@ -28,4 +28,9 @@ describe('buildAntdTheme（双主题映射）', () => {
       expect(theme.components?.Button?.primaryShadow).toBe('none');
     }
   });
+
+  it('选中的一级菜单标题用正文色，不用小字号对比度不足的 accent', () => {
+    expect(buildAntdTheme(false).components?.Menu?.subMenuItemSelectedColor).toBe('#171717');
+    expect(buildAntdTheme(true).components?.Menu?.subMenuItemSelectedColor).toBe('#f7f8f8');
+  });
 });

@@ -25,4 +25,14 @@ describe('PageShell（页面骨架）', () => {
 
     expect(screen.getByRole('button', { name: '导出' })).toBeInTheDocument();
   });
+
+  it('可选 className 与基础类名合并，供页面级页头排布覆盖', () => {
+    const { container } = render(
+      <PageShell className="fmp4-subject-page" title="科目管理">
+        <div>内容</div>
+      </PageShell>,
+    );
+
+    expect(container.firstChild).toHaveClass('fmp4-page-shell', 'fmp4-subject-page');
+  });
 });

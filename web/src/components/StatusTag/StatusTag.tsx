@@ -15,9 +15,11 @@ export interface StatusTagProps {
   status: string;
   /** 域上下文（如 review / reversal），查 `${kind}:${status}` 优先 */
   kind?: string;
+  /** 是否在文字前显示状态圆点（颜色不单独表达语义，仍保留文字） */
+  dot?: boolean;
 }
 
-function StatusTag({ status, kind }: StatusTagProps) {
+function StatusTag({ status, kind, dot }: StatusTagProps) {
   const meta =
     (kind ? STATUS_DICTIONARY[`${kind}:${status}`] : undefined) ?? STATUS_DICTIONARY[status];
   const tone = meta?.tone ?? 'muted';
@@ -26,7 +28,7 @@ function StatusTag({ status, kind }: StatusTagProps) {
     return <span className="fmp4-muted-text">—</span>;
   }
   return (
-    <span className={`fmp4-badge fmp4-badge--${tone}`} data-testid="status-tag">
+    <span className={`fmp4-badge fmp4-badge--${tone}${dot ? ' fmp4-badge--dot' : ''}`} data-testid="status-tag">
       {meta?.label ?? status}
     </span>
   );

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ import type { SessionContextValue } from '@/app/session/session-context';
 import { ThemeProvider } from '@/app/theme/ThemeContext';
 
 // 一级菜单 + P2 子菜单入口（二级，按父组是否展开分别断言）
-const TOP_LABELS = ['首页', '基础管理', '数据引擎', '会计引擎', '账务处理', '查询报表', '任务中心'];
+const TOP_LABELS = ['首页', '账务处理', '查询报表', '数据引擎', '会计引擎', '任务中心', '基础管理'];
 // /masterdata 路由下 masterdata-group 默认展开，其子项在 DOM 中
 const MASTERDATA_SUB_LABELS = ['概览', '科目管理', '值集管理', '凭证表'];
 
@@ -50,6 +50,62 @@ describe('全局布局 AppLayout', () => {
     for (const label of MASTERDATA_SUB_LABELS) {
       expect(menu.getAllByText(label).length).toBeGreaterThan(0);
     }
+  });
+
+  it('侧边菜单一级分组按指定顺序展示', () => {
+    renderWithSession(<AppLayout />);
+
+    const groupTitles = Array.from(
+      document.querySelectorAll('.fmp4-nav .ant-menu-submenu-title'),
+    ).map((el) => el.textContent);
+    expect(groupTitles).toEqual([
+      '账务处理',
+      '查询报表',
+      '数据引擎',
+      '会计引擎',
+      '任务中心',
+      '基础管理',
+    ]);
+  });
+
+  it('侧边菜单分组与菜单项展示图标', () => {
+    renderWithSession(<AppLayout />);
+
+    expect(document.querySelectorAll('.fmp4-nav .ant-menu-submenu-title .ant-menu-item-icon')).toHaveLength(6);
+    expect(document.querySelectorAll('.fmp4-nav .ant-menu-item .ant-menu-item-icon')).toHaveLength(5);
+  });
+
+  it('点击一级分组可折叠或展开其二级菜单', () => {
+    renderWithSession(<AppLayout />, undefined, '/');
+    const menu = document.querySelector('.ant-menu') as HTMLElement;
+
+    expect(document.querySelectorAll('.fmp4-nav .ant-menu-submenu-open')).toHaveLength(0);
+    expect(within(menu).queryByText('手工凭证')).not.toBeInTheDocument();
+
+    fireEvent.click(within(menu).getByText('账务处理'));
+    expect(document.querySelectorAll('.fmp4-nav .ant-menu-submenu-open')).toHaveLength(1);
+    expect(within(menu).getByText('手工凭证')).toBeInTheDocument();
+
+    fireEvent.click(within(menu).getByText('账务处理'));
+    expect(document.querySelectorAll('.fmp4-nav .ant-menu-submenu-open')).toHaveLength(0);
+  });
+
+  it('当前路由所在的一级分组默认展开', () => {
+    renderWithSession(<AppLayout />, undefined, '/masterdata/subjects');
+
+    const openSubmenu = document.querySelector('.fmp4-nav .ant-menu-submenu-open');
+    expect(openSubmenu?.querySelector('.ant-menu-submenu-title')?.textContent).toBe('基础管理');
+  });
+
+  it('侧栏可收起并恢复展开', () => {
+    renderWithSession(<AppLayout />);
+
+    fireEvent.click(screen.getByRole('button', { name: '收起侧边栏' }));
+    expect(document.querySelector('.fmp4-sider')).toHaveClass('ant-layout-sider-collapsed');
+    expect(screen.getByRole('button', { name: '展开侧边栏' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开侧边栏' }));
+    expect(document.querySelector('.fmp4-sider')).not.toHaveClass('ant-layout-sider-collapsed');
   });
 
   it('子路由与菜单选中联动：/masterdata/subjects 选中「科目管理」', () => {

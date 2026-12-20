@@ -78,6 +78,16 @@
   --grid-line: rgba(255, 255, 255, 0.03);
 }
 
+/* 语义字号阶梯（设计规范 §5，亮暗共用）：按角色取档，不按页面缩字号 */
+:root {
+  --text-hint: 11px; /* 提示、计数、元信息 */
+  --text-aux: 12px; /* 表头、辅助说明、徽章 */
+  --text-data: 13px; /* 表格数据、导航项、面包屑、Tabs、按钮 */
+  --text-body: 14px; /* 正文、面板标题 */
+  --text-section: 15px; /* 区块标题 */
+  --text-page-title: 20px; /* 页面标题 */
+}
+
 html,
 body,
 #root {
@@ -97,7 +107,7 @@ body {
     'PingFang SC',
     'Microsoft YaHei',
     sans-serif;
-  font-size: 14px;
+  font-size: var(--text-body);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -109,7 +119,7 @@ body {
 
 /* antd 表头字号（设计规范 §5）：表头/辅助 12px */
 .ant-table-thead > tr > th {
-  font-size: 12px;
+  font-size: var(--text-aux);
 }
 
 /* 业财对账差异行高亮（工单 12）：含阻断差异的行浅红背景（提示项 AMOUNT_RULE_UNSUPPORTED 不高亮） */

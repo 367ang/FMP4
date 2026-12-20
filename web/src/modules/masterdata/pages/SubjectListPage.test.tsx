@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -103,6 +103,8 @@ describe('SubjectListPage 科目页', () => {
 
         renderPage();
 
+        expect(screen.getByPlaceholderText('模糊查询，如 RB039')).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('模糊查询，如 余额')).toBeInTheDocument();
         await user.type(screen.getByLabelText('科目编码'), '1001');
         await user.type(screen.getByLabelText('科目名称'), '现金');
         await user.click(screen.getByRole('button', { name: '查 询' }));
@@ -141,7 +143,7 @@ describe('SubjectListPage 科目页', () => {
 
         renderPage();
 
-        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+        await screen.findByText('库存现金', undefined, { timeout: 10000 });
         await user.click(screen.getByRole('button', { name: '编辑' }));
 
         const dialog = await screen.findByRole('dialog', undefined, { timeout: 10000 });
@@ -176,9 +178,9 @@ describe('SubjectListPage 科目页', () => {
         const user = userEvent.setup();
 
         renderPage();
-        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+        await screen.findByText('库存现金', undefined, { timeout: 10000 });
 
-        await user.click(screen.getByRole('button', { name: '导 入' }));
+        await user.click(screen.getByRole('button', { name: '导入' }));
 
         const dialog = await screen.findByRole('dialog', undefined, { timeout: 10000 });
         expect(within(dialog).getByRole('button', { name: '下载模板' })).toBeInTheDocument();
@@ -207,7 +209,7 @@ describe('SubjectListPage 科目页', () => {
         const user = userEvent.setup();
 
         renderPage();
-        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+        await screen.findByText('库存现金', undefined, { timeout: 10000 });
 
         await user.click(screen.getByRole('button', { name: '冻结' }));
 
@@ -248,7 +250,7 @@ describe('SubjectListPage 科目页', () => {
         const user = userEvent.setup();
 
         renderPage();
-        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+        await screen.findByText('库存现金', undefined, { timeout: 10000 });
 
         await user.click(screen.getByRole('button', { name: '解冻' }));
 
@@ -278,9 +280,11 @@ describe('SubjectListPage 科目页', () => {
         const user = userEvent.setup();
 
         renderPage();
-        await screen.findByText('1001 库存现金', undefined, { timeout: 10000 });
+        await screen.findByText('库存现金', undefined, { timeout: 10000 });
 
-        await user.click(screen.getByRole('button', { name: '删除' }));
+        // 删除收进「更多操作」菜单，主操作区只保留高频动作
+        await user.click(screen.getByRole('button', { name: '更多操作' }));
+        await user.click(await screen.findByRole('menuitem', { name: '删除' }));
 
         expect(await screen.findByText('确认删除科目「1001 库存现金」？', undefined, { timeout: 10000 })).toBeInTheDocument();
         expect(screen.getByText(/将物理删除该科目/)).toBeInTheDocument();
@@ -292,5 +296,94 @@ describe('SubjectListPage 科目页', () => {
                 expect.objectContaining({ method: 'DELETE' }),
             );
         });
+    }, 60000);
+
+    it('状态列展示科目状态：正常（成功色）/ 已冻结（警示色）', async () => {
+        const frozenSubject = {
+            ...subjectNode,
+            id: 2,
+            parentId: null,
+            code: '2001',
+            name: '应付账款',
+            status: 'FROZEN',
+            rowVersion: 1,
+        };
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([subjectNode, frozenSubject])));
+
+        renderPage();
+
+        await screen.findByText('库存现金', undefined, { timeout: 10000 });
+        const tags = screen.getAllByTestId('status-tag');
+        expect(tags).toHaveLength(2);
+        expect(tags[0]).toHaveTextContent('正常');
+        expect(tags[0].className).toContain('fmp4-badge--success');
+        expect(tags[0].className).toContain('fmp4-badge--dot');
+        expect(tags[1]).toHaveTextContent('已冻结');
+        expect(tags[1].className).toContain('fmp4-badge--warning');
+    }, 60000);
+
+    it('状态筛选：URL 的 status 参数过滤科目树并保留命中链路', async () => {
+        const frozenChild = {
+            ...subjectNode,
+            id: 2,
+            parentId: 1,
+            code: '100101',
+            name: '冻结子科目',
+            level: 2,
+            status: 'FROZEN',
+            rowVersion: 1,
+        };
+        const parent = { ...subjectNode, children: [frozenChild] };
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([parent])));
+
+        renderPage('/masterdata/subjects?status=FROZEN');
+
+        // 子节点命中状态筛选时保留其祖先链路，非命中父级仍可见
+        expect(await screen.findByText('库存现金', undefined, { timeout: 10000 })).toBeInTheDocument();
+        expect(screen.getByText('冻结子科目')).toBeInTheDocument();
+        expect(screen.getAllByTestId('status-tag').map((tag) => tag.textContent)).toEqual(['正常', '已冻结']);
+    }, 60000);
+
+    it('状态筛选：下拉选择「已冻结」并查询后写入 URL search params', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([subjectNode])));
+        const user = userEvent.setup();
+
+        renderPage();
+        await screen.findByText('库存现金', undefined, { timeout: 10000 });
+
+        const statusSelect = (screen.getByLabelText('状态') as HTMLElement).closest('.ant-select') as HTMLElement;
+        fireEvent.mouseDown(statusSelect.querySelector('.ant-select-selector') as HTMLElement);
+        fireEvent.click(await screen.findByText('已冻结', { selector: '.ant-select-item-option-content' }));
+        await user.click(screen.getByRole('button', { name: '查 询' }));
+
+        await waitFor(() => {
+            expect(screen.getByTestId('location-search').textContent).toContain('status=FROZEN');
+        });
+        expect(await screen.findByText('未找到符合条件的数据')).toBeInTheDocument();
+    }, 60000);
+
+    it('全部折叠 / 全部展开切换树表展开态', async () => {
+        const child = {
+            ...subjectNode,
+            id: 2,
+            parentId: 1,
+            code: '100101',
+            name: '库存现金子目',
+            level: 2,
+            children: [],
+        };
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{ ...subjectNode, children: [child] }])));
+        const user = userEvent.setup();
+
+        renderPage();
+        expect(await screen.findByText('库存现金子目', undefined, { timeout: 10000 })).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: '全部折叠' }));
+        await waitFor(() => {
+            expect(screen.queryByText('库存现金子目')).not.toBeInTheDocument();
+        });
+
+        await user.click(screen.getByRole('button', { name: '全部展开' }));
+        expect(await screen.findByText('库存现金子目')).toBeInTheDocument();
     }, 60000);
 });

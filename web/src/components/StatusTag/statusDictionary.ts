@@ -23,6 +23,9 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   DRAFT: { label: '草稿' },
   FROZEN: { label: '已冻结', tone: 'info' },
   DISABLED: { label: '已停用', tone: 'muted' },
+  // —— 科目管理（subject）：业务口径称正常，冻结态用警示色（截图标示）——
+  'subject:DRAFT': { label: '正常', tone: 'success' },
+  'subject:FROZEN': { label: '已冻结', tone: 'warning' },
   // —— 账务态（accounting_status）——
   NEW: { label: '待生成', tone: 'muted' },
   NO_POSTING: { label: '无需记账', tone: 'muted' },

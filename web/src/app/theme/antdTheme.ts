@@ -182,6 +182,7 @@ export function buildAntdTheme(isDark: boolean): ThemeConfig {
         itemHoverColor: p.fg,
         itemHoverBg: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
         itemSelectedColor: p.fg,
+        subMenuItemSelectedColor: p.fg,
         itemSelectedBg: p.panel,
         itemActiveBg: p.panel,
         itemHeight: 30,
