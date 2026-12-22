@@ -9,18 +9,17 @@ import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
-import StatusTag from '@/components/StatusTag';
+import StatusTag, { STATUS_DICTIONARY } from '@/components/StatusTag';
 
 type BatchSummaryRow = components['schemas']['IngestBatchSummaryResponse'];
+type BatchPage = components['schemas']['PageResponseIngestBatchSummaryResponse'];
+type CountPage =
+  | BatchPage
+  | components['schemas']['PageResponseInterfaceDefResponse']
+  | components['schemas']['PageResponseDataRuleResponse'];
 
-type BatchStatus = 'VALIDATED' | 'REJECTED' | 'SYNCED' | 'SYNC_FAILED';
-
-const BATCH_STATUSES: { status: BatchStatus; label: string; color: string }[] = [
-  { status: 'VALIDATED', label: '已校验（待同步）', color: 'var(--info)' },
-  { status: 'REJECTED', label: '已拒绝', color: 'var(--danger)' },
-  { status: 'SYNCED', label: '已同步', color: 'var(--success)' },
-  { status: 'SYNC_FAILED', label: '同步失败', color: 'var(--danger)' },
-];
+const BATCH_STATUSES = ['VALIDATED', 'REJECTED', 'SYNCED', 'SYNC_FAILED'] as const;
+type BatchStatus = (typeof BATCH_STATUSES)[number];
 
 const RECENT_COLUMNS: TableProps<BatchSummaryRow>['columns'] = [
   { title: '批次 ID', dataIndex: 'batchId', key: 'batchId' },
@@ -29,6 +28,7 @@ const RECENT_COLUMNS: TableProps<BatchSummaryRow>['columns'] = [
     title: '状态',
     dataIndex: 'status',
     key: 'status',
+    align: 'center',
     render: (value: string) => <StatusTag status={value} />,
   },
   { title: '行数', dataIndex: 'lineCount', key: 'lineCount' },
@@ -36,10 +36,10 @@ const RECENT_COLUMNS: TableProps<BatchSummaryRow>['columns'] = [
 ];
 
 async function count(path: string, query: Record<string, string | number | undefined>): Promise<number> {
-  const response = await httpClient.get<{ total: number }>(path, {
+  const response = await httpClient.get<CountPage>(path, {
     query: { ...query, page: 1, pageSize: 1 },
   });
-  return response.total;
+  return response.total ?? 0;
 }
 
 function ErrorBlock({ error }: { error: unknown }) {
@@ -55,28 +55,31 @@ function ErrorBlock({ error }: { error: unknown }) {
 }
 
 function BatchStatusDistribution({ counts }: { counts: Record<BatchStatus, number> }) {
-  const total = BATCH_STATUSES.reduce((sum, item) => sum + counts[item.status], 0);
+  const total = BATCH_STATUSES.reduce((sum, item) => sum + counts[item], 0);
   if (total === 0) {
     return <p style={{ margin: 0, color: 'var(--fg-3)', fontSize: 'var(--text-data)' }}>暂无批次数据</p>;
   }
+  const labelOf = (status: BatchStatus) => STATUS_DICTIONARY[status]?.label ?? status;
   return (
     <div>
       <div
         role="img"
-        aria-label={`近 7 日批次状态分布：${BATCH_STATUSES.map((item) => `${item.label} ${counts[item.status]} 个`).join('，')}`}
+        aria-label={`近 7 日批次状态分布：${BATCH_STATUSES.map((item) => `${labelOf(item)} ${counts[item]} 个`).join('，')}`}
         style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
       >
         {BATCH_STATUSES.map((item) => {
-          const countValue = counts[item.status];
-          const percent = Math.round((countValue * 100) / total);
+          const countValue = counts[item];
+          const tone = STATUS_DICTIONARY[item]?.tone ?? 'muted';
           return (
-            <div key={item.status} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ width: 120, fontSize: 'var(--text-aux)', color: 'var(--fg-2)' }}>{item.label}</span>
+            <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ width: 120, fontSize: 'var(--text-aux)', color: 'var(--fg-2)' }}>
+                <StatusTag status={item} />
+              </span>
               <div style={{ flex: 1, height: 10, background: 'var(--bg-subtle)', borderRadius: 3 }}>
-                <div style={{ width: `${(countValue * 100) / total}%`, height: '100%', background: item.color, borderRadius: 3 }} />
+                <div style={{ width: `${(countValue * 100) / total}%`, height: '100%', background: `var(--${tone})`, borderRadius: 3 }} />
               </div>
               <span className="num" style={{ width: 70, textAlign: 'right', fontSize: 'var(--text-aux)' }}>
-                {countValue} 个（{percent}%）
+                {countValue} 个
               </span>
             </div>
           );
@@ -94,7 +97,7 @@ function IngestionPage() {
     queryKey: ['ingestion-overview', 'status-counts'],
     queryFn: async (): Promise<Record<BatchStatus, number>> => {
       const values = await Promise.all(
-        BATCH_STATUSES.map((item) => count('/api/v1/ingestion/batches', { status: item.status })),
+        BATCH_STATUSES.map((item) => count('/api/v1/ingestion/batches', { status: item })),
       );
       return {
         VALIDATED: values[0] ?? 0,
@@ -111,7 +114,7 @@ function IngestionPage() {
       const values = await Promise.all(
         BATCH_STATUSES.map((item) =>
           count('/api/v1/ingestion/batches', {
-            status: item.status,
+            status: item,
             receivedFrom: periodFrom,
             receivedTo: periodTo,
           }),
@@ -129,7 +132,7 @@ function IngestionPage() {
   const recentQuery = useQuery({
     queryKey: ['ingestion-overview', 'recent-batches'],
     queryFn: () =>
-      httpClient.get<{ total: number; list: BatchSummaryRow[] }>('/api/v1/ingestion/batches', {
+      httpClient.get<BatchPage>('/api/v1/ingestion/batches', {
         query: { page: 1, pageSize: 5 },
       }),
   });
@@ -198,8 +201,9 @@ function IngestionPage() {
       </Panel>
 
       <Panel title="配置规模" padded>
-        {configQuery.isError ? <ErrorBlock error={configQuery.error} /> : null}
-        {configQuery.isPending ? (
+        {configQuery.isError ? (
+          <ErrorBlock error={configQuery.error} />
+        ) : configQuery.isPending ? (
           <span>加载中…</span>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>

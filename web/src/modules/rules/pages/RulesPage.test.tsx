@@ -97,4 +97,11 @@ describe('RulesPage 会计引擎概览「配置链路图」', () => {
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('配置链路加载失败');
   });
+
+  it('所有计数为 0 时五个节点显示 0', async () => {
+    mockedGet.mockResolvedValue({ total: 0, page: 1, pageSize: 1, list: [] });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('rules-chain-event-sources')).toHaveTextContent('0'));
+    expect(screen.getByTestId('rules-chain-mappings')).toHaveTextContent('0');
+  });
 });

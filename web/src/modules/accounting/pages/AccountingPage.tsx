@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Table } from 'antd';
+import { Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
@@ -9,33 +9,53 @@ import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
-import StatusTag from '@/components/StatusTag';
+import StatusTag, { STATUS_DICTIONARY } from '@/components/StatusTag';
 
 type VoucherRow = components['schemas']['VoucherListResponse'];
+type VoucherPage = components['schemas']['PageResponseVoucherListResponse'];
 
 const RECENT_COLUMNS: TableProps<VoucherRow>['columns'] = [
-  { title: '凭证号', dataIndex: 'voucher_no', key: 'voucher_no' },
+  {
+    title: '凭证号',
+    dataIndex: 'voucher_no',
+    key: 'voucher_no',
+    render: (value: string) => <Typography.Text copyable={{ text: value }}>{value}</Typography.Text>,
+  },
   { title: '会计日期', dataIndex: 'accounting_date', key: 'accounting_date' },
-  { title: '摘要', dataIndex: 'summary', key: 'summary' },
+  {
+    title: '摘要',
+    dataIndex: 'summary',
+    key: 'summary',
+    render: (value: string | null | undefined) =>
+      value ? (
+        <Typography.Text ellipsis={{ tooltip: true }} style={{ maxWidth: '100%' }}>
+          {value}
+        </Typography.Text>
+      ) : (
+        '—'
+      ),
+  },
   {
     title: '来源',
     dataIndex: 'source_type',
     key: 'source_type',
+    align: 'center',
     render: (value: string) => <StatusTag status={value} />,
   },
   {
     title: '复核状态',
     dataIndex: 'review_status',
     key: 'review_status',
+    align: 'center',
     render: (value: string) => <StatusTag kind="review" status={value} />,
   },
 ];
 
 async function count(path: string, query: Record<string, string | number | undefined>): Promise<number> {
-  const response = await httpClient.get<{ total: number }>(path, {
+  const response = await httpClient.get<VoucherPage>(path, {
     query: { ...query, page: 1, pageSize: 1 },
   });
-  return response.total;
+  return response.total ?? 0;
 }
 
 function ErrorBlock({ error }: { error: unknown }) {
@@ -62,14 +82,20 @@ function ReviewDistribution({ data }: { data: ReviewStatusCounts }) {
     return <p style={{ margin: 0, color: 'var(--fg-3)', fontSize: 'var(--text-data)' }}>暂无复核状态数据</p>;
   }
   const segments = [
-    { key: 'pending', label: '待复核', count: data.pending, status: 'PENDING', color: 'var(--warning)' },
-    { key: 'approved', label: '已复核', count: data.approved, status: 'APPROVED', color: 'var(--success)' },
-    { key: 'rejected', label: '已驳回', count: data.rejected, status: 'REJECTED', color: 'var(--danger)' },
-  ].map((segment) => ({
-    ...segment,
-    percent: Math.round((segment.count * 100) / total),
-    width: `${(segment.count * 100) / total}%`,
-  }));
+    { key: 'pending', count: data.pending, status: 'PENDING' },
+    { key: 'approved', count: data.approved, status: 'APPROVED' },
+    { key: 'rejected', count: data.rejected, status: 'REJECTED' },
+  ].map((segment) => {
+    const meta = STATUS_DICTIONARY[`review:${segment.status}`];
+    const tone = meta?.tone ?? 'muted';
+    return {
+      ...segment,
+      label: meta?.label ?? segment.status,
+      color: `var(--${tone})`,
+      percent: Math.round((segment.count * 100) / total),
+      width: `${(segment.count * 100) / total}%`,
+    };
+  });
 
   const ariaLabel = `复核状态分布：${segments
     .map((segment) => `${segment.label} ${segment.count} 张（${segment.percent}%）`)
@@ -94,8 +120,8 @@ function ReviewDistribution({ data }: { data: ReviewStatusCounts }) {
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--fg)', textDecoration: 'none' }}
             >
               <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: segment.color, display: 'inline-block' }} />
-              {segment.label}
-              <strong className="num">{segment.count}</strong> 张（{segment.percent}%）
+              <StatusTag kind="review" status={segment.status} />
+               <strong className="num">{segment.count}</strong> 张（{segment.percent}%）
             </Link>
           </li>
         ))}
@@ -176,7 +202,7 @@ function AccountingPage() {
   const recentQuery = useQuery({
     queryKey: ['accounting-overview', 'recent-pending'],
     queryFn: () =>
-      httpClient.get<{ total: number; list: VoucherRow[] }>('/api/v1/vouchers', {
+      httpClient.get<VoucherPage>('/api/v1/vouchers', {
         query: { reviewStatus: 'PENDING', sortField: 'accountingDate', sortOrder: 'desc', page: 1, pageSize: 5 },
       }),
   });
@@ -226,8 +252,9 @@ function AccountingPage() {
       </Panel>
 
       <Panel title="本月凭证" padded>
-        {monthQuery.isError ? <ErrorBlock error={monthQuery.error} /> : null}
-        {monthQuery.isPending ? (
+        {monthQuery.isError ? (
+          <ErrorBlock error={monthQuery.error} />
+        ) : monthQuery.isPending ? (
           <span>加载中…</span>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>

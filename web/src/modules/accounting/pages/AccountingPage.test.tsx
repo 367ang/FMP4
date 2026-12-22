@@ -150,4 +150,12 @@ describe('AccountingPage 账务处理概览「待复核作业台」', () => {
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('概览加载失败').length).toBeGreaterThan(0);
   });
+
+  it('所有计数为 0 时显示 0 与空态，不显示假数据', async () => {
+    mockedGet.mockResolvedValue({ total: 0, page: 1, pageSize: 1, list: [] });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('accounting-pending-link')).toHaveTextContent('0'));
+    expect(screen.getByTestId('accounting-month-total')).toHaveTextContent('0');
+    expect(screen.getByText('暂无复核状态数据')).toBeInTheDocument();
+  });
 });

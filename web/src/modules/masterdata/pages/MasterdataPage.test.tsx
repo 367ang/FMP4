@@ -70,7 +70,10 @@ describe('MasterdataPage 基础管理概览「主数据盘点」', () => {
     expect(screen.getByText('科目总数').closest('a')).toHaveAttribute('href', '/masterdata/subjects');
     expect(screen.getByText('值集总数').closest('a')).toHaveAttribute('href', '/masterdata/value-sets');
     expect(screen.getByText('凭证表总数').closest('a')).toHaveAttribute('href', '/masterdata/voucher-templates');
-    expect(screen.getByRole('link', { name: '初始化导入科目' })).toHaveAttribute('href', '/masterdata/subjects');
+    expect(screen.getByRole('link', { name: '初始化导入科目' })).toHaveAttribute(
+      'href',
+      '/masterdata/subjects?import=1',
+    );
   });
 
   it('不显示待办数字，且无「建设中」', async () => {
@@ -83,6 +86,18 @@ describe('MasterdataPage 基础管理概览「主数据盘点」', () => {
   it('请求失败显示 ErrorAlert', async () => {
     mockedGet.mockRejectedValue(new Error('主数据加载失败'));
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('主数据加载失败');
+    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('主数据加载失败').length).toBeGreaterThan(0);
+  });
+
+  it('所有计数为 0 时显示 0', async () => {
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/subjects/tree') return Promise.resolve([]);
+      return Promise.resolve({ total: 0, page: 1, pageSize: 1, list: [] });
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('masterdata-subject-total')).toHaveTextContent('0'));
+    expect(screen.getByTestId('masterdata-value-set-total')).toHaveTextContent('0');
+    expect(screen.getByTestId('masterdata-level-1')).toHaveTextContent('一级 0');
   });
 });

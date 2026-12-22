@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { httpClient, toApiError } from '@/api/client';
+import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
@@ -16,11 +17,15 @@ const HOME_ENTRIES = [
   { to: '/masterdata', title: '基础管理', description: '科目、值集、凭证表等基础主数据。' },
 ] as const;
 
+type CountPage =
+  | components['schemas']['PageResponseVoucherListResponse']
+  | components['schemas']['PageResponseIngestBatchSummaryResponse'];
+
 async function count(path: string, query: Record<string, string | number | undefined>): Promise<number> {
-  const response = await httpClient.get<{ total: number }>(path, {
+  const response = await httpClient.get<CountPage>(path, {
     query: { ...query, page: 1, pageSize: 1 },
   });
-  return response.total;
+  return response.total ?? 0;
 }
 
 /** P6 首页：全站待办数字（三个）＋六个一级菜单入口卡。 */

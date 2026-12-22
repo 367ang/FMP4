@@ -89,7 +89,7 @@ describe('IngestionPage 数据引擎概览「接入运行看板」', () => {
   it('近 7 日批次状态分布使用 receivedFrom/receivedTo 并覆盖四态', async () => {
     renderPage();
     const chart = await screen.findByRole('img', { name: /^近 7 日批次状态分布：/ });
-    expect(chart).toHaveAccessibleName(/已校验（待同步） 8 个/);
+    expect(chart).toHaveAccessibleName(/已校验 8 个/);
     expect(chart).toHaveAccessibleName(/已拒绝 3 个/);
     expect(chart).toHaveAccessibleName(/已同步 20 个/);
     expect(chart).toHaveAccessibleName(/同步失败 6 个/);
@@ -128,5 +128,13 @@ describe('IngestionPage 数据引擎概览「接入运行看板」', () => {
     renderPage();
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('接入看板加载失败').length).toBeGreaterThan(0);
+  });
+
+  it('所有计数为 0 时显示 0 与空态', async () => {
+    mockedGet.mockResolvedValue({ total: 0, page: 1, pageSize: 1, list: [] });
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('ingestion-validated-link')).toHaveTextContent('0'));
+    expect(screen.getByText('暂无批次数据')).toBeInTheDocument();
+    expect(screen.getByTestId('ingestion-interface-count')).toHaveTextContent('0');
   });
 });

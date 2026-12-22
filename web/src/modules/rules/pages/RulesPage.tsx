@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { httpClient, toApiError } from '@/api/client';
+import type { components } from '@/api/schema';
 import ErrorAlert from '@/components/ErrorAlert';
 import PageShell from '@/components/PageShell';
 import Panel from '@/components/Panel';
@@ -14,9 +15,16 @@ const CHAIN = [
   { key: 'mappings', title: '映射定义', api: '/api/v1/mappings', to: '/rules/mappings' },
 ] as const;
 
+type CountPage =
+  | components['schemas']['PageResponseEventSourceResponse']
+  | components['schemas']['PageResponseAccountingEventResponse']
+  | components['schemas']['PageResponseAccountingClassResponse']
+  | components['schemas']['PageResponseFilterGroupResponse']
+  | components['schemas']['PageResponseMappingDefResponse'];
+
 async function count(path: string): Promise<number> {
-  const response = await httpClient.get<{ total: number }>(path, { query: { page: 1, pageSize: 1 } });
-  return response.total;
+  const response = await httpClient.get<CountPage>(path, { query: { page: 1, pageSize: 1 } });
+  return response.total ?? 0;
 }
 
 function RulesPage() {

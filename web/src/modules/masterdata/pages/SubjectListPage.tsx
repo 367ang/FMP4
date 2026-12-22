@@ -257,7 +257,7 @@ function SubjectListPage() {
     const [messageApi, messageContextHolder] = message.useMessage();
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<SubjectTreeNode | null>(null);
-    const [importOpen, setImportOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(() => searchParams.get('import') === '1');
     const [importFileList, setImportFileList] = useState<UploadFile[]>([]);
     const [importResult, setImportResult] = useState<SubjectImportResult | null>(null);
     const [subjectForm] = Form.useForm<SubjectFormValues>();
