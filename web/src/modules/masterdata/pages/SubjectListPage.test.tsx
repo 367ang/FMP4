@@ -193,6 +193,16 @@ describe('SubjectListPage 科目页', () => {
         expect(within(dialog).getByText('名称+币种重复：库存现金/CNY')).toBeInTheDocument();
     }, 60000);
 
+    it('URL import=1 直接打开初始化导入弹窗（概览页入口直达）', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])));
+
+        renderPage('/masterdata/subjects?import=1');
+
+        const dialog = await screen.findByRole('dialog', undefined, { timeout: 10000 });
+        expect(within(dialog).getByText('初始化导入')).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: '下载模板' })).toBeInTheDocument();
+    }, 60000);
+
     it('冻结动作：先二次确认，取消不请求，确认后调用 freeze 端点', async () => {
         const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
             const url = String(input);
