@@ -47,20 +47,31 @@ function buildSession(): SessionContextValue {
   };
 }
 
-describe('路由懒加载壳：模块占位页', () => {
-  it.each(MODULES)('%s 路由可渲染「%s + 建设中」', async ({ path, title, load }) => {
+describe('路由懒加载壳：模块概览页', () => {
+  beforeEach(() => {
+    mockedGet.mockReset();
+    mockedGet.mockImplementation((path: string) => {
+      if (path === '/api/v1/subjects/tree') return Promise.resolve([]);
+      return Promise.resolve({ total: 0, page: 1, pageSize: 1, list: [] });
+    });
+  });
+
+  it.each(MODULES)('%s 路由可渲染「%s」概览页', async ({ path, title, load }) => {
     const { default: Page } = await load();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     render(
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path={path} element={<Page />} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path={path} element={<Page />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
-    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
-    expect(screen.getByText('建设中')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+    expect(screen.queryByText('建设中')).not.toBeInTheDocument();
   });
 });
 
