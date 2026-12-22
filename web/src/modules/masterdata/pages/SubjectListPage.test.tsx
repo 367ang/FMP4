@@ -130,8 +130,9 @@ describe('SubjectListPage 科目页', () => {
 
         const dialog = await screen.findByRole('dialog', undefined, { timeout: 10000 });
         expect(within(dialog).getByText('上级科目')).toBeInTheDocument();
-        const codeInput = dialog.querySelector('#code') as HTMLInputElement;
-        expect(codeInput).not.toBeDisabled();
+        // jsdom 27 升级后：nwsapi 对 #id 选择器按文档级首个匹配判定作用域，且筛选栏
+        // 与弹窗表单同名字段产生重复 id 会打断 label 关联；改用弹窗内唯一的 placeholder
+        expect(within(dialog).getByPlaceholderText('本级编码段，如 01')).not.toBeDisabled();
         expect(within(dialog).getByPlaceholderText('如 库存现金')).toBeInTheDocument();
         expect(dialog.querySelector('.ant-select-disabled')).toBeNull();
         expect(within(dialog).queryByText('配置状态')).not.toBeInTheDocument();
@@ -147,7 +148,8 @@ describe('SubjectListPage 科目页', () => {
         await user.click(screen.getByRole('button', { name: '编辑' }));
 
         const dialog = await screen.findByRole('dialog', undefined, { timeout: 10000 });
-        expect(dialog.querySelector('#code')).toBeDisabled();
+        // 同上：重复 id 下 label 关联与 #id 选择器均不可靠，改用弹窗内唯一的 placeholder
+        expect(within(dialog).getByPlaceholderText('本级编码段，如 01')).toBeDisabled();
         // 上级科目/级别/类别/余额方向 4 个选择器禁用；币种可编辑；编辑不再展示配置状态（状态由冻结/解冻端点变更）
         expect(dialog.querySelectorAll('.ant-select-disabled')).toHaveLength(4);
         expect(dialog.querySelectorAll('.ant-select:not(.ant-select-disabled)')).toHaveLength(1);
